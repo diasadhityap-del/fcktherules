@@ -251,7 +251,7 @@ async function buatSnap(env, kode, tahap) {
   // Pakai ulang token yang masih berlaku (mencegah dua transaksi hidup untuk satu tagihan)
   const key = 'snap_' + tahap, prev = o[key];
   if (prev && prev.token && prev.amount === amount && Date.parse(prev.expireAt) > Date.now() + 120000) {
-    return { token: prev.token, orderId: prev.orderId, amount, mode };
+    return { token: prev.token, orderId: prev.orderId, amount, mode, redirectUrl: prev.redirectUrl || '' };
   }
 
   const menit = Number(env.PAYMENT_EXPIRY_MINUTES) || 180;
@@ -269,8 +269,8 @@ async function buatSnap(env, kode, tahap) {
   const d = await res.json().catch(() => ({}));
   if (!res.ok || !d.token) throw new HttpError(502, 'Midtrans: ' + ((d.error_messages || []).join(', ') || res.status));
 
-  await commit(env, [wUpdate(env, `orders/${oDoc.id}`, { [key]: { orderId, token: d.token, amount, mode, expireAt: new Date(Date.now() + menit * 60000).toISOString() } })]);
-  return { token: d.token, orderId, amount, mode };
+  await commit(env, [wUpdate(env, `orders/${oDoc.id}`, { [key]: { orderId, token: d.token, redirectUrl: d.redirect_url || '', amount, mode, expireAt: new Date(Date.now() + menit * 60000).toISOString() } })]);
+  return { token: d.token, orderId, amount, mode, redirectUrl: d.redirect_url || '' };
 }
 
 /* ---------- Proses hasil transaksi -> update order (idempotent, aman dipanggil berulang) ---------- */
