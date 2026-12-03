@@ -2567,14 +2567,14 @@ function setPayMode(type, mode) {
 }
 
 /* ---- Snap ---- */
-let payCfg = null, snapLoading = null, payWaitCtx = null;
+let payCfg = null, snapLoading = null, payWaitCtx = null, payRun = 0;
 async function payApi(path, body) {
     const { PAYMENT_API } = await import('./payment-config.js?v=2');
     if (/GANTI/.test(PAYMENT_API)) throw new Error('Pembayaran online belum diaktifkan. Hubungi admin.');
     const opsi = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {};
     let r;
     for (let i = 0; i < 3; i++) {   // coba sampai 3x (koneksi HP / browser Instagram sering putus sesaat)
-        const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 20000);
+        const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 12000);
         try { r = await fetch(PAYMENT_API + path, { ...opsi, signal: ctrl.signal, cache: 'no-store' }); clearTimeout(t); break; }
         catch (e) {
             clearTimeout(t);
@@ -2588,11 +2588,14 @@ async function payApi(path, body) {
 }
 function muatSnap(cfg) {
     if (window.snap) return Promise.resolve();
+    if (!/^https:\/\/app(\.sandbox)?\.midtrans\.com\/snap\/snap\.js$/.test(String(cfg.snapJs || ''))) return Promise.reject(new Error('Alamat halaman pembayaran tidak dikenali. Hubungi admin.'));
     if (!snapLoading) snapLoading = new Promise((res, rej) => {
         const sc = document.createElement('script');
+        const gagal = msg => { clearTimeout(t); snapLoading = null; sc.remove(); rej(new Error(msg)); };
+        const t = setTimeout(() => gagal('Halaman pembayaran Midtrans terlalu lama dimuat.'), 15000);   // tanpa batas waktu, loading bisa berputar selamanya
         sc.src = cfg.snapJs; sc.setAttribute('data-client-key', cfg.clientKey);
-        sc.onload = () => res();
-        sc.onerror = () => { snapLoading = null; rej(new Error('Gagal memuat halaman pembayaran Midtrans.')); };
+        sc.onload = () => { clearTimeout(t); res(); };
+        sc.onerror = () => gagal('Gagal memuat halaman pembayaran Midtrans.');
         document.head.appendChild(sc);
     });
     return snapLoading;
@@ -2605,15 +2608,70 @@ function tampilLoadingBayar(teks) {
     if (!el) {
         el = document.createElement('div');
         el.id = 'payLoader'; el.className = 'pay-loader';
-        el.innerHTML = '<div class="pay-loader-box"><div class="pay-spin"></div><div class="pay-loader-t" id="payLoaderT"></div><div class="pay-loader-s">Jangan tutup halaman ini</div></div>';
+        el.innerHTML = '<div class="pay-loader-box"><div class="pay-spin"></div><div class="pay-loader-t" id="payLoaderT"></div><div class="pay-loader-s">Jangan tutup halaman ini</div><div id="payLoaderFb" style="display:none;margin-top:12px;text-align:center"></div></div>';
         document.body.appendChild(el);
     }
     document.getElementById('payLoaderT').textContent = teks || 'Menyiapkan pembayaran…';
     el.classList.add('show');
 }
 function sembunyiLoadingBayar() {
+    resetCadangan();
     const el = document.getElementById('payLoader');
     if (el) el.classList.remove('show');
+}
+
+/* ---- Cadangan bila halaman pembayaran Midtrans tidak terbuka ----
+   Link "klik di sini" muncul bila loading terlalu lama (PAY_T.linkMs) atau bila popup Midtrans tidak selesai dimuat (PAY_T.popupMs).
+   Alamat halaman Midtrans datang dari server pembayaran (redirectUrl) dan hanya diterima bila hostnya Midtrans resmi. */
+const PAY_T = { linkMs: 7000, popupMs: 12000 };
+const MID_HALAMAN = /^https:\/\/app(\.sandbox)?\.midtrans\.com\//;
+let payFb = { url: '', coba: null, tutup: null, tampil: false }, payFbTimer = 0, popupWatch = 0, popupOnLoad = null, popupLoaded = false;
+
+function urlHalamanMidtrans(d) { const u = String((d && d.redirectUrl) || ''); return MID_HALAMAN.test(u) ? u : ''; }
+function jadwalCadangan(ms) { clearTimeout(payFbTimer); payFb.tampil = false; payFbTimer = setTimeout(() => { payFb.tampil = true; isiCadangan(); }, ms); }
+function resetCadangan() {
+    clearTimeout(payFbTimer); payFb.tampil = false;
+    const fb = document.getElementById('payLoaderFb'); if (fb) { fb.style.display = 'none'; fb.textContent = ''; }
+}
+function isiCadangan() {
+    const fb = document.getElementById('payLoaderFb'); if (!fb) return;
+    fb.textContent = '';
+    const baris = el => { el.style.cssText += ';display:block;margin:8px auto 0'; fb.appendChild(el); };
+    if (payFb.url) {
+        const a = document.createElement('a');
+        a.href = payFb.url; a.rel = 'noopener'; a.textContent = 'Halaman pembayaran tidak terbuka? Klik di sini';
+        a.style.cssText = 'font-weight:700;font-size:13px;text-decoration:underline;color:inherit';
+        baris(a);
+    }
+    const tombol = (teks, fn) => {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = teks; b.onclick = fn;
+        b.style.cssText = 'background:none;border:0;padding:4px 0;font:inherit;font-size:13px;text-decoration:underline;color:inherit;cursor:pointer';
+        baris(b);
+    };
+    if (payFb.coba) tombol(payFb.url ? 'Coba muat ulang' : 'Terlalu lama? Coba lagi', payFb.coba);
+    if (payFb.tutup) tombol('Batal', payFb.tutup);
+    fb.style.display = 'block';
+}
+function tampilBarCadangan(url) {      // dipakai saat popup Midtrans macet: loader sudah ditutup, jadi link tampil melayang di atas popup
+    if (!url || document.getElementById('payFbBar')) return;
+    const b = document.createElement('div'); b.id = 'payFbBar';
+    b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:2147483647;background:#111;color:#fff;border-radius:12px;padding:12px 14px;font:600 13px/1.4 system-ui,sans-serif;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.4)';
+    const a = document.createElement('a'); a.href = url; a.rel = 'noopener'; a.textContent = 'Halaman pembayaran tidak terbuka? Klik di sini';
+    a.style.cssText = 'color:#fff;text-decoration:underline';
+    b.appendChild(a); document.body.appendChild(b);
+}
+function hapusBarCadangan() { const b = document.getElementById('payFbBar'); if (b) b.remove(); }
+function stopAwasiPopup() { clearInterval(popupWatch); popupWatch = 0; if (popupOnLoad) { document.removeEventListener('load', popupOnLoad, true); popupOnLoad = null; } }
+/* Awasi popup Snap: bila iframe Midtrans tidak selesai dimuat dalam PAY_T.popupMs, tampilkan link cadangan. aktif() = masih menunggu hasil bayar. */
+function awasiPopup(url, aktif) {
+    stopAwasiPopup(); hapusBarCadangan(); popupLoaded = false;
+    popupOnLoad = e => { const t = e && e.target; if (t && t.tagName === 'IFRAME' && /midtrans\.com/.test(String(t.src || ''))) { popupLoaded = true; hapusBarCadangan(); } };
+    document.addEventListener('load', popupOnLoad, true);
+    const mulai = Date.now();
+    popupWatch = setInterval(() => {
+        if (!aktif() || popupLoaded || Date.now() - mulai > 120000) { stopAwasiPopup(); return; }
+        if (Date.now() - mulai > PAY_T.popupMs) tampilBarCadangan(url);
+    }, 500);
 }
 
 // tahap 'F' = pembayaran awal (lunas / DP), 'P' = pelunasan sisa DP
@@ -2621,23 +2679,43 @@ async function mulaiBayar(kode, tahap) {
     tahap = tahap === 'P' ? 'P' : 'F';
     vibrate(30);
     ftrEv('bayar_buka', tahap);
+    const run = ++payRun, batal = () => run !== payRun;    // "Coba lagi" / "Batal" membatalkan proses lama supaya tidak muncul dua popup
+    payFb = {
+        url: '', tampil: false,
+        coba: () => { payRun++; sembunyiLoadingBayar(); mulaiBayar(kode, tahap); },
+        tutup: () => { payRun++; sembunyiLoadingBayar(); tampilPayWait(kode, tahap); }
+    };
     tampilLoadingBayar('Menyiapkan pembayaran…');
+    jadwalCadangan(PAY_T.linkMs);
     let selesai = false;
+    const akhir = () => { selesai = true; stopAwasiPopup(); hapusBarCadangan(); };
     try {
         if (!payCfg) payCfg = await payApi('/config');
+        if (batal()) return;
+        const d = await payApi('/snap', { kode, tahap });             // token lebih dulu: tidak bergantung pada file snap.js
+        if (batal()) return;
+        payFb.url = urlHalamanMidtrans(d);
+        if (payFb.tampil) isiCadangan();                               // link sudah bisa dipakai
         await muatSnap(payCfg);
-        const d = await payApi('/snap', { kode, tahap });
+        if (batal()) return;
         sembunyiLoadingBayar();
         window.snap.pay(d.token, {
-            onSuccess: () => { selesai = true; selesaiBayar(kode, tahap, 'success'); },
-            onPending: () => { selesai = true; selesaiBayar(kode, tahap, 'pending'); },
-            onError: () => { selesai = true; tampilPayWait(kode, tahap, 'Pembayaran gagal diproses. Coba lagi atau pilih metode lain.'); },
-            onClose: () => { if (!selesai) tampilPayWait(kode, tahap); }
+            onSuccess: () => { akhir(); selesaiBayar(kode, tahap, 'success'); },
+            onPending: () => { akhir(); selesaiBayar(kode, tahap, 'pending'); },
+            onError: () => { akhir(); tampilPayWait(kode, tahap, 'Pembayaran gagal diproses. Coba lagi atau pilih metode lain.'); },
+            onClose: () => { if (!selesai) { akhir(); tampilPayWait(kode, tahap); } }
         });
+        awasiPopup(payFb.url, () => !selesai && !batal());
     } catch (e) {
         console.error(e);
-        sembunyiLoadingBayar();
-        tampilPayWait(kode, tahap, e.message || 'Gagal memulai pembayaran.');
+        if (batal()) return;
+        if (payFb.url) {              // token sudah ada tetapi popup tidak bisa dimuat: loader tetap tampil beserta link ke halaman Midtrans
+            tampilLoadingBayar('Halaman pembayaran belum bisa dibuka.');
+            payFb.tampil = true; isiCadangan();
+        } else {
+            sembunyiLoadingBayar();
+            tampilPayWait(kode, tahap, e.message || 'Gagal memulai pembayaran.');
+        }
     }
 }
 
