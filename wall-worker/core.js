@@ -1,0 +1,176 @@
+/* Inti logika Dinding (grafiti + stiker): validasi gambar, aturan, penyimpanan SQLite, pembatasan unggahan.
+   Dipakai oleh Durable Object di worker.js. Tidak bergantung API Cloudflare, sehingga bisa diuji di Node. */
+
+export const WALLS = {
+  outdoor: { W: 4096, H: 768, kinds: ['graffiti'], maxW: 2048, maxH: 768, maxPieces: 1500 },
+  sticker: { W: 1024, H: 1536, kinds: ['sticker'], maxW: 1024, maxH: 1536, maxPieces: 400 }
+};
+export const LIMITS = { maxBytes: 350000, maxDim: 2048, maxArea: 2048 * 1024, minDim: 2 };
+// aturan unggahan: [kunci, jendela (ms), maksimal]
+export const RATE = {
+  ip: [[10 * 60e3, 12], [24 * 3600e3, 80]],
+  dev: [[10 * 60e3, 10], [24 * 3600e3, 60]],
+  all: [[24 * 3600e3, 1500]]
+};
+
+const u16 = (b, i) => b[i] | (b[i + 1] << 8);
+const u32be = (b, i) => ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
+const tag = (b, i) => String.fromCharCode(b[i], b[i + 1], b[i + 2], b[i + 3]);
+
+/* Baca jenis dan ukuran gambar dari byte-nya sendiri (bukan dari klaim klien). Hanya PNG dan WEBP. */
+export function parseImage(b) {
+  if (!(b instanceof Uint8Array) || b.length < 30) return null;
+  if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 && b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a && b[7] === 0x0a) {
+    if (tag(b, 12) !== 'IHDR') return null;
+    return { mime: 'image/png', w: u32be(b, 16), h: u32be(b, 20) };
+  }
+  if (tag(b, 0) === 'RIFF' && tag(b, 8) === 'WEBP') {
+    const riff = (b[4] | (b[5] << 8) | (b[6] << 16) | (b[7] << 24)) >>> 0;
+    if (riff + 8 > b.length + 1 || riff + 8 < 20) return null;
+    const c = tag(b, 12);
+    if (c === 'VP8 ') { if (b[23] !== 0x9d || b[24] !== 0x01 || b[25] !== 0x2a) return null; return { mime: 'image/webp', w: u16(b, 26) & 0x3fff, h: u16(b, 28) & 0x3fff }; }
+    if (c === 'VP8L') { if (b[20] !== 0x2f) return null; const bits = (b[21] | (b[22] << 8) | (b[23] << 16) | (b[24] << 24)) >>> 0; return { mime: 'image/webp', w: (bits & 0x3fff) + 1, h: ((bits >>> 14) & 0x3fff) + 1 }; }
+    if (c === 'VP8X') return { mime: 'image/webp', w: 1 + (b[24] | (b[25] << 8) | (b[26] << 16)), h: 1 + (b[27] | (b[28] << 8) | (b[29] << 16)) };
+  }
+  return null;
+}
+
+export function b64ToBytes(s) {
+  if (typeof s !== 'string' || s.length > Math.ceil(LIMITS.maxBytes * 4 / 3) + 8 || !/^[A-Za-z0-9+/]+={0,2}$/.test(s)) return null;
+  try { const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; } catch { return null; }
+}
+
+const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : NaN);
+const err = (status, message) => ({ ok: false, status, message });
+
+/* Periksa isi permintaan unggah. Mengembalikan { ok:true, piece, img } atau { ok:false, status, message }. */
+export function validateUpload(wallId, body, bytes) {
+  const wall = WALLS[wallId];
+  if (!wall) return err(404, 'Dinding tidak dikenal.');
+  if (!body || typeof body !== 'object') return err(400, 'Permintaan tidak valid.');
+  if (!wall.kinds.includes(body.kind)) return err(400, 'Jenis tidak diizinkan di dinding ini.');
+  const x = num(body.x), y = num(body.y), w = num(body.w), h = num(body.h), rot = body.rot == null ? 0 : num(body.rot);
+  if ([x, y, w, h, rot].some(Number.isNaN)) return err(400, 'Posisi atau ukuran tidak valid.');
+  if (w < 4 || h < 4 || w > wall.maxW || h > wall.maxH) return err(400, 'Ukuran gambar di dinding di luar batas.');
+  if (x < -0.5 || y < -0.5 || x + w > wall.W + 0.5 || y + h > wall.H + 0.5) return err(400, 'Gambar harus berada di dalam dinding.');
+  if (body.kind === 'graffiti' ? rot !== 0 : (rot < -180 || rot > 180)) return err(400, 'Rotasi tidak valid.');
+  if (!bytes) return err(400, 'Gambar tidak terbaca.');
+  if (bytes.length > LIMITS.maxBytes) return err(413, 'Ukuran file terlalu besar.');
+  const img = parseImage(bytes);
+  if (!img) return err(415, 'Hanya gambar PNG atau WEBP.');
+  if (img.w < LIMITS.minDim || img.h < LIMITS.minDim || img.w > LIMITS.maxDim || img.h > LIMITS.maxDim || img.w * img.h > LIMITS.maxArea) return err(413, 'Dimensi gambar di luar batas.');
+  return { ok: true, piece: { kind: body.kind, x, y, w, h, rot }, img };
+}
+
+export class WallStore {
+  constructor(sql, now = () => Date.now()) { this.sql = sql; this.now = now; this.init(); }
+  q(text, ...b) { return this.sql.exec(text, ...b).toArray(); }
+  init() {
+    this.q(`CREATE TABLE IF NOT EXISTS pieces(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, wall TEXT, kind TEXT, x REAL, y REAL, w REAL, h REAL, rot REAL, mime TEXT, bytes INTEGER, status TEXT, t INTEGER, by TEXT, ip TEXT, data BLOB)`);
+    this.q(`CREATE INDEX IF NOT EXISTS pieces_wall ON pieces(wall, status, seq)`);
+    this.q(`CREATE INDEX IF NOT EXISTS pieces_by ON pieces(by)`);
+    this.q(`CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT)`);
+    this.q(`CREATE TABLE IF NOT EXISTS rl(k TEXT, t INTEGER)`);
+    this.q(`CREATE INDEX IF NOT EXISTS rl_k ON rl(k, t)`);
+    this.q(`CREATE TABLE IF NOT EXISTS bans(by TEXT PRIMARY KEY, t INTEGER, why TEXT)`);
+  }
+  kvGet(k, d = '') { const r = this.q('SELECT v FROM kv WHERE k=?', k); return r.length ? r[0].v : d; }
+  kvSet(k, v) { this.q('INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v', k, String(v)); }
+  rev(wall) { return Number(this.kvGet('rev:' + wall, '0')); }
+  bump(wall) { this.kvSet('rev:' + wall, this.rev(wall) + 1); }
+
+  settings() { return { approval: this.kvGet('approval', '0') === '1', locked: this.kvGet('locked', '0') === '1' }; }
+  setSettings(s) {
+    if (typeof s.approval === 'boolean') this.kvSet('approval', s.approval ? '1' : '0');
+    if (typeof s.locked === 'boolean') this.kvSet('locked', s.locked ? '1' : '0');
+    return this.settings();
+  }
+
+  manifest(wallId, rev) {
+    if (!WALLS[wallId]) return null;
+    const cur = this.rev(wallId);
+    if (rev !== undefined && rev !== null && Number(rev) === cur) return { rev: cur, same: true };
+    const rows = this.q('SELECT seq,id,kind,x,y,w,h,rot,t FROM pieces WHERE wall=? AND status=? ORDER BY seq', wallId, 'visible');
+    return { rev: cur, W: WALLS[wallId].W, H: WALLS[wallId].H, total: rows.length, pieces: rows.map(r => [r.seq, r.id, r.kind, r.x, r.y, r.w, r.h, r.rot, r.t]) };
+  }
+  image(id) {
+    const r = this.q('SELECT mime,data FROM pieces WHERE id=? AND status=?', String(id), 'visible');
+    return r.length && r[0].data ? { mime: r[0].mime, data: r[0].data } : null;
+  }
+
+  /* batas unggahan: tiap kunci (ip, perangkat, semua) dicek terhadap jendela waktunya */
+  rateCheck(ipH, devH) {
+    const t = this.now();
+    const sets = [['ip:' + ipH, RATE.ip], ['dev:' + devH, RATE.dev], ['all', RATE.all]];
+    for (const [k, rules] of sets) for (const [win, max] of rules) {
+      const c = this.q('SELECT COUNT(*) AS n FROM rl WHERE k=? AND t>?', k, t - win)[0].n;
+      if (c >= max) return { ok: false, retryMs: win };
+    }
+    return { ok: true };
+  }
+  rateHit(ipH, devH) { const t = this.now(); ['ip:' + ipH, 'dev:' + devH, 'all'].forEach(k => this.q('INSERT INTO rl(k,t) VALUES(?,?)', k, t)); this.q('DELETE FROM rl WHERE t<?', t - 2 * 24 * 3600e3); }
+
+  isBanned(devH) { return this.q('SELECT 1 FROM bans WHERE by=?', devH).length > 0; }
+  ban(devH, why = '') { this.q('INSERT INTO bans(by,t,why) VALUES(?,?,?) ON CONFLICT(by) DO UPDATE SET t=excluded.t, why=excluded.why', devH, this.now(), String(why).slice(0, 80)); }
+  unban(devH) { this.q('DELETE FROM bans WHERE by=?', devH); }
+  bans() { return this.q('SELECT by,t,why FROM bans ORDER BY t DESC LIMIT 200'); }
+
+  add(wallId, body, bytes, who) {
+    const v = validateUpload(wallId, body, bytes);
+    if (!v.ok) return v;
+    const st = this.settings();
+    if (st.locked) return err(423, 'Dinding sedang dikunci admin.');
+    if (this.isBanned(who.dev)) return err(403, 'Perangkat ini tidak diizinkan mengunggah.');
+    const rc = this.rateCheck(who.ip, who.dev);
+    if (!rc.ok) return { ok: false, status: 429, message: 'Terlalu banyak unggahan. Tunggu sebentar lalu coba lagi.', retryMs: rc.retryMs };
+    const cnt = this.q('SELECT COUNT(*) AS n FROM pieces WHERE wall=? AND status IN (?,?)', wallId, 'visible', 'pending')[0].n;
+    if (cnt >= WALLS[wallId].maxPieces) return err(409, 'Dinding sudah penuh. Hubungi admin.');
+    const id = crypto.randomUUID().replace(/-/g, '').slice(0, 16), status = st.approval ? 'pending' : 'visible';
+    const buf = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer : bytes.slice().buffer;
+    const p = v.piece;
+    this.q('INSERT INTO pieces(id,wall,kind,x,y,w,h,rot,mime,bytes,status,t,by,ip,data) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      id, wallId, p.kind, p.x, p.y, p.w, p.h, p.rot, v.img.mime, bytes.length, status, this.now(), who.dev, who.ip, buf);
+    this.rateHit(who.ip, who.dev);
+    if (status === 'visible') this.bump(wallId);
+    const seq = this.q('SELECT seq FROM pieces WHERE id=?', id)[0].seq;
+    return { ok: true, id, seq, status };
+  }
+
+  adminList({ wall, status, limit = 60, before } = {}) {
+    const w = [], b = [];
+    if (wall && WALLS[wall]) { w.push('wall=?'); b.push(wall); }
+    if (status && ['visible', 'pending', 'deleted'].includes(status)) { w.push('status=?'); b.push(status); }
+    if (before) { w.push('seq<?'); b.push(Number(before)); }
+    const lim = Math.max(1, Math.min(200, Number(limit) || 60));
+    const rows = this.q(`SELECT seq,id,wall,kind,x,y,w,h,rot,mime,bytes,status,t,by FROM pieces ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY seq DESC LIMIT ${lim}`, ...b);
+    const count = s => this.q('SELECT COUNT(*) AS n FROM pieces WHERE status=?', s)[0].n;
+    return { pieces: rows, counts: { visible: count('visible'), pending: count('pending'), deleted: count('deleted') }, settings: this.settings() };
+  }
+  adminImage(id) { const r = this.q('SELECT mime,data FROM pieces WHERE id=? AND status<>?', String(id), 'deleted'); return r.length && r[0].data ? { mime: r[0].mime, data: r[0].data } : null; }
+  remove(id) {
+    const r = this.q('SELECT wall,status FROM pieces WHERE id=?', String(id));
+    if (!r.length || r[0].status === 'deleted') return { ok: false, status: 404, message: 'Tidak ditemukan.' };
+    this.q('UPDATE pieces SET status=?, data=NULL WHERE id=?', 'deleted', String(id));
+    if (r[0].status === 'visible') this.bump(r[0].wall);
+    return { ok: true };
+  }
+  approve(id) {
+    const r = this.q('SELECT wall,status FROM pieces WHERE id=?', String(id));
+    if (!r.length || r[0].status !== 'pending') return { ok: false, status: 404, message: 'Tidak ada yang menunggu persetujuan.' };
+    this.q('UPDATE pieces SET status=? WHERE id=?', 'visible', String(id)); this.bump(r[0].wall);
+    return { ok: true };
+  }
+  removeByAuthor(devH) {
+    const rows = this.q('SELECT id,wall,status FROM pieces WHERE by=? AND status<>?', devH, 'deleted');
+    const walls = new Set();
+    rows.forEach(r => { if (r.status === 'visible') walls.add(r.wall); });
+    this.q('UPDATE pieces SET status=?, data=NULL WHERE by=? AND status<>?', 'deleted', devH, 'deleted');
+    walls.forEach(w => this.bump(w));
+    return { ok: true, removed: rows.length };
+  }
+}
+
+export async function shortHash(text, salt = '') {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + '|' + text));
+  return [...new Uint8Array(d)].slice(0, 6).map(x => x.toString(16).padStart(2, '0')).join('');
+}

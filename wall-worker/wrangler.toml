@@ -1,0 +1,19 @@
+name = "fvck-wall"
+main = "worker.js"
+compatibility_date = "2025-01-15"
+
+# Durable Object berbasis SQLite (tersedia di paket gratis Workers). Menyimpan metadata + gambar grafiti/stiker.
+[[durable_objects.bindings]]
+name = "WALL"
+class_name = "WallDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["WallDO"]
+
+[vars]
+# Domain yang boleh mengunggah / membaca (pisahkan dengan koma). Gambar dan daftar lapisan publik, jadi bisa dibaca dari mana saja.
+ALLOWED_ORIGINS = "https://game.fucktherules.my.id,https://city.fucktherules.my.id,https://fucktherules.my.id,https://admin.fucktherules.my.id,http://localhost:5173"
+# Admin: email harus sama dengan akun login admin (dan sudah terverifikasi). Kunci web Firebase ini publik, bukan rahasia.
+ADMIN_EMAILS = "diasadhityap@gmail.com,fvcktherules3404@gmail.com"
+FIREBASE_API_KEY = "AIzaSyCVL_C4opQiKC6fNG_Rw4l-519rQZICH58"
