@@ -880,8 +880,27 @@ export function initRekapKirim(deps) {
                 refreshPreview(); return deps.toast('PENGATURAN DIKEMBALIKAN KE DEFAULT');
         }
     }
+    function onInput(e) {
+        const t = e.target;
+        if (!t.matches('input[data-cfg]')) return;
+        const key = t.dataset.cfg;
+        if (!Object.prototype.hasOwnProperty.call(CFG_DEFAULT, key)) return;
+        S.cfg[key] = t.value;
+        saveCfg();
+        refreshPreview();
+    }
+
     function onChange(e) {
         const t = e.target;
+        if (t.matches('input[data-cfg]')) {
+            const key = t.dataset.cfg;
+            if (Object.prototype.hasOwnProperty.call(CFG_DEFAULT, key)) {
+                S.cfg[key] = t.value;
+                saveCfg();
+                refreshPreview();
+            }
+            return;
+        }
         if (t.matches('input[data-act="sel"]')) {
             const st = S.kirim[t.dataset.sub];
             t.checked ? st.sel.add(t.dataset.id) : st.sel.delete(t.dataset.id);
@@ -913,6 +932,7 @@ export function initRekapKirim(deps) {
         if (e.target.id === 'modalRkDetail') return closeDetail();   // klik area gelap di luar kotak
         if (e.target.closest('#rekapRoot, #kirimRoot, #modalRkDetail')) onClick(e);
     });
+    document.addEventListener('input', e => { if (e.target.closest('#kirimRoot, #modalRkDetail')) onInput(e); });
     document.addEventListener('change', e => { if (e.target.closest('#kirimRoot, #modalRkDetail')) onChange(e); });
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.detail.id) closeDetail(); });
     return { refresh };
