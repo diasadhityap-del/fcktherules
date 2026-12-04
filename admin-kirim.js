@@ -793,7 +793,7 @@ export function initRekapKirim(deps) {
         const courierCode = courierText.includes('jnt') || courierText.includes('j&t') ? 'jnt' : courierText.split(/[\\s-]+/)[0];
         const box = $('dShipPrice'); if (box) box.textContent = 'Menghitung ongkir…';
         try {
-            const res = await fetch(KIRIMINAJA_API + '/api/pricing', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({origin:5789,origin_subdistrict_id:31561,destination:Number(dest.district_id),destination_subdistrict_id:Number(dest.subdistrict_id)||0,weight,item_value:Number(d.nilaiBarang)||0,courier:semuaKurir?[]:(courierCode?[courierCode]:[]),width:dims[0]||0,height:dims[2]||0,length:dims[1]||0,insurance:String(S.cfg.asuransi||'tidak').trim().toLowerCase()==='tidak'?0:1})});
+            const res = await fetch(KIRIMINAJA_API + '/api/pricing', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({origin:5789,destination:Number(dest.district_id),weight,item_value:Number(d.nilaiBarang)||0,courier:semuaKurir?[]:(courierCode?[courierCode]:[]),width:dims[0]||0,height:dims[2]||0,length:dims[1]||0,insurance:String(S.cfg.asuransi||'tidak').trim().toLowerCase()==='tidak'?0:1})});
             const data = await res.json(); if (!res.ok) throw new Error(data.text || data.message || data.error || 'Cek ongkir gagal');
             const list = Array.isArray(data.datas) ? data.datas : (Array.isArray(data.data) ? data.data : (Array.isArray(data.results) ? data.results : []));
             if (!list.length) { if (box) box.textContent = JSON.stringify(data); return; }
@@ -809,7 +809,6 @@ export function initRekapKirim(deps) {
                 return '<div class="rk-line"><span><b>' + esc(courierLabel) + '</b><br>' + esc(serviceLabel(x)) + (etd ? ' · ' + esc(etd) : '') + '</span><b>' + esc(rp(price)) + '</b></div>';
             }).join('');
             deps.toast(list.some(x => String(x.service_type || x.service_code || x.code || '').toUpperCase() === 'EZ') ? 'J&T EXPRESS EZ DITEMUKAN ✓' : 'ONGKIR BERHASIL DICEK ✓');
-            deps.toast('ONGKIR BERHASIL DICEK ✓');
         } catch (e) { if (box) box.textContent = e.message; deps.toast('GAGAL CEK ONGKIR', true); }
     }
     function kirimControlsHTML(o, sk, sub) {
