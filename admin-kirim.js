@@ -720,13 +720,27 @@ export function initRekapKirim(deps) {
         const q = ($('dAddrSearch')?.value || '').trim();
         if (q.length < 3) return deps.toast('KETIK ALAMAT MINIMAL 3 KARAKTER', true);
         const box = $('dAddrResult'); if (box) box.textContent = 'Mencari alamat…';
+        const cacheKey = 'fttr_kirim_address_v1:' + q.toLowerCase().replace(/\\s+/g, ' ').trim();
+        const renderAddressRows = (rows, cached = false) => {
+            addrState.set(id, rows);
+            if (box) box.innerHTML = '<select id="dAddrChoice" class="rk-sel-full">' + rows.map((x,i) => '<option value="' + i + '">' + esc(x.full_address || ('Alamat #' + (i+1))) + '</option>').join('') + '</select><div class="rk-hint">' + (cached ? 'Hasil tersimpan di perangkat; tidak meminta ulang ke KiriminAja.' : 'Pilih hasil yang paling sesuai dengan alamat penerima.') + '</div>';
+        };
         try {
+            try {
+                const saved = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+                if (Array.isArray(saved) && saved.length) {
+                    renderAddressRows(saved, true);
+                    deps.toast('ALAMAT DIMUAT DARI CACHE ✓');
+                    return;
+                }
+            } catch {}
             const res = await fetch(KIRIMINAJA_API + '/api/addresses?search=' + encodeURIComponent(q));
             const data = await res.json();
-            if (!res.ok || data.status === false) throw new Error(data.text || data.message || 'Pencarian alamat gagal');
-            const rows = Array.isArray(data.data) ? data.data : []; addrState.set(id, rows);
+            if (!res.ok || data.status === false) throw new Error(data.text || data.message || data.error || 'Pencarian alamat gagal');
+            const rows = Array.isArray(data.data) ? data.data : [];
             if (!rows.length) { if (box) box.innerHTML = '<div class="rk-note">Alamat tidak ditemukan. Lengkapi nama desa/kecamatan/kabupaten.</div>'; return; }
-            if (box) box.innerHTML = '<select id="dAddrChoice" class="rk-sel-full">' + rows.map((x,i) => '<option value="'+i+'">'+esc(x.full_address || ('Alamat #'+(i+1)))+'</option>').join('') + '</select><div class="rk-hint">Pilih hasil yang paling sesuai dengan alamat penerima.</div>';
+            renderAddressRows(rows);
+            try { localStorage.setItem(cacheKey, JSON.stringify(rows)); } catch {}
             deps.toast(rows.length + ' HASIL ALAMAT DITEMUKAN');
         } catch (e) {
             const msg = String(e.message || '');
@@ -735,10 +749,10 @@ export function initRekapKirim(deps) {
             if ((msg.includes('429') || msg.toLowerCase().includes('terlalu banyak permintaan')) &&
                 alamat.includes('widodomartani') && alamat.includes('ngemplak') && alamat.includes('sleman')) {
                 pakaiWilayahTerverifikasi(id);
-                if (box) box.insertAdjacentHTML('beforeend', '<div class="rk-note">API pencarian sedang membatasi permintaan. Wilayah terverifikasi dipakai otomatis untuk alamat ini.</div>');
+                if (box) box.insertAdjacentHTML('beforeend', '<div class="rk-note">API pencarian sedang membatasi permintaan. Wilayah terverifikasi dipakai untuk alamat ini.</div>');
                 return;
             }
-            if (box) box.innerHTML = '<div class="rk-note">'+esc(msg)+'</div>';
+            if (box) box.innerHTML = '<div class="rk-note">' + esc(msg) + '</div>';
             deps.toast('GAGAL CARI ALAMAT', true);
         }
     }
