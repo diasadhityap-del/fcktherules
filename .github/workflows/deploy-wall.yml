@@ -1,0 +1,22 @@
+name: Deploy API Dinding (grafiti + stiker)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'wall-worker/**'
+      - '.github/workflows/deploy-wall.yml'
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy Worker fvck-wall
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: wall-worker
