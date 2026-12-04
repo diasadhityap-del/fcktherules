@@ -734,10 +734,14 @@ export function initRekapKirim(deps) {
         const rows = addrState.get(id) || [], choice = Number($('dAddrChoice')?.value || 0), dest = rows[choice];
         if (!dest) return deps.toast('CARI DAN PILIH ALAMAT PENERIMA DULU', true);
         const o = orders().find(x => x.id === id); if (!o) return;
-        const d = dataKirim(o), weight = Number(($('dShipWeight')?.value || '500').replace(/[^0-9.]/g,'')) || 500;
+        const d = dataKirim(o);
+        const weight = Number(String(S.cfg.berat || '500').replace(/\\D/g,'')) || 500;
+        const dims = String(S.cfg.volume || '34x29x3').toLowerCase().split(/[x×*\\s]+/).map(Number);
+        const courierText = String(S.cfg.kurir || '').toLowerCase();
+        const courierCode = courierText.includes('jnt') || courierText.includes('j&t') ? 'jnt' : courierText.split(/[\\s-]+/)[0];
         const box = $('dShipPrice'); if (box) box.textContent = 'Menghitung ongkir…';
         try {
-            const res = await fetch(KIRIMINAJA_API + '/api/pricing', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({origin:5789,destination:Number(dest.district_id),weight,item_value:Number(d.nilaiBarang)||0,courier:[]})});
+            const res = await fetch(KIRIMINAJA_API + '/api/pricing', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({origin:5789,destination:Number(dest.district_id),weight,item_value:Number(d.nilaiBarang)||0,courier:courierCode?[courierCode]:[],width:dims[0]||0,height:dims[2]||0,length:dims[1]||0,insurance:String(S.cfg.asuransi||'').toLowerCase()!=='tidak'})});
             const data = await res.json(); if (!res.ok) throw new Error(data.text || data.message || data.error || 'Cek ongkir gagal');
             const list = Array.isArray(data.data) ? data.data : (Array.isArray(data.results) ? data.results : []);
             if (!list.length) { if (box) box.textContent = JSON.stringify(data); return; }
@@ -752,7 +756,8 @@ export function initRekapKirim(deps) {
         <div class="rk-hint">Cari alamat tujuan sesuai data penerima, lalu pilih hasil yang cocok. Pickup origin: Ngemplak, Sleman.</div>
         <div class="rk-bar"><div class="rk-field rk-grow"><input id="dAddrSearch" type="search" value="${esc(o.alamat || '')}" placeholder="Cari alamat penerima…" autocomplete="off"></div><button class="btn-sm btn-approve rk-btn-fit" data-act="addr-search" data-id="${esc(o.id)}">CARI ALAMAT</button></div>
         <div id="dAddrResult"></div>
-        <div class="rk-bar" style="margin-top:10px"><div class="rk-field rk-grow"><label>BERAT PAKET (GRAM)</label><input id="dShipWeight" type="number" min="1" value="500"></div><button class="btn-sm btn-approve rk-btn-fit" data-act="ship-price" data-id="${esc(o.id)}">CEK ONGKIR</button></div>
+        <div class="rk-hint">Kurir, asuransi, berat ${esc(S.cfg.berat)} gram, dan dimensi ${esc(S.cfg.volume)} cm akan memakai pengaturan format KiriminAja di atas.</div>
+        <div class="rk-bar" style="margin-top:10px"><button class="btn-sm btn-approve rk-btn-fit" data-act="ship-price" data-id="${esc(o.id)}">CEK ONGKIR</button></div>
         <div id="dShipPrice" class="rk-card" style="margin-top:8px"></div>
         <div class="rk-hint">Pengecekan ongkir saja. Pembuatan resi masih dikunci sampai autentikasi admin dan payload pickup tervalidasi.</div>
         <div class="rk-sub">STATUS PENGIRIMAN</div>
