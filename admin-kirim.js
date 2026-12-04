@@ -797,7 +797,16 @@ export function initRekapKirim(deps) {
             const data = await res.json(); if (!res.ok) throw new Error(data.text || data.message || data.error || 'Cek ongkir gagal');
             const list = Array.isArray(data.datas) ? data.datas : (Array.isArray(data.data) ? data.data : (Array.isArray(data.results) ? data.results : []));
             if (!list.length) { if (box) box.textContent = JSON.stringify(data); return; }
-            const courierLabel = courierCode === 'jnt' ? 'J&T Express' : String(courierCode || 'Kurir').toUpperCase();
+            const courierName = x => {
+                const raw = x.courier_name || x.expedition_name || x.courier || x.expedition || x.courier_code || x.expedition_code || x.provider || '';
+                const value = String(raw).trim();
+                if (value) {
+                    const key = value.toLowerCase().replace(/[^a-z0-9]/g, '');
+                    const names = { jnt: 'J&T Express', jtexpress: 'J&T Express', jtcargo: 'J&T Cargo', jne: 'JNE', jnen: 'JNE', sicepat: 'SiCepat', anteraja: 'AnterAja', paxel: 'Paxel', ninja: 'Ninja Xpress', ninjaxpress: 'Ninja Xpress', tiki: 'TIKI', pos: 'POS Indonesia', rpx: 'RPX' };
+                    return names[key] || value;
+                }
+                return semuaKurir ? 'Kurir (nama tidak tersedia)' : (courierCode === 'jnt' ? 'J&T Express' : String(courierCode || 'Kurir').toUpperCase());
+            };
             const serviceLabel = x => {
                 const code = String(x.service_type || x.service_code || x.code || '').toUpperCase();
                 const known = { EZ: 'EZ (Reguler)', JSD: 'Same Day', JND: 'Next Day' };
@@ -806,7 +815,7 @@ export function initRekapKirim(deps) {
             if (box) box.innerHTML = list.map(x => {
                 const price = Number(String(x.cost ?? x.price ?? x.tariff ?? 0).replace(/[^0-9.-]/g,'')) || 0;
                 const etd = x.etd || x.estimasi || x.duration || '';
-                return '<div class="rk-line"><span><b>' + esc(courierLabel) + '</b><br>' + esc(serviceLabel(x)) + (etd ? ' · ' + esc(etd) : '') + '</span><b>' + esc(rp(price)) + '</b></div>';
+                return '<div class="rk-line"><span><b>' + esc(courierName(x)) + '</b><br>' + esc(serviceLabel(x)) + (etd ? ' · ' + esc(etd) : '') + '</span><b>' + esc(rp(price)) + '</b></div>';
             }).join('');
             deps.toast(list.some(x => String(x.service_type || x.service_code || x.code || '').toUpperCase() === 'EZ') ? 'J&T EXPRESS EZ DITEMUKAN ✓' : 'ONGKIR BERHASIL DICEK ✓');
         } catch (e) { if (box) box.textContent = e.message; deps.toast('GAGAL CEK ONGKIR', true); }
