@@ -1938,7 +1938,7 @@ window.tutupPo = async (pid, closed) => {
 // Memakai data allOrders/allProduk yang sama dengan tab ORDER. Penulisan: statusKirim (field baru, hanya admin lewat rules orders update)
 // dan resi lewat adminSimpanResi() yang sudah ada (order + Pantau/Cek Resi).
 // Dimuat dengan import() dinamis: bila file ini gagal dimuat, fitur admin lama tetap berjalan normal.
-import('./admin-kirim.js?v=20261205').then(({ initRekapKirim }) => {
+import('./admin-kirim.js?v=20261206').then(({ initRekapKirim }) => {
     rk = initRekapKirim({
         getOrders: () => allOrders,
         getProduk: () => allProduk,
