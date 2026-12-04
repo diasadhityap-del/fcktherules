@@ -714,9 +714,47 @@ export function initRekapKirim(deps) {
         if (keepResi !== null && $('dResi')) $('dResi').value = keepResi;
     }
 
+    const KIRIMINAJA_API = 'https://fucktherules-kiriminaja.gooletok.workers.dev';
+    const addrState = new Map();
+    async function cariAlamatPenerima(id) {
+        const q = ($('dAddrSearch')?.value || '').trim();
+        if (q.length < 3) return deps.toast('KETIK ALAMAT MINIMAL 3 KARAKTER', true);
+        const box = $('dAddrResult'); if (box) box.textContent = 'Mencari alamat…';
+        try {
+            const res = await fetch(KIRIMINAJA_API + '/api/addresses?search=' + encodeURIComponent(q));
+            const data = await res.json();
+            if (!res.ok || data.status === false) throw new Error(data.text || data.message || 'Pencarian alamat gagal');
+            const rows = Array.isArray(data.data) ? data.data : []; addrState.set(id, rows);
+            if (!rows.length) { if (box) box.innerHTML = '<div class="rk-note">Alamat tidak ditemukan. Lengkapi nama desa/kecamatan/kabupaten.</div>'; return; }
+            if (box) box.innerHTML = '<select id="dAddrChoice" class="rk-sel-full">' + rows.map((x,i) => '<option value="'+i+'">'+esc(x.full_address || ('Alamat #'+(i+1)))+'</option>').join('') + '</select><div class="rk-hint">Pilih hasil yang paling sesuai dengan alamat penerima.</div>';
+            deps.toast(rows.length + ' HASIL ALAMAT DITEMUKAN');
+        } catch (e) { if (box) box.innerHTML = '<div class="rk-note">'+esc(e.message)+'</div>'; deps.toast('GAGAL CARI ALAMAT', true); }
+    }
+    async function cekOngkirPenerima(id) {
+        const rows = addrState.get(id) || [], choice = Number($('dAddrChoice')?.value || 0), dest = rows[choice];
+        if (!dest) return deps.toast('CARI DAN PILIH ALAMAT PENERIMA DULU', true);
+        const o = orders().find(x => x.id === id); if (!o) return;
+        const d = dataKirim(o), weight = Number(($('dShipWeight')?.value || '500').replace(/[^0-9.]/g,'')) || 500;
+        const box = $('dShipPrice'); if (box) box.textContent = 'Menghitung ongkir…';
+        try {
+            const res = await fetch(KIRIMINAJA_API + '/api/pricing', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({origin:5789,destination:Number(dest.district_id),weight,item_value:Number(d.nilaiBarang)||0,courier:[]})});
+            const data = await res.json(); if (!res.ok) throw new Error(data.text || data.message || data.error || 'Cek ongkir gagal');
+            const list = Array.isArray(data.data) ? data.data : (Array.isArray(data.results) ? data.results : []);
+            if (!list.length) { if (box) box.textContent = JSON.stringify(data); return; }
+            if (box) box.innerHTML = list.map(x => '<div class="rk-line"><span>'+esc([x.service,x.service_type,x.etd||x.estimasi||''].filter(Boolean).join(' · '))+'</span><b>'+esc(rp(x.cost||x.price||0))+'</b></div>').join('');
+            deps.toast('ONGKIR BERHASIL DICEK ✓');
+        } catch (e) { if (box) box.textContent = e.message; deps.toast('GAGAL CEK ONGKIR', true); }
+    }
     function kirimControlsHTML(o, sk, sub) {
         const miss = cekOrder(o, sub);
         return `
+        <div class="rk-sub">INTEGRASI KIRIMINAJA · SANDBOX</div>
+        <div class="rk-hint">Cari alamat tujuan sesuai data penerima, lalu pilih hasil yang cocok. Pickup origin: Ngemplak, Sleman.</div>
+        <div class="rk-bar"><div class="rk-field rk-grow"><input id="dAddrSearch" type="search" value="${esc(o.alamat || '')}" placeholder="Cari alamat penerima…" autocomplete="off"></div><button class="btn-sm btn-approve rk-btn-fit" data-act="addr-search" data-id="${esc(o.id)}">CARI ALAMAT</button></div>
+        <div id="dAddrResult"></div>
+        <div class="rk-bar" style="margin-top:10px"><div class="rk-field rk-grow"><label>BERAT PAKET (GRAM)</label><input id="dShipWeight" type="number" min="1" value="500"></div><button class="btn-sm btn-approve rk-btn-fit" data-act="ship-price" data-id="${esc(o.id)}">CEK ONGKIR</button></div>
+        <div id="dShipPrice" class="rk-card" style="margin-top:8px"></div>
+        <div class="rk-hint">Pengecekan ongkir saja. Pembuatan resi masih dikunci sampai autentikasi admin dan payload pickup tervalidasi.</div>
         <div class="rk-sub">STATUS PENGIRIMAN</div>
         <select id="dStatusKirim" data-id="${esc(o.id)}" class="rk-sel-full">
             ${Object.entries(STATUS_KIRIM).map(([k, v]) => `<option value="${k}" ${k === sk ? 'selected' : ''}>${v.toUpperCase()}</option>`).join('')}
@@ -778,6 +816,8 @@ export function initRekapKirim(deps) {
         if ((act === 'row-rekap' || act === 'row-kirim') && e.target.closest('[data-stop]')) return;
         switch (act) {
             case 'row-rekap': return openDetail(id, 'rekap');
+            case 'addr-search': return cariAlamatPenerima(id);
+            case 'ship-price': return cekOngkirPenerima(id);
             case 'row-kirim': case 'detail': return openDetail(id, 'kirim');
             case 'open-other': return openDetail(id, el.dataset.mode);
             case 'close-detail': return closeDetail();
