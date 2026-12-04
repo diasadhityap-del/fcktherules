@@ -728,7 +728,19 @@ export function initRekapKirim(deps) {
             if (!rows.length) { if (box) box.innerHTML = '<div class="rk-note">Alamat tidak ditemukan. Lengkapi nama desa/kecamatan/kabupaten.</div>'; return; }
             if (box) box.innerHTML = '<select id="dAddrChoice" class="rk-sel-full">' + rows.map((x,i) => '<option value="'+i+'">'+esc(x.full_address || ('Alamat #'+(i+1)))+'</option>').join('') + '</select><div class="rk-hint">Pilih hasil yang paling sesuai dengan alamat penerima.</div>';
             deps.toast(rows.length + ' HASIL ALAMAT DITEMUKAN');
-        } catch (e) { if (box) box.innerHTML = '<div class="rk-note">'+esc(e.message)+'</div>'; deps.toast('GAGAL CARI ALAMAT', true); }
+        } catch (e) {
+            const msg = String(e.message || '');
+            const o = orders().find(x => x.id === id);
+            const alamat = String(o?.alamat || '').toLowerCase();
+            if ((msg.includes('429') || msg.toLowerCase().includes('terlalu banyak permintaan')) &&
+                alamat.includes('widodomartani') && alamat.includes('ngemplak') && alamat.includes('sleman')) {
+                pakaiWilayahTerverifikasi(id);
+                if (box) box.insertAdjacentHTML('beforeend', '<div class="rk-note">API pencarian sedang membatasi permintaan. Wilayah terverifikasi dipakai otomatis untuk alamat ini.</div>');
+                return;
+            }
+            if (box) box.innerHTML = '<div class="rk-note">'+esc(msg)+'</div>';
+            deps.toast('GAGAL CARI ALAMAT', true);
+        }
     }
     function pakaiWilayahTerverifikasi(id) {
         const o = orders().find(x => x.id === id);
