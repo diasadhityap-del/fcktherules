@@ -730,6 +730,15 @@ export function initRekapKirim(deps) {
             deps.toast(rows.length + ' HASIL ALAMAT DITEMUKAN');
         } catch (e) { if (box) box.innerHTML = '<div class="rk-note">'+esc(e.message)+'</div>'; deps.toast('GAGAL CARI ALAMAT', true); }
     }
+    function pakaiWilayahTerverifikasi(id) {
+        const o = orders().find(x => x.id === id);
+        const alamat = String(o?.alamat || '').toLowerCase();
+        if (!o || !alamat.includes('widodomartani') || !alamat.includes('ngemplak') || !alamat.includes('sleman')) return deps.toast('Alamat order tidak cocok dengan wilayah yang sudah diverifikasi.', true);
+        addrState.set(id, [{province_id:5,city_id:419,district_id:5789,subdistrict_id:31561,full_address:'Widodomartani, Ngemplak, Sleman, DI Yogyakarta 55584'}]);
+        const box = $('dAddrResult');
+        if (box) box.innerHTML = '<select id="dAddrChoice" class="rk-sel-full"><option value="0">Widodomartani, Ngemplak, Sleman, DI Yogyakarta 55584 · terverifikasi</option></select>';
+        deps.toast('WILAYAH NGEMPLAK TERVERIFIKASI DIPAKAI ✓');
+    }
     async function cekOngkirPenerima(id) {
         const rows = addrState.get(id) || [], choice = Number($('dAddrChoice')?.value || 0), dest = rows[choice];
         if (!dest) return deps.toast('CARI DAN PILIH ALAMAT PENERIMA DULU', true);
@@ -756,6 +765,7 @@ export function initRekapKirim(deps) {
         <div class="rk-hint">Cari alamat tujuan sesuai data penerima, lalu pilih hasil yang cocok. Pickup origin: Ngemplak, Sleman.</div>
         <div class="rk-bar"><div class="rk-field rk-grow"><input id="dAddrSearch" type="search" value="${esc(o.alamat || '')}" placeholder="Cari alamat penerima…" autocomplete="off"></div><button class="btn-sm btn-approve rk-btn-fit" data-act="addr-search" data-id="${esc(o.id)}">CARI ALAMAT</button></div>
         <div id="dAddrResult"></div>
+        <button class="btn-sm btn-bukti rk-btn-fit" style="margin-top:8px" data-act="addr-known" data-id="${esc(o.id)}">PAKAI WILAYAH NGEMPLAK TERVERIFIKASI</button>
         <div class="rk-hint">Kurir, asuransi, berat ${esc(S.cfg.berat)} gram, dan dimensi ${esc(S.cfg.volume)} cm akan memakai pengaturan format KiriminAja di atas.</div>
         <div class="rk-bar" style="margin-top:10px"><button class="btn-sm btn-approve rk-btn-fit" data-act="ship-price" data-id="${esc(o.id)}">CEK ONGKIR</button></div>
         <div id="dShipPrice" class="rk-card" style="margin-top:8px"></div>
@@ -822,6 +832,7 @@ export function initRekapKirim(deps) {
         switch (act) {
             case 'row-rekap': return openDetail(id, 'rekap');
             case 'addr-search': return cariAlamatPenerima(id);
+            case 'addr-known': return pakaiWilayahTerverifikasi(id);
             case 'ship-price': return cekOngkirPenerima(id);
             case 'row-kirim': case 'detail': return openDetail(id, 'kirim');
             case 'open-other': return openDetail(id, el.dataset.mode);
