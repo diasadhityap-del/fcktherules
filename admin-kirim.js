@@ -776,11 +776,11 @@ export function initRekapKirim(deps) {
         const courierCode = courierText.includes('jnt') || courierText.includes('j&t') ? 'jnt' : courierText.split(/[\\s-]+/)[0];
         const box = $('dShipPrice'); if (box) box.textContent = 'Menghitung ongkir…';
         try {
-            const res = await fetch(KIRIMINAJA_API + '/api/pricing', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({origin:5789,destination:Number(dest.district_id),weight,item_value:Number(d.nilaiBarang)||0,courier:semuaKurir?[]:(courierCode?[courierCode]:[]),width:dims[0]||0,height:dims[2]||0,length:dims[1]||0,insurance:String(S.cfg.asuransi||'').toLowerCase()!=='tidak'})});
+            const res = await fetch(KIRIMINAJA_API + '/api/pricing', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({origin:5789,destination:Number(dest.district_id),weight,item_value:Number(d.nilaiBarang)||0,courier:semuaKurir?[]:(courierCode?[courierCode]:[]),width:dims[0]||0,height:dims[2]||0,length:dims[1]||0,insurance:String(S.cfg.asuransi||'').toLowerCase()!=='tidak'?1:0})});
             const data = await res.json(); if (!res.ok) throw new Error(data.text || data.message || data.error || 'Cek ongkir gagal');
             const list = Array.isArray(data.data) ? data.data : (Array.isArray(data.results) ? data.results : []);
             if (!list.length) { if (box) box.textContent = JSON.stringify(data); return; }
-            if (box) box.innerHTML = list.map(x => '<div class="rk-line"><span>'+esc([x.service,x.service_type,x.etd||x.estimasi||''].filter(Boolean).join(' · '))+'</span><b>'+esc(rp(x.cost||x.price||0))+'</b></div>').join('');
+            if (box) box.innerHTML = list.map(x => '<div class="rk-line"><span>'+esc([x.service_name||x.courier||x.service,x.service_type,x.etd||x.estimasi||''].filter(Boolean).join(' · '))+'</span><b>'+esc(rp(Number(String(x.cost??x.price??0).replace(/[^0-9.-]/g,''))||0))+'</b></div>').join('');
             deps.toast('ONGKIR BERHASIL DICEK ✓');
         } catch (e) { if (box) box.textContent = e.message; deps.toast('GAGAL CEK ONGKIR', true); }
     }
