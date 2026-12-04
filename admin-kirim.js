@@ -765,7 +765,7 @@ export function initRekapKirim(deps) {
         if (box) box.innerHTML = '<select id="dAddrChoice" class="rk-sel-full"><option value="0">Widodomartani, Ngemplak, Sleman, DI Yogyakarta 55584 · terverifikasi</option></select>';
         deps.toast('WILAYAH NGEMPLAK TERVERIFIKASI DIPAKAI ✓');
     }
-    async function cekOngkirPenerima(id) {
+    async function cekOngkirPenerima(id, semuaKurir = false) {
         const rows = addrState.get(id) || [], choice = Number($('dAddrChoice')?.value || 0), dest = rows[choice];
         if (!dest) return deps.toast('CARI DAN PILIH ALAMAT PENERIMA DULU', true);
         const o = orders().find(x => x.id === id); if (!o) return;
@@ -776,7 +776,7 @@ export function initRekapKirim(deps) {
         const courierCode = courierText.includes('jnt') || courierText.includes('j&t') ? 'jnt' : courierText.split(/[\\s-]+/)[0];
         const box = $('dShipPrice'); if (box) box.textContent = 'Menghitung ongkir…';
         try {
-            const res = await fetch(KIRIMINAJA_API + '/api/pricing', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({origin:5789,destination:Number(dest.district_id),weight,item_value:Number(d.nilaiBarang)||0,courier:courierCode?[courierCode]:[],width:dims[0]||0,height:dims[2]||0,length:dims[1]||0,insurance:String(S.cfg.asuransi||'').toLowerCase()!=='tidak'})});
+            const res = await fetch(KIRIMINAJA_API + '/api/pricing', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({origin:5789,destination:Number(dest.district_id),weight,item_value:Number(d.nilaiBarang)||0,courier:semuaKurir?[]:(courierCode?[courierCode]:[]),width:dims[0]||0,height:dims[2]||0,length:dims[1]||0,insurance:String(S.cfg.asuransi||'').toLowerCase()!=='tidak'})});
             const data = await res.json(); if (!res.ok) throw new Error(data.text || data.message || data.error || 'Cek ongkir gagal');
             const list = Array.isArray(data.data) ? data.data : (Array.isArray(data.results) ? data.results : []);
             if (!list.length) { if (box) box.textContent = JSON.stringify(data); return; }
@@ -794,6 +794,7 @@ export function initRekapKirim(deps) {
         <button class="btn-sm btn-bukti rk-btn-fit" style="margin-top:8px" data-act="addr-known" data-id="${esc(o.id)}">PAKAI WILAYAH NGEMPLAK TERVERIFIKASI</button>
         <div class="rk-hint">Kurir, asuransi, berat ${esc(S.cfg.berat)} gram, dan dimensi ${esc(S.cfg.volume)} cm akan memakai pengaturan format KiriminAja di atas.</div>
         <div class="rk-bar" style="margin-top:10px"><button class="btn-sm btn-approve rk-btn-fit" data-act="ship-price" data-id="${esc(o.id)}">CEK ONGKIR</button></div>
+        <div class="rk-bar"><button class="btn-sm btn-bukti rk-btn-fit" data-act="ship-price-all" data-id="${esc(o.id)}">TES SEMUA KURIR (DIAGNOSTIK)</button></div>
         <div id="dShipPrice" class="rk-card" style="margin-top:8px"></div>
         <div class="rk-hint">Pengecekan ongkir saja. Pembuatan resi masih dikunci sampai autentikasi admin dan payload pickup tervalidasi.</div>
         <div class="rk-sub">STATUS PENGIRIMAN</div>
@@ -860,6 +861,7 @@ export function initRekapKirim(deps) {
             case 'addr-search': return cariAlamatPenerima(id);
             case 'addr-known': return pakaiWilayahTerverifikasi(id);
             case 'ship-price': return cekOngkirPenerima(id);
+            case 'ship-price-all': return cekOngkirPenerima(id, true);
             case 'row-kirim': case 'detail': return openDetail(id, 'kirim');
             case 'open-other': return openDetail(id, el.dataset.mode);
             case 'close-detail': return closeDetail();
