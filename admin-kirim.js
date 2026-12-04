@@ -765,6 +765,23 @@ export function initRekapKirim(deps) {
         if (box) box.innerHTML = '<select id="dAddrChoice" class="rk-sel-full"><option value="0">Widodomartani, Ngemplak, Sleman, DI Yogyakarta 55584 · terverifikasi</option></select>';
         deps.toast('WILAYAH NGEMPLAK TERVERIFIKASI DIPAKAI ✓');
     }
+    async function cekLayananKurir(id) {
+        const courierText = String(S.cfg.kurir || '').toLowerCase();
+        const courierCode = courierText.includes('jnt') || courierText.includes('j&t') ? 'jnt' : courierText.split(/[\\s-]+/)[0];
+        if (!courierCode) return deps.toast('KODE KURIR BELUM DIISI', true);
+        const box = $('dShipPrice'); if (box) box.textContent = 'Mengambil layanan ' + courierCode + '…';
+        try {
+            const res = await fetch(KIRIMINAJA_API + '/api/courier-services', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({courier_code:courierCode})});
+            const raw = await res.text();
+            let data; try { data = JSON.parse(raw); } catch { data = {raw}; }
+            if (!res.ok) throw new Error(data.text || data.message || data.error || raw || 'Gagal mengambil layanan kurir');
+            if (box) box.innerHTML = '<div class="rk-sub">DAFTAR LAYANAN · ' + esc(courierCode.toUpperCase()) + '</div><pre style="white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;font-size:12px">' + esc(JSON.stringify(data, null, 2)) + '</pre>';
+            deps.toast('DAFTAR LAYANAN BERHASIL DIAMBIL ✓');
+        } catch (e) {
+            if (box) box.textContent = e.message;
+            deps.toast('GAGAL MENGAMBIL LAYANAN KURIR', true);
+        }
+    }
     async function cekOngkirPenerima(id, semuaKurir = false) {
         const rows = addrState.get(id) || [], choice = Number($('dAddrChoice')?.value || 0), dest = rows[choice];
         if (!dest) return deps.toast('CARI DAN PILIH ALAMAT PENERIMA DULU', true);
@@ -794,6 +811,7 @@ export function initRekapKirim(deps) {
         <button class="btn-sm btn-bukti rk-btn-fit" style="margin-top:8px" data-act="addr-known" data-id="${esc(o.id)}">PAKAI WILAYAH NGEMPLAK TERVERIFIKASI</button>
         <div class="rk-hint">Kurir, asuransi, berat ${esc(S.cfg.berat)} gram, dan dimensi ${esc(S.cfg.volume)} cm akan memakai pengaturan format KiriminAja di atas.</div>
         <div class="rk-bar" style="margin-top:10px"><button class="btn-sm btn-approve rk-btn-fit" data-act="ship-price" data-id="${esc(o.id)}">CEK ONGKIR</button></div>
+        <div class="rk-bar"><button class="btn-sm btn-bukti rk-btn-fit" data-act="ship-services" data-id="${esc(o.id)}">CEK LAYANAN KURIR (J&T EZ)</button></div>
         <div class="rk-bar"><button class="btn-sm btn-bukti rk-btn-fit" data-act="ship-price-all" data-id="${esc(o.id)}">TES SEMUA KURIR (DIAGNOSTIK)</button></div>
         <div id="dShipPrice" class="rk-card" style="margin-top:8px"></div>
         <div class="rk-hint">Pengecekan ongkir saja. Pembuatan resi masih dikunci sampai autentikasi admin dan payload pickup tervalidasi.</div>
@@ -860,6 +878,7 @@ export function initRekapKirim(deps) {
             case 'row-rekap': return openDetail(id, 'rekap');
             case 'addr-search': return cariAlamatPenerima(id);
             case 'addr-known': return pakaiWilayahTerverifikasi(id);
+            case 'ship-services': return cekLayananKurir(id);
             case 'ship-price': return cekOngkirPenerima(id);
             case 'ship-price-all': return cekOngkirPenerima(id, true);
             case 'row-kirim': case 'detail': return openDetail(id, 'kirim');
