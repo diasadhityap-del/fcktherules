@@ -1,9 +1,17 @@
 /* Inti logika Dinding (grafiti + stiker): validasi gambar, aturan, penyimpanan SQLite, pembatasan unggahan.
    Dipakai oleh Durable Object di worker.js. Tidak bergantung API Cloudflare, sehingga bisa diuji di Node. */
 
+// Semua tembok luar yang bisa dilukis (kecuali lapangan, rumah poster, kafe) + papan stiker. Ukuran = 170,67 px per meter tembok.
+// id hanya huruf kecil (rute /v1/walls/:wall). Harus sama dengan SURF/BOARDS di game (outdoor.js); ada uji yang membandingkan.
+const G = (W, H) => ({ W, H, kinds: ['graffiti'], maxW: 2048, maxH: H, maxPieces: 1500 }), S = { W: 1024, H: 1536, kinds: ['sticker'], maxW: 1024, maxH: 1536, maxPieces: 400 };
 export const WALLS = {
-  outdoor: { W: 4096, H: 768, kinds: ['graffiti'], maxW: 2048, maxH: 768, maxPieces: 1500 },
-  sticker: { W: 1024, H: 1536, kinds: ['sticker'], maxW: 1024, maxH: 1536, maxPieces: 400 }
+  outdoor: G(4845, 785),   // tembok utara (belakang), 28,4 m
+  east: G(4342, 785),      // tembok timur, 25,4 m
+  south: G(2026, 785),     // tembok selatan di halaman timur, 11,9 m
+  back: G(2733, 751),      // dinding belakang (utara) toko, 16 m
+  side: G(2557, 751),      // dinding samping (timur) toko, 15 m
+  sticker: { ...S },       // papan kaca di rumah poster
+  stikera: { ...S }, stikerb: { ...S }, stikerc: { ...S }   // tiga area stiker di luar
 };
 export const LIMITS = { maxBytes: 350000, maxDim: 2048, maxArea: 2048 * 1024, minDim: 2 };
 // aturan unggahan: [kunci, jendela (ms), maksimal]
@@ -136,9 +144,10 @@ export class WallStore {
     return { ok: true, id, seq, status };
   }
 
-  adminList({ wall, status, limit = 60, before } = {}) {
+  adminList({ wall, kind, status, limit = 60, before } = {}) {
     const w = [], b = [];
     if (wall && WALLS[wall]) { w.push('wall=?'); b.push(wall); }
+    if (kind && ['graffiti', 'sticker'].includes(kind)) { w.push('kind=?'); b.push(kind); }               // semua tembok sekaligus (tab admin)
     if (status && ['visible', 'pending', 'deleted'].includes(status)) { w.push('status=?'); b.push(status); }
     if (before) { w.push('seq<?'); b.push(Number(before)); }
     const lim = Math.max(1, Math.min(200, Number(limit) || 60));

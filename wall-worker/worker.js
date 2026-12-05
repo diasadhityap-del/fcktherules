@@ -82,7 +82,7 @@ export default {
     /* ---------- admin ---------- */
     if (path.startsWith('/v1/admin/')) {
       if (!(await adminEmail(req, env))) return fail(401, 'Khusus admin.');
-      if (req.method === 'GET' && path === '/v1/admin/pieces') return json(await stub.adminList({ wall: url.searchParams.get('wall') || '', status: url.searchParams.get('status') || '', limit: url.searchParams.get('limit'), before: url.searchParams.get('before') }));
+      if (req.method === 'GET' && path === '/v1/admin/pieces') return json(await stub.adminList({ wall: url.searchParams.get('wall') || '', kind: url.searchParams.get('kind') || '', status: url.searchParams.get('status') || '', limit: url.searchParams.get('limit'), before: url.searchParams.get('before') }));
       if (req.method === 'GET' && (m = /^\/v1\/admin\/img\/([a-f0-9]{16})$/.exec(path))) { const img = await stub.adminImage(m[1]); return img ? new Response(img.data, { headers: { 'content-type': img.mime, 'cache-control': 'private, max-age=300', ...cors() } }) : fail(404, 'Tidak ditemukan.'); }
       if (req.method === 'DELETE' && (m = /^\/v1\/admin\/pieces\/([a-f0-9]{16})$/.exec(path))) { const r = await stub.remove(m[1]); return r.ok ? json({ ok: true }) : fail(r.status, r.message); }
       if (req.method === 'POST' && (m = /^\/v1\/admin\/pieces\/([a-f0-9]{16})\/approve$/.exec(path))) { const r = await stub.approve(m[1]); return r.ok ? json({ ok: true }) : fail(r.status, r.message); }
