@@ -827,8 +827,13 @@ export function initRekapKirim(deps) {
         if (!pickupPhone || pickupPhone.length < 9) return deps.toast('Nomor pickup FTRS belum valid.', true);
         if (!destinationZip) return deps.toast('Kode pos penerima belum ada. Lengkapi hasil pencarian alamat.', true);
         if (!itemValue) return deps.toast('Nilai barang order tidak ditemukan.', true);
+        const chosenRate = selectedShippingRate.get(id);
+        if (!chosenRate) return deps.toast('CEK PILIHAN KURIR, LALU PILIH SALAH SATU TARIF TERLEBIH DAHULU.', true);
         const sandboxOrderId = 'FTRSUAT-' + String(idOf(o)).replace(/[^a-zA-Z0-9_-]/g, '').slice(-12);
         const requestBody = {
+            courier_code: chosenRate.service,
+            service_type: chosenRate.serviceType,
+            require_cod: !!chosenRate.codSupported,
             order_id: sandboxOrderId,
             pickup_phone: pickupPhone,
             recipient: {
@@ -849,7 +854,7 @@ export function initRekapKirim(deps) {
         const box = $('dShipPrice');
         const btn = Array.from(document.querySelectorAll('[data-act="create-sandbox"]')).find(x => x.dataset.id === id);
         if (btn) { btn.disabled = true; btn.textContent = 'MENYIAPKAN RESI OTOMATIS…'; }
-        if (box) box.textContent = 'Mengambil jadwal pickup, tarif JNE COD, dan menghitung nilai COD…';
+        if (box) box.textContent = 'Mengambil jadwal pickup dan memvalidasi tarif ' + chosenRate.courierLabel + '…';
         try {
             const res = await fetch(KIRIMINAJA_API + '/api/order/auto', {
                 method: 'POST', headers: await authHeaders({ 'Content-Type': 'application/json' }),
@@ -870,7 +875,7 @@ export function initRekapKirim(deps) {
             }
             const auto = data.auto || {};
             if (box) box.innerHTML = '<b>CREATE SHIPMENT SANDBOX BERHASIL DITERIMA</b>' +
-                '<div class="rk-hint">Kurir: JNE · ' + esc(auto.service_type || detail?.service_type || '-') +
+                '<div class="rk-hint">Kurir: ' + esc(auto.courier_name || chosenRate.courierLabel) + ' · ' + esc(auto.service_type || detail?.service_type || '-') +
                 '<br>Ongkir: ' + esc(rp(auto.shipping_cost || 0)) +
                 '<br>Nilai barang: ' + esc(rp(auto.item_value || itemValue)) +
                 '<br>Biaya COD: ' + esc(rp(auto.cod_fee || 0)) +
@@ -929,20 +934,18 @@ export function initRekapKirim(deps) {
                 etd: String(x.etd || x.estimasi || x.duration || '')
             }));
             shippingRateState.set(id, rates);
-            const isJne = r => r.courier.includes('jne') || r.courierLabel.toLowerCase().includes('jne');
-            const jneRates = rates.filter(isJne);
-            const shownRates = jneRates.length ? jneRates : rates;
+            const shownRates = rates;
             if (box) {
                 box.innerHTML = '<div class="rk-sub">PILIH TARIF YANG DIKEMBALIKAN KIRIMINAJA</div>' +
                     (shownRates.map(r => {
                         const idx = r.index;
-                        const canChoose = isJne(r) && !!r.serviceType && r.price > 0 && r.codSupported;
-                        const blockedReason = !r.codSupported ? 'COD TIDAK DIDUKUNG' : (!r.serviceType || !r.price ? 'DATA TARIF TIDAK LENGKAP' : 'BUKAN JNE');
+                        const canChoose = !!r.courier && !!r.serviceType && r.price > 0;
+                        const blockedReason = !r.courier || !r.serviceType || !r.price ? 'DATA TARIF TIDAK LENGKAP' : 'TIDAK TERSEDIA';
                         return '<div class="rk-card" style="margin:8px 0;padding:12px">' +
                             '<div class="rk-line"><span><b>' + esc(r.courierLabel) + '</b><br>' + esc(r.label) +
                             (r.serviceType ? ' · kode ' + esc(r.serviceType) : ' · kode layanan tidak tersedia') +
                             (r.etd ? ' · ' + esc(r.etd) : '') + '</span><b>' + esc(rp(r.price)) + '</b></div>' +
-                            '<div class="rk-hint">Dukungan COD: ' + (r.codSupported ? 'Ya' : 'Tidak / tidak dikembalikan') + '</div>' +
+                            '<div class="rk-hint">COD: ' + (r.codSupported ? 'Didukung' : 'Non-COD') + ' · Drop-off tersedia: ' + (r.raw.drop === true || r.raw.drop === 1 ? 'Ya' : 'Tidak') + '</div>' +
                             '<button type="button" class="btn-sm btn-approve rk-btn-fit ftrs-pick-rate" data-rate-index="' + idx + '"' +
                             (canChoose ? '' : ' disabled') + ' style="margin-top:8px">' +
                             (canChoose ? 'PILIH TARIF INI' : blockedReason) + '</button></div>';
@@ -952,18 +955,18 @@ export function initRekapKirim(deps) {
                     btn.addEventListener('click', () => {
                         const rate = rates[Number(btn.dataset.rateIndex)];
                         if (!rate || !rate.serviceType || !rate.price) return deps.toast('Kode layanan atau tarif tidak tersedia.', true);
-                        const service = rate.courier.includes('jne') || rate.courierLabel.toLowerCase().includes('jne') ? 'jne' : '';
-                        if (!service) return deps.toast('Tarif yang dipilih bukan JNE.', true);
-                        selectedShippingRate.set(id, { service, serviceType: rate.serviceType, shippingCost: rate.price, label: rate.label });
+                        const service = String(rate.courier || '').trim().toLowerCase();
+                        if (!service) return deps.toast('Kode kurir dari tarif tidak tersedia.', true);
+                        selectedShippingRate.set(id, { service, serviceType: rate.serviceType, shippingCost: rate.price, codSupported: rate.codSupported, drop: !!rate.raw.drop, courierLabel: rate.courierLabel, label: rate.label });
                         if ($('dServiceType')) $('dServiceType').value = rate.serviceType;
                         if ($('dShippingCost')) $('dShippingCost').value = String(rate.price);
                         box.querySelectorAll('.ftrs-pick-rate').forEach(b => { b.textContent = 'PILIH TARIF INI'; b.classList.remove('is-selected'); });
                         btn.textContent = 'TARIF TERPILIH ✓'; btn.classList.add('is-selected');
-                        deps.toast('TARIF ' + rate.courierLabel + ' ' + rate.serviceType + ' · ' + rp(rate.price) + ' DIPILIH ✓');
+                        deps.toast(rate.courierLabel + ' ' + rate.serviceType + ' · ' + rp(rate.price) + (rate.codSupported ? ' · COD' : ' · NON-COD') + ' DIPILIH ✓');
                     });
                 });
             }
-            deps.toast(jneRates.some(r => r.codSupported) ? 'TARIF JNE COD SIAP DIPILIH ✓' : 'TARIF JNE TIDAK MENANDAI DUKUNGAN COD; BUKA RESPONS HARGA MENTAH');
+            deps.toast(rates.length + ' PILIHAN TARIF KURIR DITEMUKAN. PILIH SALAH SATU ✓');
         } catch (e) { if (box) box.textContent = e.message; deps.toast('GAGAL CEK ONGKIR', true); }
     }
     function kirimControlsHTML(o, sk, sub) {
@@ -975,12 +978,13 @@ export function initRekapKirim(deps) {
         <div id="dAddrResult"></div>
         <button class="btn-sm btn-bukti rk-btn-fit" style="margin-top:8px" data-act="addr-known" data-id="${esc(o.id)}">PAKAI WILAYAH NGEMPLAK TERVERIFIKASI</button>
         <div class="rk-hint">Kurir, asuransi, berat ${esc(S.cfg.berat)} gram, dan dimensi ${esc(S.cfg.volume)} cm akan memakai pengaturan format KiriminAja di atas.</div>
+        <div class="rk-bar" style="margin-top:10px"><button class="btn-sm btn-approve rk-btn-fit" data-act="ship-price-all" data-id="${esc(o.id)}">CEK PILIHAN KURIR & ONGKIR</button></div>
         <div id="dShipPrice" class="rk-card" style="margin-top:8px"></div>
-        <div class="rk-sub">BUAT RESI UJI · SATU KLIK</div>
-        <div class="rk-hint">Sistem otomatis mengecek tarif JNE COD, menghitung ongkir dan total COD, mengambil jadwal pickup resmi, lalu membuat satu shipment di Sandbox.</div>
+        <div class="rk-sub">BUAT RESI UJI · KURIR PILIHAN</div>
+        <div class="rk-hint">Cek tarif semua kurir, pilih layanan yang tersedia, lalu buat resi. Sistem menghitung COD otomatis bila kurir mendukung COD.</div>
         <div class="rk-field"><label for="dPickupPhone">NOMOR HP PICKUP FTRS</label><input id="dPickupPhone" type="tel" inputmode="tel" list="dPickupPhoneOptions" value="081910421976" placeholder="Pilih atau ketik nomor HP"><datalist id="dPickupPhoneOptions"><option value="081910421976"></option><option value="085725706337"></option></datalist><small class="rk-hint">Default tersedia dua nomor. Bisa diganti langsung dari admin.</small></div>
         <div class="rk-hint">Berat ${esc(S.cfg.berat)} gram · Dimensi ${esc(S.cfg.volume)} cm · Nilai barang otomatis dari order.</div>
-        <button class="btn-sm btn-approve rk-btn-fit" style="margin-top:8px" data-act="create-sandbox" data-id="${esc(o.id)}">BUAT RESI UJI SANDBOX</button>
+        <button class="btn-sm btn-approve rk-btn-fit" style="margin-top:8px" data-act="create-sandbox" data-id="${esc(o.id)}">BUAT RESI DENGAN KURIR TERPILIH</button>
         <div class="rk-hint">Tetap pastikan order dan penerima memang disiapkan untuk pengujian Sandbox.</div>
         <div class="rk-sub">STATUS PENGIRIMAN</div>
         <select id="dStatusKirim" data-id="${esc(o.id)}" class="rk-sel-full">
