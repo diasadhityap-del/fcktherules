@@ -803,66 +803,88 @@ export function initRekapKirim(deps) {
     }
     async function buatResiSandbox(id) {
         const o = orders().find(x => x.id === id); if (!o) return;
-        if (!confirm('Buat SATU shipment uji di KiriminAja SANDBOX untuk order ' + idOf(o) + '? Pastikan ini bukan pesanan pelanggan yang akan dikirim sungguhan.')) return;
-        const rows = addrState.get(id) || [], dest = rows[Number($('dAddrChoice')?.value || 0)];
-        if (!dest || !(Number(dest.district_id) > 0)) return deps.toast('Pilih alamat tujuan yang memiliki district_id.', true);
-        const pickupPhone = hpKirim($('dPickupPhone')?.value);
-        const scheduleRaw = $('dPickupSchedule')?.value || '';
-        const selectedRate = selectedShippingRate.get(id);
-        const serviceType = selectedRate?.serviceType || '';
-        const shippingCost = Number(selectedRate?.shippingCost || 0);
-        const service = selectedRate?.service || '';
-        const cod = angka($('dCodAmount')?.value);
-        const packageTypeId = Number($('dPackageType')?.value);
-        if (!pickupPhone || pickupPhone.length < 9) return deps.toast('Isi nomor HP pickup FTRS yang valid.', true);
-        if (!scheduleRaw || !selectedRate || !serviceType || !shippingCost || !service || !Number.isInteger(packageTypeId) || packageTypeId < 1) return deps.toast('Cek ongkir lalu tekan PILIH TARIF JNE terlebih dahulu. service_type dan ongkir akan terisi otomatis.', true);
-        const d = dataKirim(o), dims = String(S.cfg.volume || '34x29x3').toLowerCase().split(/[x×*\s]+/).map(Number);
-        const weight = Number(String(S.cfg.berat || '500').replace(/\D/g,'')) || 500;
-        const schedule = scheduleRaw.replace('T', ' ') + ':00';
-        const sandboxOrderId = 'FTRS-UAT-' + String(idOf(o)).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 45);
-        const payload = {
-            order_id: sandboxOrderId,
-            name: 'FUCK THE RULES', phone: pickupPhone,
-            address: 'Klancingan, Widodomartani, Ngemplak, Sleman, DI Yogyakarta 55584',
-            kecamatan_id: 5789, zipcode: '55584', latitude: -7.6859254, longitude: 110.4438384,
-            schedule, platform_name: 'mitra',
-            packages: [{
-                order_id: sandboxOrderId,
-                destination_name: d.nama, destination_phone: d.hp, destination_address: d.alamat,
-                destination_kecamatan_id: Number(dest.district_id),
-                destination_kelurahan_id: Number(dest.subdistrict_id) || undefined,
-                destination_zipcode: String(dest.zipcode || ''),
-                weight, width: dims[0] || 0, length: dims[1] || 0, height: dims[2] || 0,
-                item_value: Number(d.nilaiBarang) || 0, shipping_cost: shippingCost,
-                service, service_type: serviceType, cod,
-                package_type_id: packageTypeId, item_name: d.namaBarang || 'Produk FTRS',
-                qty: totalPcsOrder(o), note: 'UAT Sandbox FTRS'
-            }]
-        };
-        const box = $('dShipPrice'); if (box) box.textContent = 'Mengirim request shipment Sandbox…';
-        try {
-            // Rebuild the exact request object immediately before serialization.
-            // Kirim payload datar. Worker menerima payload datar maupun {payload: ...};
-            // bentuk datar menghindari wrapper lama yang terbukti menghilangkan order_id di browser.
-            const requestBody = { ...payload, order_id: sandboxOrderId };
-            if (!requestBody.order_id || !Array.isArray(requestBody.packages) || requestBody.packages.length !== 1) {
-                throw new Error('Validasi lokal gagal: order_id/paket tidak sesuai. Keys: ' + Object.keys(requestBody).join(','));
+        if (!confirm('Buat satu resi UJI di KiriminAja SANDBOX? Sistem akan otomatis memilih tarif JNE COD, menghitung ongkir + COD, mengambil jadwal pickup, lalu mengirim satu paket.')) return;
+        let rows = addrState.get(id) || [];
+        if (!rows.length) {
+            const address = String(o.alamat || '').toLowerCase();
+            if (address.includes('widodomartani') && address.includes('ngemplak') && address.includes('sleman')) {
+                pakaiWilayahTerverifikasi(id);
+                rows = addrState.get(id) || [];
+                if ($('dAddrChoice')) $('dAddrChoice').value = '0';
             }
-            if (box) box.textContent = 'Payload dikirim: ' + JSON.stringify({ keys: Object.keys(requestBody), order_id: requestBody.order_id, packages: requestBody.packages.length });
-            const res = await fetch(KIRIMINAJA_API + '/api/order', {
+        }
+        const dest = rows[Number($('dAddrChoice')?.value || 0)];
+        if (!dest || !(Number(dest.district_id) > 0) || !(Number(dest.subdistrict_id) > 0)) {
+            return deps.toast('Pilih wilayah tujuan dari pencarian alamat satu kali terlebih dahulu.', true);
+        }
+        const d = dataKirim(o);
+        const pickupPhone = hpKirim($('dPickupPhone')?.value || '081910421976');
+        const zipMatch = String(dest.zipcode || dest.postal_code || dest.full_address || o.alamat || '').match(/\\b\\d{5}\\b/);
+        const destinationZip = String(dest.zipcode || dest.postal_code || zipMatch?.[0] || '').replace(/\\D/g, '').slice(0, 5);
+        const dims = String(S.cfg.volume || '34x29x3').toLowerCase().split(/[x×*\\s]+/).map(Number);
+        const weight = Number(String(S.cfg.berat || '500').replace(/\\D/g, '')) || 500;
+        const itemValue = Number(d.nilaiBarang) || 0;
+        if (!pickupPhone || pickupPhone.length < 9) return deps.toast('Nomor pickup FTRS belum valid.', true);
+        if (!destinationZip) return deps.toast('Kode pos penerima belum ada. Lengkapi hasil pencarian alamat.', true);
+        if (!itemValue) return deps.toast('Nilai barang order tidak ditemukan.', true);
+        const sandboxOrderId = 'FTRSUAT-' + String(idOf(o)).replace(/[^a-zA-Z0-9_-]/g, '').slice(-12);
+        const requestBody = {
+            order_id: sandboxOrderId,
+            pickup_phone: pickupPhone,
+            recipient: {
+                name: d.nama, phone: d.hp, address: d.alamat,
+                district_id: Number(dest.district_id),
+                subdistrict_id: Number(dest.subdistrict_id),
+                zipcode: destinationZip,
+                latitude: Number(dest.latitude || dest.lat) || 0,
+                longitude: Number(dest.longitude || dest.long || dest.lng) || 0
+            },
+            package: {
+                item_name: d.namaBarang || 'Produk FTRS',
+                item_value: itemValue,
+                qty: totalPcsOrder(o),
+                weight, width: dims[0] || 0, length: dims[1] || 0, height: dims[2] || 0
+            }
+        };
+        const box = $('dShipPrice');
+        const btn = Array.from(document.querySelectorAll('[data-act="create-sandbox"]')).find(x => x.dataset.id === id);
+        if (btn) { btn.disabled = true; btn.textContent = 'MENYIAPKAN RESI OTOMATIS…'; }
+        if (box) box.textContent = 'Mengambil jadwal pickup, tarif JNE COD, dan menghitung nilai COD…';
+        try {
+            const res = await fetch(KIRIMINAJA_API + '/api/order/auto', {
                 method: 'POST', headers: await authHeaders({ 'Content-Type': 'application/json' }),
                 body: JSON.stringify(requestBody)
             });
             const raw = await res.text(); let data; try { data = JSON.parse(raw); } catch { data = { raw }; }
             if (!res.ok || data.status === false || data.ok === false) {
-                const detail = data.diagnostic ? '\\nDIAGNOSTIK: ' + JSON.stringify(data.diagnostic) : '';
-                throw new Error((data.text || data.message || data.error || raw || 'Create Shipment gagal') + detail);
+                const details = data.detail ? '\\nDETAIL: ' + JSON.stringify(data.detail) : '';
+                throw new Error((data.error || data.text || data.message || raw || 'Create Shipment gagal') +
+                    (data.step ? '\\nTAHAP: ' + data.step : '') + details);
             }
-            if (box) box.innerHTML = '<b>RESPONS CREATE SHIPMENT SANDBOX</b><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px">' + esc(JSON.stringify(data, null, 2)) + '</pre><div class="rk-hint">Periksa Order ID/AWB pada respons. Simpan resi hanya setelah AWB terverifikasi.</div>';
-            deps.toast('REQUEST SHIPMENT DITERIMA SANDBOX ✓');
+            const detail = Array.isArray(data.details) ? data.details[0] : (data.data?.details?.[0] || data);
+            const awb = String(detail?.awb || data.awb || '').trim();
+            if (awb) {
+                await deps.simpanResi(o, awb);
+                deps.patchOrder?.(id, { resi: awb, statusKirim: 'dikirim' });
+            }
+            const auto = data.auto || {};
+            if (box) box.innerHTML = '<b>CREATE SHIPMENT SANDBOX BERHASIL DITERIMA</b>' +
+                '<div class="rk-hint">Kurir: JNE · ' + esc(auto.service_type || detail?.service_type || '-') +
+                '<br>Ongkir: ' + esc(rp(auto.shipping_cost || 0)) +
+                '<br>Nilai barang: ' + esc(rp(auto.item_value || itemValue)) +
+                '<br>Biaya COD: ' + esc(rp(auto.cod_fee || 0)) +
+                '<br>Total COD penerima: ' + esc(rp(auto.cod || 0)) +
+                '<br>Jadwal pickup: ' + esc(auto.schedule || '-') +
+                '<br>Order ID: ' + esc(detail?.order_id || sandboxOrderId) +
+                '<br>AWB: ' + esc(awb || 'Belum diberikan pada respons; cek status/print AWB KiriminAja') +
+                '</div><details><summary>Respons lengkap</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px">' +
+                esc(JSON.stringify(data, null, 2)) + '</pre></details>';
+            deps.toast(awb ? 'RESI SANDBOX DIBUAT & DISIMPAN ✓' : 'REQUEST SANDBOX DITERIMA ✓');
         } catch (e) {
             if (box) box.textContent = e.message;
             deps.toast('CREATE SHIPMENT GAGAL: ' + e.message, true);
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'BUAT RESI UJI SANDBOX'; }
         }
     }
     async function cekOngkirPenerima(id, semuaKurir = false, courierOverride = '') {
@@ -952,21 +974,13 @@ export function initRekapKirim(deps) {
         <div id="dAddrResult"></div>
         <button class="btn-sm btn-bukti rk-btn-fit" style="margin-top:8px" data-act="addr-known" data-id="${esc(o.id)}">PAKAI WILAYAH NGEMPLAK TERVERIFIKASI</button>
         <div class="rk-hint">Kurir, asuransi, berat ${esc(S.cfg.berat)} gram, dan dimensi ${esc(S.cfg.volume)} cm akan memakai pengaturan format KiriminAja di atas.</div>
-        <div class="rk-bar" style="margin-top:10px"><button class="btn-sm btn-approve rk-btn-fit" data-act="ship-price" data-id="${esc(o.id)}">CEK ONGKIR SESUAI PENGATURAN</button></div>
-        <div class="rk-bar"><button class="btn-sm btn-approve rk-btn-fit" data-act="ship-price-jne" data-id="${esc(o.id)}">CEK TARIF JNE UNTUK RESI COD</button></div>
-        <div class="rk-bar"><button class="btn-sm btn-bukti rk-btn-fit" data-act="ship-services" data-id="${esc(o.id)}">CEK LAYANAN KURIR (J&T EZ)</button></div>
-        <div class="rk-bar"><button class="btn-sm btn-bukti rk-btn-fit" data-act="ship-price-all" data-id="${esc(o.id)}">TES SEMUA KURIR (DIAGNOSTIK)</button></div>
         <div id="dShipPrice" class="rk-card" style="margin-top:8px"></div>
-        <div class="rk-sub">BUAT RESI UJI · SANDBOX JNE COD</div>
-        <div class="rk-hint">Isi detail pickup dan parameter paket sesuai referensi KiriminAja. Tidak ada request sebelum tombol ditekan.</div>
-        <div class="rk-field"><label for="dPickupPhone">NOMOR HP PICKUP FTRS</label><input id="dPickupPhone" type="tel" inputmode="tel" list="dPickupPhoneOptions" value="081910421976" placeholder="Pilih atau ketik nomor HP"><datalist id="dPickupPhoneOptions"><option value="081910421976"></option><option value="085725706337"></option></datalist><small class="rk-hint">Default tersedia dua nomor. Bisa langsung diganti atau ketik nomor lain.</small></div>
-        <div class="rk-field"><input id="dPickupSchedule" type="datetime-local" aria-label="Jadwal pickup"></div>
-        <div class="rk-field"><label for="dServiceType">KODE LAYANAN (OTOMATIS DARI TARIF DIPILIH)</label><input id="dServiceType" placeholder="Pilih tarif JNE di hasil cek ongkir" readonly></div>
-        <div class="rk-field"><label for="dShippingCost">ONGKIR (OTOMATIS DARI TARIF DIPILIH)</label><input id="dShippingCost" inputmode="numeric" placeholder="Pilih tarif JNE di hasil cek ongkir" readonly></div>
-        <div class="rk-field"><input id="dCodAmount" inputmode="numeric" placeholder="Nilai COD (angka rupiah)"></div>
-        <div class="rk-field"><input id="dPackageType" inputmode="numeric" placeholder="package_type_id dari KiriminAja"></div>
+        <div class="rk-sub">BUAT RESI UJI · SATU KLIK</div>
+        <div class="rk-hint">Sistem otomatis mengecek tarif JNE COD, menghitung ongkir dan total COD, mengambil jadwal pickup resmi, lalu membuat satu shipment di Sandbox.</div>
+        <div class="rk-field"><label for="dPickupPhone">NOMOR HP PICKUP FTRS</label><input id="dPickupPhone" type="tel" inputmode="tel" list="dPickupPhoneOptions" value="081910421976" placeholder="Pilih atau ketik nomor HP"><datalist id="dPickupPhoneOptions"><option value="081910421976"></option><option value="085725706337"></option></datalist><small class="rk-hint">Default tersedia dua nomor. Bisa diganti langsung dari admin.</small></div>
+        <div class="rk-hint">Berat ${esc(S.cfg.berat)} gram · Dimensi ${esc(S.cfg.volume)} cm · Nilai barang otomatis dari order.</div>
         <button class="btn-sm btn-approve rk-btn-fit" style="margin-top:8px" data-act="create-sandbox" data-id="${esc(o.id)}">BUAT RESI UJI SANDBOX</button>
-        <div class="rk-hint">Jangan gunakan order pelanggan aktif untuk tes. Gunakan data penerima uji yang memang diizinkan.</div>
+        <div class="rk-hint">Tetap pastikan order dan penerima memang disiapkan untuk pengujian Sandbox.</div>
         <div class="rk-sub">STATUS PENGIRIMAN</div>
         <select id="dStatusKirim" data-id="${esc(o.id)}" class="rk-sel-full">
             ${Object.entries(STATUS_KIRIM).map(([k, v]) => `<option value="${k}" ${k === sk ? 'selected' : ''}>${v.toUpperCase()}</option>`).join('')}
