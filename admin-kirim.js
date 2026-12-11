@@ -865,7 +865,7 @@ export function initRekapKirim(deps) {
             deps.toast('CREATE SHIPMENT GAGAL: ' + e.message, true);
         }
     }
-    async function cekOngkirPenerima(id, semuaKurir = false) {
+    async function cekOngkirPenerima(id, semuaKurir = false, courierOverride = '') {
         const rows = addrState.get(id) || [], choice = Number($('dAddrChoice')?.value || 0), dest = rows[choice];
         if (!dest) return deps.toast('CARI DAN PILIH ALAMAT PENERIMA DULU', true);
         const o = orders().find(x => x.id === id); if (!o) return;
@@ -873,7 +873,7 @@ export function initRekapKirim(deps) {
         const weight = Number(String(S.cfg.berat || '500').replace(/\\D/g,'')) || 500;
         const dims = String(S.cfg.volume || '34x29x3').toLowerCase().split(/[x×*\\s]+/).map(Number);
         const courierText = String(S.cfg.kurir || '').toLowerCase();
-        const courierCode = semuaKurir ? '' : (courierText.includes('jnt') || courierText.includes('j&t') ? 'jnt' : courierText.split(/[\\s-]+/)[0]);
+        const courierCode = semuaKurir ? '' : (courierOverride || (courierText.includes('jnt') || courierText.includes('j&t') ? 'jnt' : courierText.split(/[\\s-]+/)[0]));
         const box = $('dShipPrice'); if (box) box.textContent = 'Menghitung ongkir…';
         selectedShippingRate.delete(id);
         try {
@@ -947,7 +947,8 @@ export function initRekapKirim(deps) {
         <div id="dAddrResult"></div>
         <button class="btn-sm btn-bukti rk-btn-fit" style="margin-top:8px" data-act="addr-known" data-id="${esc(o.id)}">PAKAI WILAYAH NGEMPLAK TERVERIFIKASI</button>
         <div class="rk-hint">Kurir, asuransi, berat ${esc(S.cfg.berat)} gram, dan dimensi ${esc(S.cfg.volume)} cm akan memakai pengaturan format KiriminAja di atas.</div>
-        <div class="rk-bar" style="margin-top:10px"><button class="btn-sm btn-approve rk-btn-fit" data-act="ship-price" data-id="${esc(o.id)}">CEK ONGKIR</button></div>
+        <div class="rk-bar" style="margin-top:10px"><button class="btn-sm btn-approve rk-btn-fit" data-act="ship-price" data-id="${esc(o.id)}">CEK ONGKIR SESUAI PENGATURAN</button></div>
+        <div class="rk-bar"><button class="btn-sm btn-approve rk-btn-fit" data-act="ship-price-jne" data-id="${esc(o.id)}">CEK TARIF JNE UNTUK RESI COD</button></div>
         <div class="rk-bar"><button class="btn-sm btn-bukti rk-btn-fit" data-act="ship-services" data-id="${esc(o.id)}">CEK LAYANAN KURIR (J&T EZ)</button></div>
         <div class="rk-bar"><button class="btn-sm btn-bukti rk-btn-fit" data-act="ship-price-all" data-id="${esc(o.id)}">TES SEMUA KURIR (DIAGNOSTIK)</button></div>
         <div id="dShipPrice" class="rk-card" style="margin-top:8px"></div>
@@ -1026,6 +1027,7 @@ export function initRekapKirim(deps) {
             case 'addr-known': return pakaiWilayahTerverifikasi(id);
             case 'ship-services': return cekLayananKurir(id);
             case 'ship-price': return cekOngkirPenerima(id);
+            case 'ship-price-jne': return cekOngkirPenerima(id, false, 'jne');
             case 'ship-price-all': return cekOngkirPenerima(id, true);
             case 'create-sandbox': return buatResiSandbox(id);
             case 'row-kirim': case 'detail': return openDetail(id, 'kirim');
