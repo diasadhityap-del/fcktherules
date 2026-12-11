@@ -830,7 +830,10 @@ export function initRekapKirim(deps) {
                 body: JSON.stringify({ payload })
             });
             const raw = await res.text(); let data; try { data = JSON.parse(raw); } catch { data = { raw }; }
-            if (!res.ok || data.status === false) throw new Error(data.text || data.message || data.error || raw || 'Create Shipment gagal');
+            if (!res.ok || data.status === false || data.ok === false) {
+                const detail = data.diagnostic ? '\\nDIAGNOSTIK: ' + JSON.stringify(data.diagnostic) : '';
+                throw new Error((data.text || data.message || data.error || raw || 'Create Shipment gagal') + detail);
+            }
             if (box) box.innerHTML = '<b>RESPONS CREATE SHIPMENT SANDBOX</b><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px">' + esc(JSON.stringify(data, null, 2)) + '</pre><div class="rk-hint">Periksa Order ID/AWB pada respons. Simpan resi hanya setelah AWB terverifikasi.</div>';
             deps.toast('REQUEST SHIPMENT DITERIMA SANDBOX ✓');
         } catch (e) {
