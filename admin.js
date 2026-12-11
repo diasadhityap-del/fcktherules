@@ -34,7 +34,8 @@ const esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const rp = n => 'Rp' + Number(n || 0).toLocaleString('id-ID');
 
 let ordersReady = false, produkReady = false, ordersError = '';   // dipakai tab Rekap Pesanan & Pengiriman
-let rk = null;                                                       // diisi initRekapKirim() di bagian bawah file
+let rk = null;
+let sandboxLab = null;                                                       // diisi initRekapKirim() di bagian bawah file
 let currentFilter = 'semua';
 let currentProdukFilter = 'semua';
 let editingProdukId = null;
@@ -111,6 +112,7 @@ window.switchTab = (tab) => {
     if (navEl) navEl.classList.add('active');
     if (mobEl) mobEl.classList.add('active');
     if (rk && (tab === 'rekap' || tab === 'kirim')) rk.refresh(true);
+    if (sandboxLab && tab === 'sandbox') sandboxLab.show();
 };
 
 // ===== ORDER =====
@@ -1953,6 +1955,19 @@ import('./admin-kirim.js?v=20261212-multicarrier1').then(({ initRekapKirim }) =>
     });
     rk.refresh();
 }).catch(e => console.error('Modul Rekap/Pengiriman gagal dimuat:', e));
+
+/* =================== SANDBOX LAB =================== */
+// Modul terpisah dari tab Kirim: tidak mengambil atau mengubah order pelanggan.
+import('./admin-sandbox.js?v=20261212-lab1').then(({ initSandbox }) => {
+    sandboxLab = initSandbox({
+        getAdminToken: async () => {
+            const user = adminAuth.currentUser;
+            if (!user || user.email !== 'diasadhityap@gmail.com') throw new Error('Login admin FTRS tidak valid.');
+            return user.getIdToken();
+        },
+        toast: (m, isErr) => window.showToast(m, isErr)
+    });
+}).catch(e => console.error('Modul Sandbox gagal dimuat:', e));
 
 
 // ===== TATA LETAK (urutan kartu di web utama) =====
