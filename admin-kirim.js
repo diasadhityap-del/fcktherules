@@ -889,7 +889,7 @@ export function initRekapKirim(deps) {
         <div id="dShipPrice" class="rk-card" style="margin-top:8px"></div>
         <div class="rk-sub">BUAT RESI UJI · SANDBOX JNE COD</div>
         <div class="rk-hint">Isi detail pickup dan parameter paket sesuai referensi KiriminAja. Tidak ada request sebelum tombol ditekan.</div>
-        <div class="rk-field"><input id="dPickupPhone" inputmode="tel" placeholder="Nomor HP pickup FTRS"></div>
+        <div class="rk-field"><label for="dPickupPhone">NOMOR HP PICKUP FTRS</label><input id="dPickupPhone" type="tel" inputmode="tel" list="dPickupPhoneOptions" value="081910421976" placeholder="Pilih atau ketik nomor HP"><datalist id="dPickupPhoneOptions"><option value="081910421976"></option><option value="085725706337"></option></datalist><small class="rk-hint">Default tersedia dua nomor. Bisa langsung diganti atau ketik nomor lain.</small></div>
         <div class="rk-field"><input id="dPickupSchedule" type="datetime-local" aria-label="Jadwal pickup"></div>
         <div class="rk-field"><input id="dServiceType" placeholder="service_type JNE (sesuai hasil layanan)"></div>
         <div class="rk-field"><input id="dShippingCost" inputmode="numeric" placeholder="Ongkir JNE (angka rupiah)"></div>
