@@ -819,10 +819,10 @@ export function initRekapKirim(deps) {
         }
         const d = dataKirim(o);
         const pickupPhone = hpKirim($('dPickupPhone')?.value || '081910421976');
-        const zipMatch = String(dest.zipcode || dest.postal_code || dest.full_address || o.alamat || '').match(/\\b\\d{5}\\b/);
-        const destinationZip = String(dest.zipcode || dest.postal_code || zipMatch?.[0] || '').replace(/\\D/g, '').slice(0, 5);
-        const dims = String(S.cfg.volume || '34x29x3').toLowerCase().split(/[x×*\\s]+/).map(Number);
-        const weight = Number(String(S.cfg.berat || '500').replace(/\\D/g, '')) || 500;
+        const zipMatch = String(dest.zipcode || dest.postal_code || dest.full_address || o.alamat || '').match(/\b\d{5}\b/);
+        const destinationZip = String(dest.zipcode || dest.postal_code || zipMatch?.[0] || '').replace(/\D/g, '').slice(0, 5);
+        const dims = String(S.cfg.volume || '34x29x3').toLowerCase().split(/[x×*\s]+/).map(Number);
+        const weight = Number(String(S.cfg.berat || '500').replace(/\D/g, '')) || 500;
         const itemValue = Number(d.nilaiBarang) || 0;
         if (!pickupPhone || pickupPhone.length < 9) return deps.toast('Nomor pickup FTRS belum valid.', true);
         if (!destinationZip) return deps.toast('Kode pos penerima belum ada. Lengkapi hasil pencarian alamat.', true);
@@ -893,7 +893,7 @@ export function initRekapKirim(deps) {
         const o = orders().find(x => x.id === id); if (!o) return;
         const d = dataKirim(o);
         const weight = Number(String(S.cfg.berat || '500').replace(/\\D/g,'')) || 500;
-        const dims = String(S.cfg.volume || '34x29x3').toLowerCase().split(/[x×*\\s]+/).map(Number);
+        const dims = String(S.cfg.volume || '34x29x3').toLowerCase().split(/[x×*\s]+/).map(Number);
         const courierText = String(S.cfg.kurir || '').toLowerCase();
         const courierCode = semuaKurir ? '' : (courierOverride || (courierText.includes('jnt') || courierText.includes('j&t') ? 'jnt' : courierText.split(/[\\s-]+/)[0]));
         const box = $('dShipPrice'); if (box) box.textContent = 'Menghitung ongkir…';
