@@ -716,6 +716,8 @@ export function initRekapKirim(deps) {
 
     const KIRIMINAJA_API = 'https://fucktherules-kiriminaja.gooletok.workers.dev';
     const addrState = new Map();
+    const shippingRateState = new Map();
+    const selectedShippingRate = new Map();
     async function cariAlamatPenerima(id) {
         const q = ($('dAddrSearch')?.value || '').trim();
         if (q.length < 3) return deps.toast('KETIK ALAMAT MINIMAL 3 KARAKTER', true);
@@ -794,12 +796,14 @@ export function initRekapKirim(deps) {
         if (!dest || !(Number(dest.district_id) > 0)) return deps.toast('Pilih alamat tujuan yang memiliki district_id.', true);
         const pickupPhone = hpKirim($('dPickupPhone')?.value);
         const scheduleRaw = $('dPickupSchedule')?.value || '';
-        const serviceType = ($('dServiceType')?.value || '').trim();
-        const shippingCost = angka($('dShippingCost')?.value);
+        const selectedRate = selectedShippingRate.get(id);
+        const serviceType = selectedRate?.serviceType || '';
+        const shippingCost = Number(selectedRate?.shippingCost || 0);
+        const service = selectedRate?.service || '';
         const cod = angka($('dCodAmount')?.value);
         const packageTypeId = Number($('dPackageType')?.value);
         if (!pickupPhone || pickupPhone.length < 9) return deps.toast('Isi nomor HP pickup FTRS yang valid.', true);
-        if (!scheduleRaw || !serviceType || !shippingCost || !Number.isInteger(packageTypeId) || packageTypeId < 1) return deps.toast('Lengkapi jadwal pickup, service_type JNE, ongkir, dan package_type_id dari referensi KiriminAja.', true);
+        if (!scheduleRaw || !selectedRate || !serviceType || !shippingCost || !service || !Number.isInteger(packageTypeId) || packageTypeId < 1) return deps.toast('Cek ongkir lalu tekan PILIH TARIF JNE terlebih dahulu. service_type dan ongkir akan terisi otomatis.', true);
         const d = dataKirim(o), dims = String(S.cfg.volume || '34x29x3').toLowerCase().split(/[x×*\s]+/).map(Number);
         const weight = Number(String(S.cfg.berat || '500').replace(/\D/g,'')) || 500;
         const schedule = scheduleRaw.replace('T', ' ') + ':00';
@@ -818,7 +822,7 @@ export function initRekapKirim(deps) {
                 destination_zipcode: String(dest.zipcode || ''),
                 weight, width: dims[0] || 0, length: dims[1] || 0, height: dims[2] || 0,
                 item_value: Number(d.nilaiBarang) || 0, shipping_cost: shippingCost,
-                service: 'jne', service_type: serviceType, cod,
+                service, service_type: serviceType, cod,
                 package_type_id: packageTypeId, item_name: d.namaBarang || 'Produk FTRS',
                 qty: totalPcsOrder(o), note: 'UAT Sandbox FTRS'
             }]
@@ -857,34 +861,69 @@ export function initRekapKirim(deps) {
         const weight = Number(String(S.cfg.berat || '500').replace(/\\D/g,'')) || 500;
         const dims = String(S.cfg.volume || '34x29x3').toLowerCase().split(/[x×*\\s]+/).map(Number);
         const courierText = String(S.cfg.kurir || '').toLowerCase();
-        const courierCode = courierText.includes('jnt') || courierText.includes('j&t') ? 'jnt' : courierText.split(/[\\s-]+/)[0];
+        const courierCode = semuaKurir ? '' : (courierText.includes('jnt') || courierText.includes('j&t') ? 'jnt' : courierText.split(/[\\s-]+/)[0]);
         const box = $('dShipPrice'); if (box) box.textContent = 'Menghitung ongkir…';
+        selectedShippingRate.delete(id);
         try {
             const res = await fetch(KIRIMINAJA_API + '/api/pricing', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({origin:5789,subdistrict_origin:31561,destination:Number(dest.district_id),subdistrict_destination:Number(dest.subdistrict_id)||0,weight,item_value:Number(d.nilaiBarang)||0,courier:semuaKurir?[]:(courierCode?[courierCode]:[]),width:dims[0]||0,height:dims[2]||0,length:dims[1]||0,insurance:String(S.cfg.asuransi||'tidak').trim().toLowerCase()==='tidak'?0:1})});
             const data = await res.json(); if (!res.ok) throw new Error(data.text || data.message || data.error || 'Cek ongkir gagal');
             const list = Array.isArray(data.datas) ? data.datas : (Array.isArray(data.data) ? data.data : (Array.isArray(data.results) ? data.results : []));
-            if (!list.length) { if (box) box.textContent = JSON.stringify(data); return; }
+            if (!list.length) { shippingRateState.delete(id); if (box) box.textContent = JSON.stringify(data); return; }
             const courierName = x => {
-                const raw = x.courier_name || x.expedition_name || x.courier || x.expedition || x.courier_code || x.expedition_code || x.provider || '';
+                const raw = x.courier_name || x.expedition_name || x.courier || x.expedition || x.courier_code || x.expedition_code || x.service || x.provider || '';
                 const value = String(raw).trim();
-                if (value) {
-                    const key = value.toLowerCase().replace(/[^a-z0-9]/g, '');
-                    const names = { jnt: 'J&T Express', jtexpress: 'J&T Express', jtcargo: 'J&T Cargo', jne: 'JNE', jnen: 'JNE', sicepat: 'SiCepat', anteraja: 'AnterAja', paxel: 'Paxel', ninja: 'Ninja Xpress', ninjaxpress: 'Ninja Xpress', tiki: 'TIKI', pos: 'POS Indonesia', rpx: 'RPX' };
-                    return names[key] || value;
-                }
-                return semuaKurir ? 'Kurir (nama tidak tersedia)' : (courierCode === 'jnt' ? 'J&T Express' : String(courierCode || 'Kurir').toUpperCase());
+                if (!value) return 'Kurir tidak diketahui';
+                const key = value.toLowerCase().replace(/[^a-z0-9]/g, '');
+                const names = { jnt: 'J&T Express', jtexpress: 'J&T Express', jtcargo: 'J&T Cargo', jne: 'JNE', jnen: 'JNE', sicepat: 'SiCepat', anteraja: 'AnterAja', paxel: 'Paxel', ninja: 'Ninja Xpress', ninjaxpress: 'Ninja Xpress', tiki: 'TIKI', pos: 'POS Indonesia', rpx: 'RPX' };
+                return names[key] || value;
             };
-            const serviceLabel = x => {
-                const code = String(x.service_type || x.service_code || x.code || '').toUpperCase();
-                const known = { EZ: 'EZ (Reguler)', JSD: 'Same Day', JND: 'Next Day' };
-                return known[code] || x.service_name || x.name || x.service || code || 'Layanan';
+            const serviceTypeOf = x => String(x.service_type ?? x.courier_service_code ?? x.service_code ?? x.code ?? '').trim();
+            const serviceCodeOf = x => String(x.service ?? x.courier_code ?? x.expedition_code ?? x.courier ?? x.expedition ?? '').trim().toLowerCase();
+            const priceOf = x => {
+                const v = x.cost ?? x.price ?? x.tariff ?? x.shipping_cost ?? x.shipping_price;
+                const n = Number(String(v ?? '').replace(/[^0-9.-]/g, ''));
+                return Number.isFinite(n) ? Math.round(n) : 0;
             };
-            if (box) box.innerHTML = list.map(x => {
-                const price = Number(String(x.cost ?? x.price ?? x.tariff ?? 0).replace(/[^0-9.-]/g,'')) || 0;
-                const etd = x.etd || x.estimasi || x.duration || '';
-                return '<div class="rk-line"><span><b>' + esc(courierName(x)) + '</b><br>' + esc(serviceLabel(x)) + (etd ? ' · ' + esc(etd) : '') + '</span><b>' + esc(rp(price)) + '</b></div>';
-            }).join('');
-            deps.toast(list.some(x => String(x.service_type || x.service_code || x.code || '').toUpperCase() === 'EZ') ? 'J&T EXPRESS EZ DITEMUKAN ✓' : 'ONGKIR BERHASIL DICEK ✓');
+            const labelOf = x => String(x.service_name || x.name || x.service_label || x.service || serviceTypeOf(x) || 'Layanan').trim();
+            const rates = list.map((x, index) => ({
+                raw: x, index, courier: serviceCodeOf(x), courierLabel: courierName(x),
+                serviceType: serviceTypeOf(x), price: priceOf(x), label: labelOf(x),
+                etd: String(x.etd || x.estimasi || x.duration || '')
+            }));
+            shippingRateState.set(id, rates);
+            const isJne = r => r.courier === 'jne' || r.courierLabel.toLowerCase().includes('jne');
+            const jneRates = rates.filter(isJne);
+            const shownRates = jneRates.length ? jneRates : rates;
+            if (box) {
+                box.innerHTML = '<div class="rk-sub">PILIH TARIF YANG DIKEMBALIKAN KIRIMINAJA</div>' +
+                    (shownRates.map(r => {
+                        const idx = r.index;
+                        const canChoose = !!r.serviceType && r.price > 0 && (jneRates.length ? isJne(r) : !!r.courier);
+                        return '<div class="rk-card" style="margin:8px 0;padding:12px">' +
+                            '<div class="rk-line"><span><b>' + esc(r.courierLabel) + '</b><br>' + esc(r.label) +
+                            (r.serviceType ? ' · kode ' + esc(r.serviceType) : ' · kode layanan tidak tersedia') +
+                            (r.etd ? ' · ' + esc(r.etd) : '') + '</span><b>' + esc(rp(r.price)) + '</b></div>' +
+                            '<button type="button" class="btn-sm btn-approve rk-btn-fit ftrs-pick-rate" data-rate-index="' + idx + '"' +
+                            (canChoose ? '' : ' disabled') + ' style="margin-top:8px">' +
+                            (canChoose ? 'PILIH TARIF INI' : 'TIDAK BISA DIPILIH · DATA KURANG') + '</button></div>';
+                    }).join('') || '<div class="rk-note">Tidak ada tarif yang dapat dipilih.</div>') +
+                    '<details style="margin-top:10px"><summary>Lihat respons harga mentah</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px">' + esc(JSON.stringify(data, null, 2)) + '</pre></details>';
+                box.querySelectorAll('.ftrs-pick-rate:not([disabled])').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const rate = rates[Number(btn.dataset.rateIndex)];
+                        if (!rate || !rate.serviceType || !rate.price) return deps.toast('Kode layanan atau tarif tidak tersedia.', true);
+                        const service = rate.courier || (rate.courierLabel.toLowerCase().includes('jne') ? 'jne' : '');
+                        if (!service) return deps.toast('Kode kurir tidak dikembalikan KiriminAja.', true);
+                        selectedShippingRate.set(id, { service, serviceType: rate.serviceType, shippingCost: rate.price, label: rate.label });
+                        if ($('dServiceType')) $('dServiceType').value = rate.serviceType;
+                        if ($('dShippingCost')) $('dShippingCost').value = String(rate.price);
+                        box.querySelectorAll('.ftrs-pick-rate').forEach(b => { b.textContent = 'PILIH TARIF INI'; b.classList.remove('is-selected'); });
+                        btn.textContent = 'TARIF TERPILIH ✓'; btn.classList.add('is-selected');
+                        deps.toast('TARIF ' + rate.courierLabel + ' ' + rate.serviceType + ' · ' + rp(rate.price) + ' DIPILIH ✓');
+                    });
+                });
+            }
+            deps.toast(jneRates.length ? 'TARIF JNE SIAP DIPILIH ✓' : 'TARIF DITEMUKAN, PERIKSA KODE KURIR ✓');
         } catch (e) { if (box) box.textContent = e.message; deps.toast('GAGAL CEK ONGKIR', true); }
     }
     function kirimControlsHTML(o, sk, sub) {
@@ -904,8 +943,8 @@ export function initRekapKirim(deps) {
         <div class="rk-hint">Isi detail pickup dan parameter paket sesuai referensi KiriminAja. Tidak ada request sebelum tombol ditekan.</div>
         <div class="rk-field"><label for="dPickupPhone">NOMOR HP PICKUP FTRS</label><input id="dPickupPhone" type="tel" inputmode="tel" list="dPickupPhoneOptions" value="081910421976" placeholder="Pilih atau ketik nomor HP"><datalist id="dPickupPhoneOptions"><option value="081910421976"></option><option value="085725706337"></option></datalist><small class="rk-hint">Default tersedia dua nomor. Bisa langsung diganti atau ketik nomor lain.</small></div>
         <div class="rk-field"><input id="dPickupSchedule" type="datetime-local" aria-label="Jadwal pickup"></div>
-        <div class="rk-field"><input id="dServiceType" placeholder="service_type JNE (sesuai hasil layanan)"></div>
-        <div class="rk-field"><input id="dShippingCost" inputmode="numeric" placeholder="Ongkir JNE (angka rupiah)"></div>
+        <div class="rk-field"><label for="dServiceType">KODE LAYANAN (OTOMATIS DARI TARIF DIPILIH)</label><input id="dServiceType" placeholder="Pilih tarif JNE di hasil cek ongkir" readonly></div>
+        <div class="rk-field"><label for="dShippingCost">ONGKIR (OTOMATIS DARI TARIF DIPILIH)</label><input id="dShippingCost" inputmode="numeric" placeholder="Pilih tarif JNE di hasil cek ongkir" readonly></div>
         <div class="rk-field"><input id="dCodAmount" inputmode="numeric" placeholder="Nilai COD (angka rupiah)"></div>
         <div class="rk-field"><input id="dPackageType" inputmode="numeric" placeholder="package_type_id dari KiriminAja"></div>
         <button class="btn-sm btn-approve rk-btn-fit" style="margin-top:8px" data-act="create-sandbox" data-id="${esc(o.id)}">BUAT RESI UJI SANDBOX</button>
