@@ -825,9 +825,16 @@ export function initRekapKirim(deps) {
         };
         const box = $('dShipPrice'); if (box) box.textContent = 'Mengirim request shipment Sandbox…';
         try {
+            // Rebuild the exact request object immediately before serialization.
+            const requestPayload = { ...payload, order_id: sandboxOrderId };
+            const requestBody = { payload: requestPayload };
+            if (!requestBody.payload.order_id || !Array.isArray(requestBody.payload.packages) || requestBody.payload.packages.length !== 1) {
+                throw new Error('Validasi lokal gagal: order_id/paket tidak sesuai. Keys: ' + Object.keys(requestBody.payload).join(','));
+            }
+            if (box) box.textContent = 'Payload dikirim: ' + JSON.stringify({ keys: Object.keys(requestBody.payload), order_id: requestBody.payload.order_id, packages: requestBody.payload.packages.length });
             const res = await fetch(KIRIMINAJA_API + '/api/order', {
                 method: 'POST', headers: await authHeaders({ 'Content-Type': 'application/json' }),
-                body: JSON.stringify({ payload })
+                body: JSON.stringify(requestBody)
             });
             const raw = await res.text(); let data; try { data = JSON.parse(raw); } catch { data = { raw }; }
             if (!res.ok || data.status === false || data.ok === false) {
