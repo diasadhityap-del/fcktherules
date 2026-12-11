@@ -857,9 +857,10 @@ export function initRekapKirim(deps) {
             });
             const raw = await res.text(); let data; try { data = JSON.parse(raw); } catch { data = { raw }; }
             if (!res.ok || data.status === false || data.ok === false) {
+                const diagnostic = data.diagnostic ? '\\nDIAGNOSTIK: ' + JSON.stringify(data.diagnostic) : '';
                 const details = data.detail ? '\\nDETAIL: ' + JSON.stringify(data.detail) : '';
                 throw new Error((data.error || data.text || data.message || raw || 'Create Shipment gagal') +
-                    (data.step ? '\\nTAHAP: ' + data.step : '') + details);
+                    (data.step ? '\\nTAHAP: ' + data.step : '') + diagnostic + details);
             }
             const detail = Array.isArray(data.details) ? data.details[0] : (data.data?.details?.[0] || data);
             const awb = String(detail?.awb || data.awb || '').trim();
