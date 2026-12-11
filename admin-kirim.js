@@ -782,6 +782,60 @@ export function initRekapKirim(deps) {
             deps.toast('GAGAL MENGAMBIL LAYANAN KURIR', true);
         }
     }
+    async function authHeaders(extra = {}) {
+        if (typeof deps.getAdminToken !== 'function') throw new Error('Token admin belum tersedia. Muat ulang halaman admin.');
+        const token = await deps.getAdminToken();
+        return { ...extra, Authorization: 'Bearer ' + token };
+    }
+    async function buatResiSandbox(id) {
+        const o = orders().find(x => x.id === id); if (!o) return;
+        if (!confirm('Buat SATU shipment uji di KiriminAja SANDBOX untuk order ' + idOf(o) + '? Pastikan ini bukan pesanan pelanggan yang akan dikirim sungguhan.')) return;
+        const rows = addrState.get(id) || [], dest = rows[Number($('dAddrChoice')?.value || 0)];
+        if (!dest || !(Number(dest.district_id) > 0)) return deps.toast('Pilih alamat tujuan yang memiliki district_id.', true);
+        const pickupPhone = hpKirim($('dPickupPhone')?.value);
+        const scheduleRaw = $('dPickupSchedule')?.value || '';
+        const serviceType = ($('dServiceType')?.value || '').trim();
+        const shippingCost = angka($('dShippingCost')?.value);
+        const cod = angka($('dCodAmount')?.value);
+        const packageTypeId = Number($('dPackageType')?.value);
+        if (!pickupPhone || pickupPhone.length < 9) return deps.toast('Isi nomor HP pickup FTRS yang valid.', true);
+        if (!scheduleRaw || !serviceType || !shippingCost || !Number.isInteger(packageTypeId) || packageTypeId < 1) return deps.toast('Lengkapi jadwal pickup, service_type JNE, ongkir, dan package_type_id dari referensi KiriminAja.', true);
+        const d = dataKirim(o), dims = String(S.cfg.volume || '34x29x3').toLowerCase().split(/[x×*\s]+/).map(Number);
+        const weight = Number(String(S.cfg.berat || '500').replace(/\D/g,'')) || 500;
+        const schedule = scheduleRaw.replace('T', ' ') + ':00';
+        const payload = {
+            name: 'FUCK THE RULES', phone: pickupPhone,
+            address: 'Klancingan, Widodomartani, Ngemplak, Sleman, DI Yogyakarta 55584',
+            kecamatan_id: 5789, zipcode: '55584', latitude: -7.6859254, longitude: 110.4438384,
+            schedule, platform_name: 'mitra',
+            packages: [{
+                order_id: 'FTRS-UAT-' + String(idOf(o)).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 45),
+                destination_name: d.nama, destination_phone: d.hp, destination_address: d.alamat,
+                destination_kecamatan_id: Number(dest.district_id),
+                destination_kelurahan_id: Number(dest.subdistrict_id) || undefined,
+                destination_zipcode: String(dest.zipcode || ''),
+                weight, width: dims[0] || 0, length: dims[1] || 0, height: dims[2] || 0,
+                item_value: Number(d.nilaiBarang) || 0, shipping_cost: shippingCost,
+                service: 'jne', service_type: serviceType, cod,
+                package_type_id: packageTypeId, item_name: d.namaBarang || 'Produk FTRS',
+                qty: totalPcsOrder(o), note: 'UAT Sandbox FTRS'
+            }]
+        };
+        const box = $('dShipPrice'); if (box) box.textContent = 'Mengirim request shipment Sandbox…';
+        try {
+            const res = await fetch(KIRIMINAJA_API + '/api/order', {
+                method: 'POST', headers: await authHeaders({ 'Content-Type': 'application/json' }),
+                body: JSON.stringify({ payload })
+            });
+            const raw = await res.text(); let data; try { data = JSON.parse(raw); } catch { data = { raw }; }
+            if (!res.ok || data.status === false) throw new Error(data.text || data.message || data.error || raw || 'Create Shipment gagal');
+            if (box) box.innerHTML = '<b>RESPONS CREATE SHIPMENT SANDBOX</b><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px">' + esc(JSON.stringify(data, null, 2)) + '</pre><div class="rk-hint">Periksa Order ID/AWB pada respons. Simpan resi hanya setelah AWB terverifikasi.</div>';
+            deps.toast('REQUEST SHIPMENT DITERIMA SANDBOX ✓');
+        } catch (e) {
+            if (box) box.textContent = e.message;
+            deps.toast('CREATE SHIPMENT GAGAL: ' + e.message, true);
+        }
+    }
     async function cekOngkirPenerima(id, semuaKurir = false) {
         const rows = addrState.get(id) || [], choice = Number($('dAddrChoice')?.value || 0), dest = rows[choice];
         if (!dest) return deps.toast('CARI DAN PILIH ALAMAT PENERIMA DULU', true);
@@ -833,7 +887,16 @@ export function initRekapKirim(deps) {
         <div class="rk-bar"><button class="btn-sm btn-bukti rk-btn-fit" data-act="ship-services" data-id="${esc(o.id)}">CEK LAYANAN KURIR (J&T EZ)</button></div>
         <div class="rk-bar"><button class="btn-sm btn-bukti rk-btn-fit" data-act="ship-price-all" data-id="${esc(o.id)}">TES SEMUA KURIR (DIAGNOSTIK)</button></div>
         <div id="dShipPrice" class="rk-card" style="margin-top:8px"></div>
-        <div class="rk-hint">Pengecekan ongkir saja. Pembuatan resi masih dikunci sampai autentikasi admin dan payload pickup tervalidasi.</div>
+        <div class="rk-sub">BUAT RESI UJI · SANDBOX JNE COD</div>
+        <div class="rk-hint">Isi detail pickup dan parameter paket sesuai referensi KiriminAja. Tidak ada request sebelum tombol ditekan.</div>
+        <div class="rk-field"><input id="dPickupPhone" inputmode="tel" placeholder="Nomor HP pickup FTRS"></div>
+        <div class="rk-field"><input id="dPickupSchedule" type="datetime-local" aria-label="Jadwal pickup"></div>
+        <div class="rk-field"><input id="dServiceType" placeholder="service_type JNE (sesuai hasil layanan)"></div>
+        <div class="rk-field"><input id="dShippingCost" inputmode="numeric" placeholder="Ongkir JNE (angka rupiah)"></div>
+        <div class="rk-field"><input id="dCodAmount" inputmode="numeric" placeholder="Nilai COD (angka rupiah)"></div>
+        <div class="rk-field"><input id="dPackageType" inputmode="numeric" placeholder="package_type_id dari KiriminAja"></div>
+        <button class="btn-sm btn-approve rk-btn-fit" style="margin-top:8px" data-act="create-sandbox" data-id="${esc(o.id)}">BUAT RESI UJI SANDBOX</button>
+        <div class="rk-hint">Jangan gunakan order pelanggan aktif untuk tes. Gunakan data penerima uji yang memang diizinkan.</div>
         <div class="rk-sub">STATUS PENGIRIMAN</div>
         <select id="dStatusKirim" data-id="${esc(o.id)}" class="rk-sel-full">
             ${Object.entries(STATUS_KIRIM).map(([k, v]) => `<option value="${k}" ${k === sk ? 'selected' : ''}>${v.toUpperCase()}</option>`).join('')}
@@ -900,6 +963,7 @@ export function initRekapKirim(deps) {
             case 'ship-services': return cekLayananKurir(id);
             case 'ship-price': return cekOngkirPenerima(id);
             case 'ship-price-all': return cekOngkirPenerima(id, true);
+            case 'create-sandbox': return buatResiSandbox(id);
             case 'row-kirim': case 'detail': return openDetail(id, 'kirim');
             case 'open-other': return openDetail(id, el.dataset.mode);
             case 'close-detail': return closeDetail();
