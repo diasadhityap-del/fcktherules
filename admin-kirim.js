@@ -902,7 +902,7 @@ export function initRekapKirim(deps) {
             const rates = list.map((x, index) => ({
                 raw: x, index, courier: serviceCodeOf(x), courierLabel: courierName(x),
                 serviceType: serviceTypeOf(x), price: priceOf(x), label: labelOf(x),
-                codSupported: x.cod === true || x.cod === 1 || String(x.cod).toLowerCase() === 'true',
+                codSupported: x.cod === true || x.cod === 1 || ['true', '1'].includes(String(x.cod).toLowerCase()),
                 etd: String(x.etd || x.estimasi || x.duration || '')
             }));
             shippingRateState.set(id, rates);
