@@ -53,6 +53,9 @@
         <div class="nav-item" id="nav-kirim" onclick="switchTab('kirim')">
             <i class="fas fa-truck"></i> Pengiriman
         </div>
+        <div class="nav-item" id="nav-sandbox" onclick="switchTab('sandbox')">
+            <i class="fas fa-flask"></i> Sandbox
+        </div>
         <div class="nav-item" id="nav-lacak" onclick="switchTab('lacak')">
             <i class="fas fa-flag-checkered"></i> Artikel PO
         </div>
@@ -166,6 +169,15 @@
                 <div class="page-desc">Siapkan teks pengiriman KirimAja &amp; J&amp;T Express, catat status kirim dan nomor resi.</div>
             </div>
             <div id="kirimRoot"></div>
+        </div>
+
+        <!-- TAB SANDBOX -->
+        <div class="tab-content" id="tab-sandbox">
+            <div class="page-header">
+                <div class="page-title">Sandbox Lab</div>
+                <div class="page-desc">Riset dan eksperimen API KiriminAja di lingkungan Sandbox. Terpisah dari data order pelanggan.</div>
+            </div>
+            <div id="sandboxRoot"></div>
         </div>
 
         <!-- TAB LACAK PO -->
@@ -325,6 +337,9 @@
         </div>
         <div class="mob-nav-item" id="mob-kirim" onclick="switchTab('kirim')">
             <i class="fas fa-truck"></i> Kirim
+        </div>
+        <div class="mob-nav-item" id="mob-sandbox" onclick="switchTab('sandbox')">
+            <i class="fas fa-flask"></i> Sandbox
         </div>
         <div class="mob-nav-item" id="mob-lacak" onclick="switchTab('lacak')">
             <i class="fas fa-flag-checkered"></i> Artikel PO
