@@ -725,7 +725,18 @@ export function initRekapKirim(deps) {
         const cacheKey = 'fttr_kirim_address_v1:' + q.toLowerCase().replace(/\\s+/g, ' ').trim();
         const renderAddressRows = (rows, cached = false) => {
             addrState.set(id, rows);
-            if (box) box.innerHTML = '<select id="dAddrChoice" class="rk-sel-full">' + rows.map((x,i) => '<option value="' + i + '">' + esc(x.full_address || ('Alamat #' + (i+1))) + '</option>').join('') + '</select><div class="rk-hint">' + (cached ? 'Hasil tersimpan di perangkat; tidak meminta ulang ke KiriminAja.' : 'Pilih hasil yang paling sesuai dengan alamat penerima.') + '</div>';
+            selectedShippingRate.delete(id); shippingRateState.delete(id);
+            if (box) {
+                box.innerHTML = '<select id="dAddrChoice" class="rk-sel-full">' + rows.map((x,i) => '<option value="' + i + '">' + esc(x.full_address || ('Alamat #' + (i+1))) + '</option>').join('') + '</select><div class="rk-hint">' + (cached ? 'Hasil tersimpan di perangkat; tidak meminta ulang ke KiriminAja.' : 'Pilih hasil yang paling sesuai dengan alamat penerima.') + '</div>';
+                $('dAddrChoice')?.addEventListener('change', () => {
+                    selectedShippingRate.delete(id); shippingRateState.delete(id);
+                    if ($('dServiceType')) $('dServiceType').value = '';
+                    if ($('dShippingCost')) $('dShippingCost').value = '';
+                    const priceBox = $('dShipPrice'); if (priceBox) priceBox.textContent = 'Alamat tujuan berubah. Cek ongkir lagi untuk alamat yang dipilih.';
+                });
+            }
+            if ($('dServiceType')) $('dServiceType').value = '';
+            if ($('dShippingCost')) $('dShippingCost').value = '';
         };
         try {
             try {
@@ -763,6 +774,7 @@ export function initRekapKirim(deps) {
         const alamat = String(o?.alamat || '').toLowerCase();
         if (!o || !alamat.includes('widodomartani') || !alamat.includes('ngemplak') || !alamat.includes('sleman')) return deps.toast('Alamat order tidak cocok dengan wilayah yang sudah diverifikasi.', true);
         addrState.set(id, [{province_id:5,city_id:419,district_id:5789,subdistrict_id:31561,full_address:'Widodomartani, Ngemplak, Sleman, DI Yogyakarta 55584'}]);
+        selectedShippingRate.delete(id); shippingRateState.delete(id);
         const box = $('dAddrResult');
         if (box) box.innerHTML = '<select id="dAddrChoice" class="rk-sel-full"><option value="0">Widodomartani, Ngemplak, Sleman, DI Yogyakarta 55584 · terverifikasi</option></select>';
         deps.toast('WILAYAH NGEMPLAK TERVERIFIKASI DIPAKAI ✓');
@@ -878,7 +890,7 @@ export function initRekapKirim(deps) {
                 return names[key] || value;
             };
             const serviceTypeOf = x => String(x.service_type ?? x.courier_service_code ?? x.service_code ?? x.code ?? '').trim();
-            const serviceCodeOf = x => String(x.service ?? x.courier_code ?? x.expedition_code ?? x.courier ?? x.expedition ?? '').trim().toLowerCase();
+            const serviceCodeOf = x => String(x.courier_code ?? x.expedition_code ?? x.courier ?? x.expedition ?? x.service ?? '').trim().toLowerCase();
             const priceOf = x => {
                 const v = x.cost ?? x.price ?? x.tariff ?? x.shipping_cost ?? x.shipping_price;
                 const n = Number(String(v ?? '').replace(/[^0-9.-]/g, ''));
@@ -891,14 +903,14 @@ export function initRekapKirim(deps) {
                 etd: String(x.etd || x.estimasi || x.duration || '')
             }));
             shippingRateState.set(id, rates);
-            const isJne = r => r.courier === 'jne' || r.courierLabel.toLowerCase().includes('jne');
+            const isJne = r => r.courier.includes('jne') || r.courierLabel.toLowerCase().includes('jne');
             const jneRates = rates.filter(isJne);
             const shownRates = jneRates.length ? jneRates : rates;
             if (box) {
                 box.innerHTML = '<div class="rk-sub">PILIH TARIF YANG DIKEMBALIKAN KIRIMINAJA</div>' +
                     (shownRates.map(r => {
                         const idx = r.index;
-                        const canChoose = !!r.serviceType && r.price > 0 && (jneRates.length ? isJne(r) : !!r.courier);
+                        const canChoose = isJne(r) && !!r.serviceType && r.price > 0;
                         return '<div class="rk-card" style="margin:8px 0;padding:12px">' +
                             '<div class="rk-line"><span><b>' + esc(r.courierLabel) + '</b><br>' + esc(r.label) +
                             (r.serviceType ? ' · kode ' + esc(r.serviceType) : ' · kode layanan tidak tersedia') +
@@ -912,8 +924,8 @@ export function initRekapKirim(deps) {
                     btn.addEventListener('click', () => {
                         const rate = rates[Number(btn.dataset.rateIndex)];
                         if (!rate || !rate.serviceType || !rate.price) return deps.toast('Kode layanan atau tarif tidak tersedia.', true);
-                        const service = rate.courier || (rate.courierLabel.toLowerCase().includes('jne') ? 'jne' : '');
-                        if (!service) return deps.toast('Kode kurir tidak dikembalikan KiriminAja.', true);
+                        const service = rate.courier.includes('jne') || rate.courierLabel.toLowerCase().includes('jne') ? 'jne' : '';
+                        if (!service) return deps.toast('Tarif yang dipilih bukan JNE.', true);
                         selectedShippingRate.set(id, { service, serviceType: rate.serviceType, shippingCost: rate.price, label: rate.label });
                         if ($('dServiceType')) $('dServiceType').value = rate.serviceType;
                         if ($('dShippingCost')) $('dShippingCost').value = String(rate.price);
