@@ -826,12 +826,13 @@ export function initRekapKirim(deps) {
         const box = $('dShipPrice'); if (box) box.textContent = 'Mengirim request shipment Sandbox…';
         try {
             // Rebuild the exact request object immediately before serialization.
-            const requestPayload = { ...payload, order_id: sandboxOrderId };
-            const requestBody = { payload: requestPayload };
-            if (!requestBody.payload.order_id || !Array.isArray(requestBody.payload.packages) || requestBody.payload.packages.length !== 1) {
-                throw new Error('Validasi lokal gagal: order_id/paket tidak sesuai. Keys: ' + Object.keys(requestBody.payload).join(','));
+            // Kirim payload datar. Worker menerima payload datar maupun {payload: ...};
+            // bentuk datar menghindari wrapper lama yang terbukti menghilangkan order_id di browser.
+            const requestBody = { ...payload, order_id: sandboxOrderId };
+            if (!requestBody.order_id || !Array.isArray(requestBody.packages) || requestBody.packages.length !== 1) {
+                throw new Error('Validasi lokal gagal: order_id/paket tidak sesuai. Keys: ' + Object.keys(requestBody).join(','));
             }
-            if (box) box.textContent = 'Payload dikirim: ' + JSON.stringify({ keys: Object.keys(requestBody.payload), order_id: requestBody.payload.order_id, packages: requestBody.payload.packages.length });
+            if (box) box.textContent = 'Payload dikirim: ' + JSON.stringify({ keys: Object.keys(requestBody), order_id: requestBody.order_id, packages: requestBody.packages.length });
             const res = await fetch(KIRIMINAJA_API + '/api/order', {
                 method: 'POST', headers: await authHeaders({ 'Content-Type': 'application/json' }),
                 body: JSON.stringify(requestBody)
