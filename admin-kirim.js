@@ -803,7 +803,7 @@ export function initRekapKirim(deps) {
     }
     async function buatResiSandbox(id) {
         const o = orders().find(x => x.id === id); if (!o) return;
-        if (!confirm('Buat satu resi UJI di KiriminAja SANDBOX? Sistem akan otomatis memilih tarif JNE COD, menghitung ongkir + COD, mengambil jadwal pickup, lalu mengirim satu paket.')) return;
+        if (!confirm('Buat satu resi UJI di KiriminAja SANDBOX menggunakan kurir dan layanan yang sudah dipilih? Sistem akan mengecek ulang tarif, menghitung COD bila didukung, mengambil jadwal pickup, lalu mengirim satu paket.')) return;
         let rows = addrState.get(id) || [];
         if (!rows.length) {
             const address = String(o.alamat || '').toLowerCase();
