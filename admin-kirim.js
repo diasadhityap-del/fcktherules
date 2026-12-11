@@ -803,13 +803,15 @@ export function initRekapKirim(deps) {
         const d = dataKirim(o), dims = String(S.cfg.volume || '34x29x3').toLowerCase().split(/[x×*\s]+/).map(Number);
         const weight = Number(String(S.cfg.berat || '500').replace(/\D/g,'')) || 500;
         const schedule = scheduleRaw.replace('T', ' ') + ':00';
+        const sandboxOrderId = 'FTRS-UAT-' + String(idOf(o)).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 45);
         const payload = {
+            order_id: sandboxOrderId,
             name: 'FUCK THE RULES', phone: pickupPhone,
             address: 'Klancingan, Widodomartani, Ngemplak, Sleman, DI Yogyakarta 55584',
             kecamatan_id: 5789, zipcode: '55584', latitude: -7.6859254, longitude: 110.4438384,
             schedule, platform_name: 'mitra',
             packages: [{
-                order_id: 'FTRS-UAT-' + String(idOf(o)).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 45),
+                order_id: sandboxOrderId,
                 destination_name: d.nama, destination_phone: d.hp, destination_address: d.alamat,
                 destination_kecamatan_id: Number(dest.district_id),
                 destination_kelurahan_id: Number(dest.subdistrict_id) || undefined,
