@@ -166,10 +166,11 @@ export function initSandbox(deps = {}) {
   root.addEventListener('change',e=>{
     const id=e.target.id;
     if(id==='sbxAddressSelect')chooseAddress(e.target.value);
-    else if(id==='sbxDistrictChoice'){$('sbxDestDistrict').value=e.target.value;updateMetrics();}
-    else if(id==='sbxSubdistrictChoice'){$('sbxDestSubdistrict').value=e.target.value;updateMetrics();}
+    else if(id==='sbxDistrictChoice'){$('sbxDestDistrict').value=e.target.value;state.selected=null;updateMetrics();}
+    else if(id==='sbxSubdistrictChoice'){$('sbxDestSubdistrict').value=e.target.value;state.selected=null;updateMetrics();}
     else if(id==='sbxGroupFilter')renderRates();
-    else if(['sbxWeight','sbxItemValue','sbxWidth','sbxLength','sbxHeight','sbxInsurance','sbxPayment','sbxMethod','sbxOriginDistrict','sbxOriginSubdistrict','sbxDestDistrict','sbxDestSubdistrict','sbxRecipientName','sbxRecipientPhone','sbxRecipientAddress','sbxRecipientZip'].includes(id))updateMetrics();
+    else if(['sbxWeight','sbxItemValue','sbxWidth','sbxLength','sbxHeight','sbxInsurance','sbxOriginDistrict','sbxOriginSubdistrict','sbxDestDistrict','sbxDestSubdistrict'].includes(id)){state.selected=null;updateMetrics();}
+    else if(['sbxPayment','sbxMethod','sbxRecipientName','sbxRecipientPhone','sbxRecipientAddress','sbxRecipientZip'].includes(id))renderSelected();
     else if(id==='sbxTestDataConsent')renderSelected();else if(id==='sbxCourierFilter'){state.selected=null;renderSelected();}
   });
   function renderHistory(){const box=$('sbxHistory');if(!box)return;if(!state.history.length){box.innerHTML='<div class="sbx-small">Belum ada eksperimen.</div>';return;}box.innerHTML=state.history.map(x=>'<div class="sbx-hrow"><div><b>'+esc(x.title||x.type)+'</b><br><span>'+esc(new Date(x.at).toLocaleString('id-ID'))+'</span></div><b>'+esc(x.result||'-')+'</b></div>').join('');}
