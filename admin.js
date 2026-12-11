@@ -1945,6 +1945,7 @@ import('./admin-kirim.js?v=20261204-jntpricing3').then(({ initRekapKirim }) => {
         getState: () => ({ ordersReady, produkReady, error: ordersError }),
         reload: async () => { ordersReady = false; ordersError = ''; rk.refresh(true); await loadOrders(); },
         idOrder, totalOrder, errMsg,
+        getAdminToken: async () => { const user = adminAuth.currentUser; if (!user || user.email !== 'diasadhityap@gmail.com') throw new Error('Login admin FTRS tidak valid.'); return user.getIdToken(); },
         toast: (m, isErr) => window.showToast(m, isErr),
         setStatusKirim: (o, status) => updateDoc(doc(adminDb, 'orders', o.id), { statusKirim: status }),
         simpanResi: (o, resi) => adminSimpanResi(o, resi),
