@@ -879,7 +879,9 @@ export function initRekapKirim(deps) {
         try {
             const res = await fetch(KIRIMINAJA_API + '/api/pricing', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({origin:5789,subdistrict_origin:31561,destination:Number(dest.district_id),subdistrict_destination:Number(dest.subdistrict_id)||0,weight,item_value:Number(d.nilaiBarang)||0,courier:semuaKurir?[]:(courierCode?[courierCode]:[]),width:dims[0]||0,height:dims[2]||0,length:dims[1]||0,insurance:String(S.cfg.asuransi||'tidak').trim().toLowerCase()==='tidak'?0:1})});
             const data = await res.json(); if (!res.ok) throw new Error(data.text || data.message || data.error || 'Cek ongkir gagal');
-            const list = Array.isArray(data.datas) ? data.datas : (Array.isArray(data.data) ? data.data : (Array.isArray(data.results) ? data.results : []));
+            const candidate = data.datas ?? data.data ?? data.results;
+            const list = Array.isArray(candidate) ? candidate :
+                (candidate && typeof candidate === 'object' && (candidate.service || candidate.service_type || candidate.cost || candidate.price) ? [candidate] : []);
             if (!list.length) { shippingRateState.delete(id); if (box) box.textContent = JSON.stringify(data); return; }
             const courierName = x => {
                 const raw = x.courier_name || x.expedition_name || x.courier || x.expedition || x.courier_code || x.expedition_code || x.service || x.provider || '';
@@ -900,6 +902,7 @@ export function initRekapKirim(deps) {
             const rates = list.map((x, index) => ({
                 raw: x, index, courier: serviceCodeOf(x), courierLabel: courierName(x),
                 serviceType: serviceTypeOf(x), price: priceOf(x), label: labelOf(x),
+                codSupported: x.cod === true || x.cod === 1 || String(x.cod).toLowerCase() === 'true',
                 etd: String(x.etd || x.estimasi || x.duration || '')
             }));
             shippingRateState.set(id, rates);
@@ -910,14 +913,16 @@ export function initRekapKirim(deps) {
                 box.innerHTML = '<div class="rk-sub">PILIH TARIF YANG DIKEMBALIKAN KIRIMINAJA</div>' +
                     (shownRates.map(r => {
                         const idx = r.index;
-                        const canChoose = isJne(r) && !!r.serviceType && r.price > 0;
+                        const canChoose = isJne(r) && !!r.serviceType && r.price > 0 && r.codSupported;
+                        const blockedReason = !r.codSupported ? 'COD TIDAK DIDUKUNG' : (!r.serviceType || !r.price ? 'DATA TARIF TIDAK LENGKAP' : 'BUKAN JNE');
                         return '<div class="rk-card" style="margin:8px 0;padding:12px">' +
                             '<div class="rk-line"><span><b>' + esc(r.courierLabel) + '</b><br>' + esc(r.label) +
                             (r.serviceType ? ' · kode ' + esc(r.serviceType) : ' · kode layanan tidak tersedia') +
                             (r.etd ? ' · ' + esc(r.etd) : '') + '</span><b>' + esc(rp(r.price)) + '</b></div>' +
+                            '<div class="rk-hint">Dukungan COD: ' + (r.codSupported ? 'Ya' : 'Tidak / tidak dikembalikan') + '</div>' +
                             '<button type="button" class="btn-sm btn-approve rk-btn-fit ftrs-pick-rate" data-rate-index="' + idx + '"' +
                             (canChoose ? '' : ' disabled') + ' style="margin-top:8px">' +
-                            (canChoose ? 'PILIH TARIF INI' : 'TIDAK BISA DIPILIH · DATA KURANG') + '</button></div>';
+                            (canChoose ? 'PILIH TARIF INI' : blockedReason) + '</button></div>';
                     }).join('') || '<div class="rk-note">Tidak ada tarif yang dapat dipilih.</div>') +
                     '<details style="margin-top:10px"><summary>Lihat respons harga mentah</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px">' + esc(JSON.stringify(data, null, 2)) + '</pre></details>';
                 box.querySelectorAll('.ftrs-pick-rate:not([disabled])').forEach(btn => {
@@ -935,7 +940,7 @@ export function initRekapKirim(deps) {
                     });
                 });
             }
-            deps.toast(jneRates.length ? 'TARIF JNE SIAP DIPILIH ✓' : 'TARIF DITEMUKAN, PERIKSA KODE KURIR ✓');
+            deps.toast(jneRates.some(r => r.codSupported) ? 'TARIF JNE COD SIAP DIPILIH ✓' : 'TARIF JNE TIDAK MENANDAI DUKUNGAN COD; BUKA RESPONS HARGA MENTAH');
         } catch (e) { if (box) box.textContent = e.message; deps.toast('GAGAL CEK ONGKIR', true); }
     }
     function kirimControlsHTML(o, sk, sub) {
