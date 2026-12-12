@@ -11,7 +11,7 @@
 
 **Tiga skenario lifecycle pengiriman kini telah dibuktikan langsung melalui Developer Simulator dan diterima Admin Sandbox:** delivered, returned to sender, dan cancelled. Callback untuk ketiga skenario tampil pada timeline Admin dengan dua event per paket. Core shipping flow, label, tracking, callback registration, dan penyimpanan event sudah memiliki bukti.
 
-**UAT final tetap pending.** Bukti callback delivered/RTS/cancelled dan Tracking + Webhook sudah ada, tetapi pengujian create J&T EZ Non-COD terbaru masih gagal pada tahap pembayaran. Saldo Sandbox Rp500.000 berhasil dibaca; saldo tersebut tidak dengan sendirinya membuktikan transaksi shipment berhasil. Worker telah diperbaiki mengikuti kontrak SDK resmi KiriminAja (endpoint request_pickup v6.1 dan package_type_id 1); pengujian ulang setelah deploy masih wajib. Sisa lain: retry callback nyata, problem shipment langsung bila simulator menyediakan, dan pengisian/pengunggahan template UAT resmi.
+**UAT final tetap pending.** Bukti callback delivered/RTS/cancelled dan Tracking + Webhook sudah ada, tetapi pengujian create J&T EZ Non-COD terbaru masih gagal pada tahap pembayaran. Saldo Sandbox Rp500.000 berhasil dibaca; saldo tersebut tidak dengan sendirinya membuktikan transaksi shipment berhasil. Worker telah diperbaiki mengikuti kontrak SDK resmi KiriminAja (endpoint request_pickup v6.1, package_type_id 1, platform_name `mitra`, dan field payload disaring mengikuti model SDK); diagnostik gagal juga menampilkan HTTP provider dan field non-PII. Pengujian ulang provider setelah deploy masih wajib. Sisa lain: retry callback nyata, problem shipment langsung bila simulator menyediakan, dan pengisian/pengunggahan template UAT resmi.
 
 Semua AWB berawalan `MOCK-` adalah AWB simulasi, bukan resi kurir produksi.
 
@@ -64,7 +64,7 @@ Kode status di atas adalah normalisasi internal berdasarkan method callback. Unt
 
 Workflow GitHub Actions yang tercatat pada pengujian sebelumnya: https://github.com/diasadhityap-del/fcktherules/actions/runs/48958017482
 
-**Hasil terbaru: 23/23 tests passed, pada GitHub Actions workflow run 48967921512.** Dua HTTP integration test sebelumnya membuktikan retry callback tanpa timestamp tidak menggandakan timeline dan dedicated webhook Bearer secret diterima. Test tambahan mengunci endpoint request pickup resmi v6.1, package_type_id 1, serta perilaku asuransi wajib: nominal diambil dari pricing, dan create diblokir bila nominal wajib tidak tersedia.
+**Hasil terbaru: 25/25 tests passed, pada GitHub Actions workflow run 48970204646.** Dua HTTP integration test sebelumnya membuktikan retry callback tanpa timestamp tidak menggandakan timeline dan dedicated webhook Bearer secret diterima. Test tambahan mengunci endpoint request pickup resmi v6.1, package_type_id 1, perilaku asuransi wajib, serta bentuk payload resmi: platform_name `mitra`, schedule top-level, koordinat hanya di level sender dan hanya jika valid, tanpa destination_latitude/longitude yang tidak didefinisikan oleh SDK.
 
 Cakupan test yang tercatat:
 1. Memetakan semua method lifecycle dan kode internal.
@@ -98,6 +98,8 @@ Perintah lokal untuk mengulang test:
 - Memperbaiki `package_type_id` menjadi `1`, sesuai model PackageData SDK PHP KiriminAja yang menyatakan hanya ID `1` didukung saat ini.
 - Mengikuti `force_insurance` dari hasil pricing; jika kurir mewajibkan asuransi, `insurance_amount` mengikuti nominal dari provider meskipun pilihan asuransi opsional di form tidak diaktifkan. Jika nominal wajib tidak tersedia, create dihentikan sebelum request.
 - Membatasi nama pengirim/penerima dan alamat sesuai panjang field SDK; diagnostik create tidak menampilkan nomor telepon atau alamat uji.
+- Menyusun payload request_pickup melalui helper teruji: `platform_name: mitra`, `schedule` top-level, koordinat opsional hanya pada sender, serta tidak mengirim destination latitude/longitude yang tidak didefinisikan pada model paket SDK.
+- Mengganti kotak error Admin agar menampilkan HTTP aplikasi, HTTP provider, tahap, detail provider, diagnostik request non-PII, dan ringkasan eksperimen dalam JSON terformat.
 - Menambahkan diagnostik create failure: HTTP upstream, endpoint, quote pricing, jadwal, metode pembayaran, dan field teknis paket yang relevan.
 - Memperbaiki kode historis finished_packages agar dibaca sebagai 300.
 - Memilih status terakhir berdasarkan waktu event; jika timestamp sama, method terminal menang atas status shipped.
@@ -109,7 +111,7 @@ Binding yang tercatat:
 - KIRIMINAJA_API_KEY — secret text Sandbox.
 - Tidak ada Production API Key yang dipasang pada Worker ini.
 
-Deploy Worker terakhir: 12 Desember 2026 11:14:32 UTC, deployment `28d07b31-2bde-4220-aafc-d06fd7bd1475`, versi `e950b558-e902-4689-9c4f-6bcaf30486f5` aktif 100%. Konfigurasi KV dan secret tetap terpasang.
+Deploy Worker terakhir: 12 Desember 2026 11:45:04 UTC, deployment `ad61f82c-f2a8-4ef0-93b3-ea9a8aa6a250`, versi `9d9af3fa-6b0b-4289-99a8-42440b3f2688` aktif 100%. Konfigurasi KV `EVENTS` dan secret `KIRIMINAJA_API_KEY` tetap terpasang.
 
 ## E. Sisa verifikasi wajib sebelum UAT ditandatangani
 
@@ -134,7 +136,7 @@ Deploy Worker terakhir: 12 Desember 2026 11:14:32 UTC, deployment `28d07b31-2bde
 
 ## Sign-off
 
-**Status saat ini: CORE SANDBOX FLOW PASS / UAT FINAL PENDING. Automated tests: 23/23 PASS (GitHub Actions run 48967921512: success). Worker endpoint/payload request pickup telah diselaraskan dengan SDK resmi, `package_type_id` 1, dan aturan asuransi wajib telah diterapkan serta dideploy; create J&T EZ Non-COD masih menunggu retest provider. Callback acknowledgement langsung: delivered + RTS + cancelled PASS. Tracking + webhook merge: ketiga skenario PASS berdasarkan screenshot Admin.**
+**Status saat ini: CORE SANDBOX FLOW PASS / UAT FINAL PENDING. Automated tests: 25/25 PASS (GitHub Actions run 48970204646: success). Worker endpoint/payload request pickup telah diselaraskan dengan SDK resmi, `package_type_id` 1, `platform_name: mitra`, field payload yang sesuai model, dan aturan asuransi wajib telah diterapkan serta dideploy; create J&T EZ Non-COD masih menunggu retest provider. Callback acknowledgement langsung: delivered + RTS + cancelled PASS. Tracking + webhook merge: ketiga skenario PASS berdasarkan screenshot Admin.**
 
 Bukti langsung kini mencakup tiga skenario lifecycle: delivered, returned/RTS, dan cancelled, masing-masing dengan dua event webhook yang tampil pada Admin Sandbox. Ketiga screenshot Admin menampilkan ringkasan Tracking API dan timeline webhook bersama; acknowledgement callback `success: true` juga telah terlihat pada Developer Simulator untuk ketiganya. Koneksi/master data, pricing, create pickup, label PDF, tracking, dan callback registration memiliki bukti. UAT final masih menunggu pengujian retry callback nyata, problem shipment bila tersedia di simulator, dan upload template UAT resmi KiriminAja.
 
@@ -146,3 +148,12 @@ Bukti langsung kini mencakup tiga skenario lifecycle: delivered, returned/RTS, d
 - Node SDK `src/types/order.ts`: skema paket dan payload request pickup, termasuk `drop` dan `schedule` — https://github.com/kiriminaja/node/blob/main/src/types/order.ts
 
 Catatan: kesesuaian payload dengan SDK resmi memperbaiki implementasi, tetapi tidak menggantikan bukti create provider Sandbox yang sukses. UAT-16 hanya boleh menjadi PASS setelah retest nyata berhasil.
+
+
+## H. Revisi payload dan cache Admin (12 Desember 2026)
+
+- `admin.html` sekarang memuat `admin.js?v=20261212-sandbox-payload-fix1`.
+- `admin.js` memuat `admin-sandbox.js?v=20261212-sandbox-payload-fix1`.
+- GitHub Pages build untuk revisi cache terakhir: run `48970242866`, status success.
+- Admin menangkap kegagalan create dan menampilkan `HTTP aplikasi`, `HTTP KiriminAja`, `TAHAP`, detail provider, diagnostik request non-PII, serta ringkasan eksperimen.
+- Uji provider berikutnya tetap diperlukan untuk menentukan apakah request J&T EZ Non-COD berhasil setelah penyelarasan payload. Jangan tandai UAT-16 PASS sebelum create provider berhasil dan Order ID/pickup number/AWB tersedia.
