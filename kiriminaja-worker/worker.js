@@ -40,7 +40,7 @@ export function webhookRowSignature(row) {
     String(row?.order_id||""),
     String(row?.method||""),
     String(row?.awb||""),
-    String(row?.event_time||row?.created_at||""),
+    String(row?.event_time===null?"":(row?.event_time||row?.created_at||"")),
     String(row?.reason||""),
     String(row?.sorting_code||"")
   ].join("|");
