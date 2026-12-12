@@ -181,7 +181,20 @@ export function initSandbox(deps = {}) {
       $('sbxMasterRaw').innerHTML='<details class="sbx-details" open><summary>Respons create mentah</summary><pre>'+esc(JSON.stringify(d,null,2))+'</pre></details>';
       status('sbxFollowupResult','Request pickup sudah diterima.\nPickup number: '+(pickupNumber||'—')+'\nAWB: '+(awb||'Menunggu event processed_packages atau pembaruan dari Tracking API.'));
       addHistory({type:'create',title:'Create '+(m.courier_name||r.service),result:(pickupNumber||id)+' · '+(awb?'AWB '+awb:'AWB pending')});toast('PICKUP REQUEST DITERIMA ✓');
-    }catch(e){const extra=e.data?.detail?'\nDETAIL: '+JSON.stringify(e.data.detail):'',step=e.data?.step?'\nTAHAP: '+e.data.step:'',diagnostic=e.data?.diagnostic?'\nDIAGNOSTIK: '+JSON.stringify(e.data.diagnostic):'',http=e.status?'\nHTTP: '+e.status:'';status('sbxCreateResult',e.message+http+step+extra+diagnostic,'bad');addHistory({type:'create',title:'Create gagal',result:e.message.slice(0,80)});toast('CREATE SANDBOX GAGAL',true);}
+    }catch(e){
+      const payload={http_status:e.status||null,step:e.data?.step||null,error:e.message,provider_detail:e.data?.detail||null,diagnostic:e.data?.diagnostic||null,experiment:e.data?.experiment||null};
+      const lines=[e.message];
+      if(e.status)lines.push('HTTP aplikasi: '+e.status);
+      if(e.data?.diagnostic?.upstream_http_status!==undefined)lines.push('HTTP KiriminAja: '+e.data.diagnostic.upstream_http_status);
+      if(e.data?.step)lines.push('TAHAP: '+e.data.step);
+      if(e.data?.detail)lines.push('DETAIL PROVIDER: '+JSON.stringify(e.data.detail,null,2));
+      if(e.data?.diagnostic)lines.push('DIAGNOSTIK REQUEST: '+JSON.stringify(e.data.diagnostic,null,2));
+      if(e.data?.experiment)lines.push('RINGKASAN EKSPERIMEN: '+JSON.stringify(e.data.experiment,null,2));
+      status('sbxCreateResult',lines.join('\\n'),'bad');
+      $('sbxMasterRaw').innerHTML='<details class="sbx-details" open><summary>Diagnostik create gagal (tanpa token / alamat / nomor telepon)</summary><pre>'+esc(JSON.stringify(payload,null,2))+'</pre></details>';
+      addHistory({type:'create',title:'Create gagal',result:(e.data?.diagnostic?.upstream_text||e.message).slice(0,100)});
+      toast('CREATE SANDBOX GAGAL',true);
+    }
     finally{btn.disabled=false;renderSelected();}
   }
   async function trackExperiment(){
