@@ -67,3 +67,13 @@ The callback URL is registered per KiriminAja account and there can be only one 
 ## Sign-off
 
 **Current state:** Core Sandbox request, tracking, and label checks have passed. UAT is **not yet complete** because callback registration and live webhook delivery remain unverified. Production activation is not authorized by this test record.
+
+## Browser verification — 12 December 2026, 16:20 WIB
+
+- Admin Sandbox tracking request for order `FTRS-SBX-7057547772` returned the mock AWB and final delivered status (code 200).
+- The merged timeline displayed 2 entries: a provider Tracking API event (raw code 106) and a webhook `finished_packages` event (normalized code 200).
+- The webhook entry is stored and visible alongside the provider history. This confirms the tracking/webhook merge is working in the browser.
+- The raw code 106 is retained from the provider Tracking API response; the Worker event-method mapping applies to normalized webhook events. Do not overwrite provider-native history codes without an explicit provider mapping reference.
+- Both displayed event timestamps are `2026-12-12T13:39:09Z`, as supplied by the Sandbox simulator. The UI correctly preserves the source timestamp rather than fabricating a new delivery time.
+
+**Verification result:** Tracking + webhook merge passed for this Sandbox order. Remaining lifecycle UAT (return, cancellation, problem shipment, duplicate delivery/event behavior) is still pending. Production remains disabled.
