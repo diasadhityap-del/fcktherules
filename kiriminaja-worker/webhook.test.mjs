@@ -36,6 +36,12 @@ test("deduplicates callback retries independent of receive time",()=>{
  const row=normalizeSandboxWebhook({method:"shipped_packages",data:[{order_id:ORDER,awb:AWB,shipped_at:"2026-12-12T14:00:00Z"}]},RECEIVED)[0];
  assert.equal(dedupeWebhookRows([row,{...row,received_at:"2026-12-12T17:00:00Z"}]).length,1);
 });
+test("deduplicates retries when provider omits an event timestamp",()=>{
+ const row=normalizeSandboxWebhook({method:"processed_packages",data:[{order_id:ORDER,awb:AWB}]},RECEIVED)[0];
+ const retry={...row,created_at:"2026-12-12T17:00:00.000Z",received_at:"2026-12-12T17:00:00.000Z"};
+ assert.equal(row.event_time,null);
+ assert.equal(dedupeWebhookRows([row,retry]).length,1);
+});
 test("does not collapse problem updates whose reason changes",()=>{
  const a=normalizeSandboxWebhook({method:"problem_packages",data:[{order_id:ORDER,awb:AWB,date:RECEIVED,reason:"alamat tidak jelas"}]},RECEIVED)[0];
  assert.equal(dedupeWebhookRows([a,{...a,reason:"penerima tidak ada"}]).length,2);
