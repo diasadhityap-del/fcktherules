@@ -1,79 +1,121 @@
 # FTRS × KiriminAja — Sandbox UAT Record
 
-**Date:** 12 December 2026  
-**System under test:** https://fucktherules.my.id/admin → Shipping Sandbox Lab  
-**Environment:** KiriminAja staging/Sandbox (tdev.kiriminaja.com by default in the Worker)  
-**Worker:** fucktherules-kiriminaja, deployed version 31  
-**Safety boundary:** No Production API, no live customer orders.
+**Tanggal:** 12 Desember 2026  
+**Sistem:** Admin FuckTheRules → Shipping Sandbox Lab  
+**Environment:** KiriminAja Developer Sandbox (tdev.kiriminaja.com)  
+**Cloudflare Worker:** fucktherules-kiriminaja, deployed version 33  
+**Repository:** diasadhityap-del/fcktherules  
+**Batas keselamatan:** semua request pengiriman tetap di Sandbox; tidak ada order pelanggan Firestore yang disentuh dan Production tidak diaktifkan.
 
-## Test evidence already observed
+## Ringkasan keputusan
 
-| ID | Scenario | Observed result | Status |
+**Core shipping flow dan delivery webhook telah terbukti bekerja di Sandbox. UAT keseluruhan belum dapat ditandatangani lengkap** karena skenario retur, pembatalan, dan problem shipment belum berhasil dipicu secara langsung dari simulator, callback acknowledgement setelah perbaikan belum disimpan sebagai bukti screenshot terakhir, serta dokumen template UAT KiriminAja belum diisi/diunggah ulang.
+
+Portal Developer KiriminAja menampilkan alur simulator standar: Create Order → Obtain AWB → Track → Finish. Alur itu telah diuji untuk pengiriman sampai tujuan. Pengujian retur/batal/problem untuk saat ini diuji pada level unit test Worker, bukan callback provider nyata.
+
+## A. Bukti uji langsung di Sandbox
+
+| ID | Skenario | Bukti aktual | Status |
 |---|---|---|---|
-| UAT-01 | Load courier master data | 21 couriers shown in Sandbox experiment history | PASS |
-| UAT-02 | Calculate courier pricing | SPX Economy selected, service type 3 | PASS |
-| UAT-03 | Submit a pickup request | Order ID FTRS-SBX-7057547772; pickup reference EPR-2111385248 | PASS |
-| UAT-04 | Retrieve tracking by order ID | Worker v30 now merges Tracking API history with stored webhook history and maps finished_packages to delivered status code 300. Admin UI consumes webhook_latest. | IMPLEMENTED — awaiting browser retest |
-| UAT-05 | Print shipping label | PDF opened; label contains sender/recipient, service, order ID, AWB, QR/barcode | PASS — Sandbox label |
-| UAT-06 | Read normalized webhook timeline | Admin displayed two events for FTRS-SBX-7057547772: shipped_packages and finished_packages; Authorization diagnostic showed COCOK / bearer | PASS — live Simulator callback observed |
-| UAT-07 | Register Sandbox callback | Callback URL registration accepted in Developer Sandbox UI; response text confirmed the URL was set | PASS |
-| UAT-08 | Receive provider webhook | Admin showed 1 shipped_packages event for FTRS-SBX-7057506595 with Authorization COCOK/bearer; Admin later showed shipped_packages + finished_packages for FTRS-SBX-7057547772. Callback storage confirmed in KV. Simulator acknowledgement after Worker v29 fix still needs visual confirmation. | PASS — receipt/storage; acknowledgement retest pending |
-| UAT-09 | Normalize webhook lifecycle events | processed_packages/shipped_packages/finished_packages received in Sandbox; method-based status mapping implemented for canceled_packages, returned_packages, problem_packages, and legacy return_finished_packages. | PARTIAL PASS — return/problem lifecycle still needs simulator coverage |
-| UAT-10 | Production safety lock | Sandbox create, track, print, callback registration, and event-read routes contain Production guards | CODE REVIEW PASS |
+| UAT-01 | Tes koneksi | Admin Sandbox menampilkan status koneksi Sandbox berhasil. | PASS |
+| UAT-02 | Muat master data | 21 kurir, 6 grup layanan, 9 jadwal pickup. | PASS |
+| UAT-03 | Pricing | SPX Economy / service type 3; simulator menampilkan biaya pengiriman Rp6.100 untuk order uji. | PASS |
+| UAT-04 | Create shipment / pickup | Order FTRS-SBX-7057547772; pickup reference EPR-2111385248; satu paket eksperimen diterima Sandbox. | PASS |
+| UAT-05 | AWB dan label | AWB MOCK-FTRS-SBX-7057547772; label PDF berhasil dibuka dan menampilkan QR/barcode, pengirim, penerima, layanan, serta detail paket. | PASS — mock Sandbox |
+| UAT-06 | Tracking | Simulator menunjukkan status sampai tujuan. Admin kemudian menampilkan dua baris riwayat gabungan Tracking API + webhook. | PASS — browser evidence |
+| UAT-07 | Callback registration | POST /api/mitra/set_callback menerima URL callback FTRS dan panel menampilkan teks callback berhasil diset. | PASS |
+| UAT-08 | Callback delivery | Admin menerima shipped_packages untuk order FTRS-SBX-7057506595 dan dua event untuk FTRS-SBX-7057547772; diagnostik menunjukkan Authorization cocok dengan skema Bearer. | PASS — event diterima dan tersimpan |
+| UAT-09 | Callback acknowledgement | Percobaan awal menampilkan success:false; Worker kemudian diperbaiki (Bearer parser dan success/error JSON envelope). Respons simulator setelah perbaikan belum disimpan sebagai screenshot bukti terbaru. | RETEST EVIDENCE PENDING |
+| UAT-10 | Tracking + webhook merge | Worker menyatukan riwayat Tracking API dan event KV. Screenshot browser sebelumnya menampilkan 2 entri. Worker v33 sekarang mengoreksi kode event webhook historis ketika dibaca ulang. | PASS di v31; RETEST v33 PENDING |
+| UAT-11 | Integrasi Firestore order toko | Belum diaktifkan. Sandbox order ID tidak dipetakan otomatis ke order pelanggan. | NOT IN SCOPE / NOT RUN |
 
-## Sandbox identifiers
+### Identitas order eksperimen
 
-- Order ID: FTRS-SBX-7057547772
+- Order ID utama: FTRS-SBX-7057547772
 - Pickup reference: EPR-2111385248
 - AWB: MOCK-FTRS-SBX-7057547772
-- Courier: SPX Economy
+- Kurir: SPX Economy
 - Service type: 3
+- Order simulator kedua: FTRS-SBX-7057506595
+- AWB kedua: MOCK-FTRS-SBX-7057506595
 
-The MOCK- prefix is explicitly a Sandbox/simulated AWB, not a production courier tracking number. The tracking result was Menunggu Pickup (105); no movement history was available when checked.
+Awalan MOCK- menandakan AWB simulasi. Nomor tersebut bukan resi kurir produksi.
 
-## Callback failure diagnosis — 12 December 2026
+## B. Cakupan callback yang diimplementasikan
 
-The first Developer Sandbox simulator attempt for FTRS-SBX-7057506595 displayed callback response success=false and the FTRS event timeline remained empty. Code inspection found the Worker Bearer-header parser had an over-escaped whitespace regex, so an Authorization header in the documented Bearer format would not be stripped before comparing the API key. Fixed and deployed in Worker version 29. The callback now returns an explicit success/error acknowledgement envelope, records non-secret authorization diagnostics per Sandbox order, and exposes the last attempt in Admin → Sandbox → 07B. The simulator replay and stored event still need to be verified.
+| Callback method | Label UI | Kode normalisasi | Pengujian |
+|---|---|---:|---|
+| processed_packages | AWB diterbitkan | 105 | Unit test PASS |
+| shipped_packages | Paket dijemput / diserahkan ke ekspedisi | 200 | Callback Sandbox langsung PASS |
+| finished_packages | Paket diterima penerima | 300 | Callback Sandbox langsung PASS |
+| returned_packages | Paket dalam proses retur | 400 | Unit test PASS; provider event belum dipicu |
+| canceled_packages | Pengiriman dibatalkan | 900 | Unit test PASS; provider event belum dipicu |
+| problem_packages | Masalah pengiriman | 500 | Unit test PASS; provider event belum dipicu |
+| return_finished_packages | Retur selesai (legacy/deprecated) | 400 | Unit test PASS |
 
-## Tracking and callback UI update — Worker version 30
+Kode status di atas adalah normalisasi internal berdasarkan method callback. Untuk status kurir terperinci, nilai dari Tracking API tetap dipertahankan sebagai data provider dan tidak disamakan tanpa mapping layanan kurir yang eksplisit.
 
-The Sandbox tracking endpoint now merges the Tracking API's history with the callback events stored in KV for the same FTRS-SBX order. It returns webhook_histories and webhook_latest. The Admin tracking view prefers the latest recognized webhook state, marks each history row as WEBHOOK or TRACKING API, and uses the documented event status mapping (processed 105, shipped 200, finished 300, canceled 900, returned 400, problem 500). A local browser note now remembers that callback registration was confirmed from this browser; it is explicitly not presented as a live provider lookup.
+## C. Uji otomatis Worker
 
-The merge has been deployed and syntax-checked. Event timestamps now prefer shipped_at for shipped_packages, finished_at for finished_packages, returned_at for returned_packages, and rejected_at for canceled_packages, falling back to date. Browser verification is still pending.
+Workflow GitHub Actions: https://github.com/diasadhityap-del/fcktherules/actions/runs/48957882753
 
-## Implemented callback flow
+**Hasil: 9 tests passed, 0 failed.**
 
-- Callback receiver: POST /kiriminaja/webhook
-- Sandbox callback registration: Admin button DAFTARKAN CALLBACK SANDBOX
-- Worker route: POST /api/sandbox/set-callback
-- Provider endpoint: POST /api/mitra/set_callback
-- Callback receiver URL: https://fucktherules-kiriminaja.gooletok.workers.dev/kiriminaja/webhook
-- Callback authentication: dedicated KIRIMINAJA_WEBHOOK_SECRET if configured, otherwise the existing Sandbox API key as Bearer token.
-- Event storage: KV binding EVENTS
-- Timeline read: POST /api/sandbox/events with order_id.
+Cakupan test:
+1. Memetakan semua method lifecycle dan kode internal.
+2. Menolak order ID di luar namespace FTRS-SBX-.
+3. Menormalisasi beberapa item dalam satu payload.
+4. Memprioritaskan timestamp event seperti finished_at daripada date.
+5. Membuang callback retry yang sama walau waktu penerimaan berbeda.
+6. Membuang callback retry ketika payload tidak menyediakan timestamp.
+7. Mempertahankan perubahan reason pada event problem shipment sebagai update baru.
+8. Memilih event terminal bila beberapa event memiliki timestamp yang sama.
+9. Memilih event yang benar-benar lebih baru sebelum mempertimbangkan prioritas method.
 
-The callback URL is registered per KiriminAja account and there can be only one configured callback. The Admin UI displays a confirmation warning before registration because a new URL may replace an existing Sandbox callback. The route refuses registration when KIRIMINAJA_ENV=production.
+Perintah lokal untuk mengulang test:
 
-## Remaining UAT execution
+    cd kiriminaja-worker
+    npm test
 
-1. In Admin → Sandbox → section 07B, press DAFTARKAN CALLBACK SANDBOX and accept the Sandbox-only confirmation.
-2. Confirm the API response reports a successful callback registration.
-3. Trigger a Sandbox shipment status event using the provider's order simulator or an available Sandbox event flow.
-4. Press CEK EVENT WEBHOOK and verify the event is stored against the correct FTRS-SBX order.
-5. Repeat an event to verify duplicates do not create duplicate timeline entries.
-6. Verify all supported lifecycle methods: AWB generated, shipped, delivered, returned, and return finished.
-7. Save screenshots and raw JSON responses as evidence, then attach/transfer the results into KiriminAja's supplied UAT template.
+## D. Perbaikan Worker sampai versi 33
+
+- Memperbaiki parsing header Authorization: Bearer ...
+- Mengembalikan acknowledgement JSON success/error.
+- Menyimpan diagnostik non-rahasia: header hadir/tidak, skema Bearer, kecocokan token, validitas JSON, method event, dan order ID Sandbox.
+- Hanya menormalisasi order yang memakai namespace FTRS-SBX-.
+- Menyimpan payload mentah dan timeline normalisasi pada KV EVENTS.
+- Mendukung seluruh method lifecycle pada tabel B.
+- Menggabungkan timeline webhook ke respons Tracking API.
+- Memperbaiki kode historis finished_packages agar dibaca sebagai 300 meski entri lama sebelumnya tersimpan dengan kode yang salah.
+- Memilih status terakhir berdasarkan waktu event; jika timestamp sama, method terminal menang atas status shipped.
+- Menambah idempotensi untuk retry callback, termasuk payload tanpa timestamp.
+- Mempertahankan perubahan reason pada event problem shipment sebagai update baru.
+
+Binding versi aktif:
+- EVENTS — KV namespace.
+- KIRIMINAJA_API_KEY — secret text Sandbox.
+- Tidak ada Production API Key yang dipasang pada Worker ini.
+
+## E. Sisa verifikasi yang wajib sebelum UAT ditandatangani
+
+1. Refresh Admin → Sandbox dan ulangi CEK TRACKING / AWB untuk FTRS-SBX-7057547772. Pastikan event finished_packages dibaca ulang dengan kode internal 300 dan status penerima.
+2. Ulangi Simulate pada Developer Simulator setelah Worker v33, lalu simpan screenshot Callback response JSON yang menunjukkan acknowledgement berhasil.
+3. Uji callback berulang untuk payload yang sama dan pastikan jumlah timeline tidak bertambah.
+4. Minta/temukan alur simulator yang dapat memicu returned_packages, canceled_packages, dan problem_packages. Jangan mengarang callback provider dengan mengubah database secara manual.
+5. Ambil screenshot dan raw JSON sebagai bukti untuk template UAT KiriminAja.
+6. Upload ulang dokumen UAT pada portal Mitra API dan tunggu review KiriminAja.
+
+## F. Batasan yang sengaja dipertahankan
+
+- Tidak melakukan create shipment produksi.
+- Tidak menyentuh order pelanggan di Firestore.
+- Tidak mengubah status bayar atau status order toko.
+- Tidak mengubah/menambahkan API Key Production.
+- Tidak mengirim test fixture palsu ke callback provider.
+- Callback URL adalah konfigurasi tunggal per akun; jangan diubah tanpa memahami dampaknya.
 
 ## Sign-off
 
-**Current state:** Core Sandbox request, tracking, and label checks have passed. UAT is **not yet complete** because callback registration and live webhook delivery remain unverified. Production activation is not authorized by this test record.
+**Status saat ini: CORE SANDBOX FLOW PASS / UAT FINAL PENDING.**
 
-## Browser verification — 12 December 2026, 16:20 WIB
-
-- Admin Sandbox tracking request for order `FTRS-SBX-7057547772` returned the mock AWB and final delivered status (code 200).
-- The merged timeline displayed 2 entries: a provider Tracking API event (raw code 106) and a webhook `finished_packages` event (normalized code 200).
-- The webhook entry is stored and visible alongside the provider history. This confirms the tracking/webhook merge is working in the browser.
-- The raw code 106 is retained from the provider Tracking API response; the Worker event-method mapping applies to normalized webhook events. Do not overwrite provider-native history codes without an explicit provider mapping reference.
-- Both displayed event timestamps are `2026-12-12T13:39:09Z`, as supplied by the Sandbox simulator. The UI correctly preserves the source timestamp rather than fabricating a new delivery time.
-
-**Verification result:** Tracking + webhook merge passed for this Sandbox order. Remaining lifecycle UAT (return, cancellation, problem shipment, duplicate delivery/event behavior) is still pending. Production remains disabled.
+Pengujian langsung telah membuktikan koneksi/master data, pricing, create pickup, label PDF, tracking, callback registration, dan penerimaan event shipped_packages serta finished_packages. Sembilan uji otomatis Worker juga lulus. Pengujian provider langsung untuk retur, batal, problem shipment, retry callback nyata, dan bukti acknowledgement setelah perbaikan masih perlu dilengkapi sebelum menyatakan UAT lengkap atau meminta aktivasi Production.
