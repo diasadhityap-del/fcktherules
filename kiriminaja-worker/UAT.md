@@ -1,6 +1,6 @@
 # FTRS × KiriminAja — Sandbox UAT Record
 
-**Tanggal pembaruan:** 12 Desember 2026  
+**Tanggal pembaruan:** 12 Desember 2026 (revisi Non-COD payment flow)  
 **Sistem:** Admin FuckTheRules → Shipping Sandbox Lab  
 **Environment:** KiriminAja Developer Sandbox (tdev.kiriminaja.com)  
 **Cloudflare Worker:** fucktherules-kiriminaja  
@@ -157,3 +157,26 @@ Catatan: kesesuaian payload dengan SDK resmi memperbaiki implementasi, tetapi ti
 - GitHub Pages build untuk revisi cache terakhir: run `48970242866`, status success.
 - Admin menangkap kegagalan create dan menampilkan `HTTP aplikasi`, `HTTP KiriminAja`, `TAHAP`, detail provider, diagnostik request non-PII, serta ringkasan eksperimen.
 - Uji provider berikutnya tetap diperlukan untuk menentukan apakah request J&T EZ Non-COD berhasil setelah penyelarasan payload. Jangan tandai UAT-16 PASS sebelum create provider berhasil dan Order ID/pickup number/AWB tersedia.
+
+## I. Revisi Non-COD payment & payload wilayah (12 Desember 2026)
+
+**Perubahan yang sudah dipush dan dideploy:**
+- Worker kini mengirim `kelurahan_id` pengirim dan mempertahankan `destination_kelurahan_id` penerima pada payload `request_pickup`, sesuai field wilayah pada dokumentasi order KiriminAja.
+- Diagnostik create membedakan daftar field paket internal dari `sent_keys`, yaitu field paket yang benar-benar lolos sanitizer dan dikirim.
+- Endpoint Sandbox-only baru: `POST /api/sandbox/payment`, meneruskan `{ payment_id }` ke `POST /api/mitra/v2/get_payment` setelah admin terverifikasi. Endpoint dikunci jika Worker berada di Production.
+- Admin Sandbox menampilkan panel status pembayaran Non-COD; menyimpan pickup number/payment ID, QR URL dari respons create, lalu memeriksa `status_code` pembayaran (9 = unpaid, 0 = paid), nominal, dan paid_at. Tombol pemeriksaan hanya aktif untuk eksperimen Non-COD yang memiliki payment ID.
+- Label saldo diperjelas: credit balance bukan bukti bahwa pembayaran shipment Non-COD telah dilakukan.
+- Admin cache key: `20261212-sandbox-noncod-payment3` pada `admin.html` dan import module `admin.js`.
+- Worker source commit: `5be3474348526c6d7ae61cd47d9ccb7692d6e4f7`; test fixture final commit: `653054100eb73a06603e81b268d54b253dd5d415`.
+- GitHub Actions run `48973933755`, run number 35: **26/26 tests PASS**.
+- Cloudflare Worker deployment: `c05debe6-0199-442b-8dea-eabf1c992078`; version `70cb7057-46af-4a04-ac32-2fff3e6b2121`, traffic 100%, dibuat 2026-12-12T12:26:49Z.
+- Binding yang diverifikasi tetap ada: KV `EVENTS` dan secret `KIRIMINAJA_API_KEY`. Tidak ada nilai secret yang dibaca atau diubah.
+
+**Temuan kontrak pembayaran:** dokumentasi v6.1 menggambarkan Non-COD yang berhasil dibuat sebagai `status:true`, dengan `payment_status: "unpaid"`, `qr_url`, `pickup_number`, dan AWB dapat masih `null`. Pemeriksaan pembayaran dilakukan terpisah dengan `POST /api/mitra/v2/get_payment` memakai `payment_id`; status code `9` = unpaid dan `0` = paid. Karena respons create terakhir masih `status:false` / `FAILED`, belum ada payment ID yang bisa diperiksa. Saldo credit balance Rp2.000.000 bukan bukti pembayaran shipment.
+
+**Status UAT-16: BLOCKED — RETEST PROVIDER REQUIRED.** Perbaikan field wilayah telah dideploy, tetapi belum ada retest create Non-COD setelah deployment ini. Jangan menganggap Non-COD sudah berfungsi sebelum provider mengembalikan request yang diterima dan payment ID/QR atau respons pembayaran yang valid. Jika tetap `FAILED`, minta KiriminAja memeriksa aktivasi jalur Non-COD/payment gateway untuk akun Sandbox serta validasi pada request_pickup; jangan mengulang create berkali-kali.
+
+Referensi:
+- Create Express v6.1: https://github.com/kiriminaja/docs/blob/main/docs/9.deprecated/1.express.md
+- Payment / get_payment: https://github.com/kiriminaja/docs/blob/main/docs/7.payment/1.index.md
+- Node SDK getPayment: https://github.com/kiriminaja/node/blob/main/src/services/payment/get-payment.ts
