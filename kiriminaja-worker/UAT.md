@@ -3,7 +3,7 @@
 **Date:** 12 December 2026  
 **System under test:** https://fucktherules.my.id/admin → Shipping Sandbox Lab  
 **Environment:** KiriminAja staging/Sandbox (tdev.kiriminaja.com by default in the Worker)  
-**Worker:** fucktherules-kiriminaja, deployed version 29  
+**Worker:** fucktherules-kiriminaja, deployed version 30  
 **Safety boundary:** No Production API, no live customer orders.
 
 ## Test evidence already observed
@@ -13,12 +13,12 @@
 | UAT-01 | Load courier master data | 21 couriers shown in Sandbox experiment history | PASS |
 | UAT-02 | Calculate courier pricing | SPX Economy selected, service type 3 | PASS |
 | UAT-03 | Submit a pickup request | Order ID FTRS-SBX-7057547772; pickup reference EPR-2111385248 | PASS |
-| UAT-04 | Retrieve tracking by order ID | AWB MOCK-FTRS-SBX-7057547772; simulator reached delivery; Tracking API returned status text Sampai Tujuan, code 200, and webhook recorded shipped_packages + finished_packages | PASS — Sandbox response; webhook history merged in Worker v30 |
+| UAT-04 | Retrieve tracking by order ID | Worker v30 now merges Tracking API history with stored webhook history and maps finished_packages to delivered status code 300. Admin UI consumes webhook_latest. | IMPLEMENTED — awaiting browser retest |
 | UAT-05 | Print shipping label | PDF opened; label contains sender/recipient, service, order ID, AWB, QR/barcode | PASS — Sandbox label |
 | UAT-06 | Read normalized webhook timeline | Admin displayed two events for FTRS-SBX-7057547772: shipped_packages and finished_packages; Authorization diagnostic showed COCOK / bearer | PASS — live Simulator callback observed |
 | UAT-07 | Register Sandbox callback | Callback URL registration accepted in Developer Sandbox UI; response text confirmed the URL was set | PASS |
-| UAT-08 | Receive provider webhook | Simulator submitted processed_packages for FTRS-SBX-7057506595; its displayed callback response was success:false. Worker callback handler updated to return explicit success/error envelope and capture auth diagnostics; replay still required | RETEST REQUIRED |
-| UAT-09 | Normalize webhook lifecycle events | Handler supports processed_packages, shipped_packages, canceled_packages, finished_packages, returned_packages, problem_packages, and legacy return_finished_packages; status is correlated from packages[].status | CODE DEPLOYED / PENDING LIVE TEST |
+| UAT-08 | Receive provider webhook | Admin showed 1 shipped_packages event for FTRS-SBX-7057506595 with Authorization COCOK/bearer; Admin later showed shipped_packages + finished_packages for FTRS-SBX-7057547772. Callback storage confirmed in KV. Simulator acknowledgement after Worker v29 fix still needs visual confirmation. | PASS — receipt/storage; acknowledgement retest pending |
+| UAT-09 | Normalize webhook lifecycle events | processed_packages/shipped_packages/finished_packages received in Sandbox; method-based status mapping implemented for canceled_packages, returned_packages, problem_packages, and legacy return_finished_packages. | PARTIAL PASS — return/problem lifecycle still needs simulator coverage |
 | UAT-10 | Production safety lock | Sandbox create, track, print, callback registration, and event-read routes contain Production guards | CODE REVIEW PASS |
 
 ## Sandbox identifiers
@@ -34,6 +34,12 @@ The MOCK- prefix is explicitly a Sandbox/simulated AWB, not a production courier
 ## Callback failure diagnosis — 12 December 2026
 
 The first Developer Sandbox simulator attempt for FTRS-SBX-7057506595 displayed callback response success=false and the FTRS event timeline remained empty. Code inspection found the Worker Bearer-header parser had an over-escaped whitespace regex, so an Authorization header in the documented Bearer format would not be stripped before comparing the API key. Fixed and deployed in Worker version 29. The callback now returns an explicit success/error acknowledgement envelope, records non-secret authorization diagnostics per Sandbox order, and exposes the last attempt in Admin → Sandbox → 07B. The simulator replay and stored event still need to be verified.
+
+## Tracking and callback UI update — Worker version 30
+
+The Sandbox tracking endpoint now merges the Tracking API's history with the callback events stored in KV for the same FTRS-SBX order. It returns webhook_histories and webhook_latest. The Admin tracking view prefers the latest recognized webhook state, marks each history row as WEBHOOK or TRACKING API, and uses the documented event status mapping (processed 105, shipped 200, finished 300, canceled 900, returned 400, problem 500). A local browser note now remembers that callback registration was confirmed from this browser; it is explicitly not presented as a live provider lookup.
+
+The merge has been deployed and syntax-checked. Browser verification is still pending.
 
 ## Implemented callback flow
 
