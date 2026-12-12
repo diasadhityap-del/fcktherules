@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeSandboxWebhook, dedupeWebhookRows, selectLatestWebhookRow, chooseActiveSchedule, WEBHOOK_CODES } from "./worker.js";
+import { normalizeSandboxWebhook, dedupeWebhookRows, selectLatestWebhookRow, chooseActiveSchedule, WEBHOOK_CODES, REQUEST_PICKUP_PATH, SUPPORTED_PACKAGE_TYPE_ID } from "./worker.js";
 
 const ORDER="FTRS-SBX-7057547772";
 const AWB="MOCK-FTRS-SBX-7057547772";
@@ -68,4 +68,9 @@ test("chooses the earliest unexpired schedule and ignores holidays or expired sl
  ];
  assert.equal(chooseActiveSchedule(slots,100).clock,"2026-12-13 10:00:00");
  assert.equal(chooseActiveSchedule([{clock:"2026-12-12 09:00:00",expired:90,libur:false}],100),null);
+});
+
+test("uses KiriminAja official express pickup endpoint and supported package type",()=>{
+ assert.equal(REQUEST_PICKUP_PATH,"/api/mitra/v6.1/request_pickup");
+ assert.equal(SUPPORTED_PACKAGE_TYPE_ID,1);
 });
