@@ -61,8 +61,8 @@ test("chooses a later event timestamp before method precedence",()=>{
 test("chooses the earliest unexpired schedule and ignores holidays or expired slots",()=>{
  const slots=[
   {clock:"2026-12-12 09:00:00",expired:90,libur:false},
-  {clock:"2026-12-13 11:00:00",expired:300,libur:false},
-  {clock:"2026-12-13 10:00:00",expired:200,libur:false},
+  {clock:"2026-12-13 11:00:00",expired:200,libur:false},
+  {clock:"2026-12-13 10:00:00",expired:300,libur:false},
   {clock:"2026-12-13 08:00:00",expired:250,libur:true},
   {clock:"",expired:400,libur:false}
  ];
