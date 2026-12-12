@@ -106,3 +106,28 @@ test("one callback batch stores only valid Sandbox package rows",async()=>{
   assert.equal((await response.json()).sandbox_events,1);
   assert.equal((await readTimeline(env)).length,1);
 });
+
+
+test("HTTP callback retry without provider timestamp stays idempotent",async()=>{
+  const env=makeEnv();
+  const payload={method:"processed_packages",data:[{order_id:ORDER,awb:AWB}]};
+  const first=await send(env,payload);
+  const second=await send(env,payload);
+  assert.equal(first.status,200);
+  assert.equal(second.status,200);
+  assert.equal((await first.json()).success,true);
+  assert.equal((await second.json()).success,true);
+  const rows=await readTimeline(env);
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].event_time,null);
+});
+
+test("HTTP webhook accepts a separately configured webhook Bearer secret",async()=>{
+  const env=makeEnv();
+  env.KIRIMINAJA_WEBHOOK_SECRET="dedicated-webhook-secret";
+  const response=await send(env,{method:"finished_packages",data:[{order_id:ORDER,awb:AWB,finished_at:"2026-12-12T15:49:02Z"}]},"Bearer dedicated-webhook-secret");
+  assert.equal(response.status,200);
+  const body=await response.json();
+  assert.equal(body.success,true);
+  assert.equal(body.sandbox_events,1);
+});
