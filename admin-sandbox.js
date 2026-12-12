@@ -181,7 +181,7 @@ export function initSandbox(deps = {}) {
       $('sbxMasterRaw').innerHTML='<details class="sbx-details" open><summary>Respons create mentah</summary><pre>'+esc(JSON.stringify(d,null,2))+'</pre></details>';
       status('sbxFollowupResult','Request pickup sudah diterima.\nPickup number: '+(pickupNumber||'—')+'\nAWB: '+(awb||'Menunggu event processed_packages atau pembaruan dari Tracking API.'));
       addHistory({type:'create',title:'Create '+(m.courier_name||r.service),result:(pickupNumber||id)+' · '+(awb?'AWB '+awb:'AWB pending')});toast('PICKUP REQUEST DITERIMA ✓');
-    }catch(e){const extra=e.data?.detail?'\nDETAIL: '+JSON.stringify(e.data.detail):'',step=e.data?.step?'\nTAHAP: '+e.data.step:'';status('sbxCreateResult',e.message+step+extra,'bad');addHistory({type:'create',title:'Create gagal',result:e.message.slice(0,80)});toast('CREATE SANDBOX GAGAL',true);}
+    }catch(e){const extra=e.data?.detail?'\nDETAIL: '+JSON.stringify(e.data.detail):'',step=e.data?.step?'\nTAHAP: '+e.data.step:'',diagnostic=e.data?.diagnostic?'\nDIAGNOSTIK: '+JSON.stringify(e.data.diagnostic):'',http=e.status?'\nHTTP: '+e.status:'';status('sbxCreateResult',e.message+http+step+extra+diagnostic,'bad');addHistory({type:'create',title:'Create gagal',result:e.message.slice(0,80)});toast('CREATE SANDBOX GAGAL',true);}
     finally{btn.disabled=false;renderSelected();}
   }
   async function trackExperiment(){
