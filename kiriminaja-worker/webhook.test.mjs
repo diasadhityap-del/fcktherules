@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeSandboxWebhook, dedupeWebhookRows, selectLatestWebhookRow, chooseActiveSchedule, WEBHOOK_CODES, REQUEST_PICKUP_PATH, SUPPORTED_PACKAGE_TYPE_ID } from "./worker.js";
+import { normalizeSandboxWebhook, dedupeWebhookRows, selectLatestWebhookRow, chooseActiveSchedule, WEBHOOK_CODES, REQUEST_PICKUP_PATH, SUPPORTED_PACKAGE_TYPE_ID, resolveInsuranceAmount } from "./worker.js";
 
 const ORDER="FTRS-SBX-7057547772";
 const AWB="MOCK-FTRS-SBX-7057547772";
@@ -73,4 +73,16 @@ test("chooses the earliest unexpired schedule and ignores holidays or expired sl
 test("uses KiriminAja official express pickup endpoint and supported package type",()=>{
  assert.equal(REQUEST_PICKUP_PATH,"/api/mitra/v6.1/request_pickup");
  assert.equal(SUPPORTED_PACKAGE_TYPE_ID,1);
+});
+
+test("applies provider-mandated insurance even when optional toggle is off",()=>{
+ const rate={force_insurance:true,use_insurance:true,insurance:300};
+ assert.equal(resolveInsuranceAmount(rate,false),300);
+ assert.equal(resolveInsuranceAmount(rate,true),300);
+});
+test("does not add optional insurance when it is not selected",()=>{
+ assert.equal(resolveInsuranceAmount({force_insurance:false,insurance:300},false),0);
+});
+test("does not guess a missing amount for mandatory insurance",()=>{
+ assert.equal(resolveInsuranceAmount({force_insurance:true,insurance:0},false),null);
 });
