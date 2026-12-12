@@ -31,6 +31,10 @@
 
 The MOCK- prefix is explicitly a Sandbox/simulated AWB, not a production courier tracking number. The tracking result was Menunggu Pickup (105); no movement history was available when checked.
 
+## Callback failure diagnosis — 12 December 2026
+
+The first Developer Sandbox simulator attempt for FTRS-SBX-7057506595 displayed callback response success=false and the FTRS event timeline remained empty. Code inspection found the Worker Bearer-header parser had an over-escaped whitespace regex, so an Authorization header in the documented Bearer format would not be stripped before comparing the API key. Fixed and deployed in Worker version 29. The callback now returns an explicit success/error acknowledgement envelope, records non-secret authorization diagnostics per Sandbox order, and exposes the last attempt in Admin → Sandbox → 07B. The simulator replay and stored event still need to be verified.
+
 ## Implemented callback flow
 
 - Callback receiver: POST /kiriminaja/webhook
