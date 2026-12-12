@@ -11,7 +11,7 @@
 
 **Tiga skenario lifecycle pengiriman kini telah dibuktikan langsung melalui Developer Simulator dan diterima Admin Sandbox:** delivered, returned to sender, dan cancelled. Callback untuk ketiga skenario tampil pada timeline Admin dengan dua event per paket. Core shipping flow, label, tracking, callback registration, dan penyimpanan event sudah memiliki bukti.
 
-**UAT final tetap pending** untuk uji idempotensi callback retry nyata, bukti gabungan Tracking API + webhook pada satu tampilan, pengujian problem shipment langsung (bila simulator menyediakan), serta pengisian dan pengunggahan ulang template UAT resmi KiriminAja. Acknowledgement callback delivered dan RTS kini juga sudah dibuktikan langsung dari Developer Simulator.
+**UAT final tetap pending.** Bukti callback delivered/RTS/cancelled dan Tracking + Webhook sudah ada, tetapi pengujian create J&T EZ Non-COD terbaru masih gagal pada tahap pembayaran. Saldo Sandbox Rp500.000 berhasil dibaca; saldo tersebut tidak dengan sendirinya membuktikan transaksi shipment berhasil. Worker telah diperbaiki mengikuti kontrak SDK resmi KiriminAja (endpoint request_pickup v6.1 dan package_type_id 1); pengujian ulang setelah deploy masih wajib. Sisa lain: retry callback nyata, problem shipment langsung bila simulator menyediakan, dan pengisian/pengunggahan template UAT resmi.
 
 Semua AWB berawalan `MOCK-` adalah AWB simulasi, bukan resi kurir produksi.
 
@@ -34,6 +34,7 @@ Semua AWB berawalan `MOCK-` adalah AWB simulasi, bukan resi kurir produksi.
 | UAT-13 | Callback retry / idempotensi | Unit test memeriksa deduplikasi retry. Pengiriman ulang callback nyata dan pembuktian jumlah timeline tidak bertambah belum dilakukan. | RETEST EVIDENCE PENDING |
 | UAT-14 | Problem shipment | Normalisasi method problem_packages tersedia dan diuji otomatis. Callback provider langsung belum dibuktikan. | NOT RUN — menunggu dukungan simulator |
 | UAT-15 | Integrasi Firestore order toko | Sandbox order ID tidak dipetakan otomatis ke order pelanggan. Tidak ada order pelanggan yang disentuh. | NOT IN SCOPE / NOT RUN |
+| UAT-16 | Create J&T EZ Non-COD Drop Off | Pricing J&T EZ tersedia dan drop-off didukung. Create Sandbox terakhir ditolak pada tahap create dengan `status:false`, `text: Terjadi Kesalahan dalam pembayaran paket`; saldo Sandbox terbaca Rp500.000. Setelah perbaikan endpoint/payload sesuai SDK resmi, retest provider masih diperlukan. | BLOCKED — RETEST REQUIRED |
 
 ### Identitas tiga order eksperimen
 
@@ -63,7 +64,7 @@ Kode status di atas adalah normalisasi internal berdasarkan method callback. Unt
 
 Workflow GitHub Actions yang tercatat pada pengujian sebelumnya: https://github.com/diasadhityap-del/fcktherules/actions/runs/48958017482
 
-**Hasil terbaru: 9 unit tests passed dan 9 HTTP integration tests passed (18 total), pada workflow run 48960010074.** Dua HTTP integration test tambahan membuktikan retry callback tanpa timestamp tidak menggandakan timeline dan dedicated webhook Bearer secret diterima. Jalankan ulang workflow setelah perubahan berikutnya sebelum menandatangani UAT final.
+**Hasil terbaru: 20/20 tests passed, pada GitHub Actions workflow run 48967466884.** Dua HTTP integration test sebelumnya membuktikan retry callback tanpa timestamp tidak menggandakan timeline dan dedicated webhook Bearer secret diterima. Satu test baru mengunci endpoint request pickup resmi v6.1 dan package_type_id 1. Jalankan ulang workflow setelah perubahan kode berikutnya sebelum menandatangani UAT final.
 
 Cakupan test yang tercatat:
 1. Memetakan semua method lifecycle dan kode internal.
@@ -93,6 +94,10 @@ Perintah lokal untuk mengulang test:
 - Menyimpan payload mentah dan timeline normalisasi pada KV EVENTS.
 - Mendukung seluruh method lifecycle pada tabel B.
 - Menggabungkan timeline webhook ke respons Tracking API.
+- Memperbaiki request pickup agar menggunakan endpoint SDK resmi `POST /api/mitra/v6.1/request_pickup` (SDK PHP KiriminAja dan Node SDK).
+- Memperbaiki `package_type_id` menjadi `1`, sesuai model PackageData SDK PHP KiriminAja yang menyatakan hanya ID `1` didukung saat ini.
+- Membatasi nama pengirim/penerima dan alamat sesuai panjang field SDK; diagnostik create tidak menampilkan nomor telepon atau alamat uji.
+- Menambahkan diagnostik create failure: HTTP upstream, endpoint, quote pricing, jadwal, metode pembayaran, dan field teknis paket yang relevan.
 - Memperbaiki kode historis finished_packages agar dibaca sebagai 300.
 - Memilih status terakhir berdasarkan waktu event; jika timestamp sama, method terminal menang atas status shipped.
 - Menambah idempotensi untuk retry callback, termasuk payload tanpa timestamp.
@@ -103,6 +108,8 @@ Binding yang tercatat:
 - KIRIMINAJA_API_KEY — secret text Sandbox.
 - Tidak ada Production API Key yang dipasang pada Worker ini.
 
+Deploy Worker terakhir: 12 Desember 2026 11:14:32 UTC, deployment `28d07b31-2bde-4220-aafc-d06fd7bd1475`, versi `e950b558-e902-4689-9c4f-6bcaf30486f5` aktif 100%. Konfigurasi KV dan secret tetap terpasang.
+
 ## E. Sisa verifikasi wajib sebelum UAT ditandatangani
 
 1. ~~Simpan bukti acknowledgement sukses untuk delivered dan RTS.~~ PASS: ketiga skenario delivered, RTS, dan cancelled menampilkan `success: true` dari Developer Simulator.
@@ -111,7 +118,8 @@ Binding yang tercatat:
 4. Cari apakah simulator menyediakan problem_packages; jika tidak, dokumentasikan sebagai tidak tersedia dan jangan membuat event provider palsu.
 5. Ambil screenshot dan raw JSON untuk koneksi, master data, pricing, create shipment, AWB/label, tracking, callback registration, delivered, RTS, cancelled, dan acknowledgement.
 6. Lengkapi template dokumen UAT resmi KiriminAja dan upload ulang pada portal Mitra API.
-7. Tunggu review KiriminAja sebelum meminta aktivasi Production.
+7. Retest satu kali create J&T EZ Non-COD Drop Off menggunakan Worker terbaru; simpan Order ID/AWB atau detail error lengkap. Jangan mengulang create berkali-kali.
+8. Tunggu review KiriminAja sebelum meminta aktivasi Production.
 
 ## F. Batasan keselamatan
 
@@ -125,6 +133,15 @@ Binding yang tercatat:
 
 ## Sign-off
 
-**Status saat ini: CORE SANDBOX FLOW PASS / UAT FINAL PENDING. Automated tests: 18/18 PASS (GitHub Actions run 48960235700: success). Callback acknowledgement langsung: delivered + RTS + cancelled PASS. Tracking + webhook merge: ketiga skenario PASS berdasarkan screenshot Admin.**
+**Status saat ini: CORE SANDBOX FLOW PASS / UAT FINAL PENDING. Automated tests: 20/20 PASS (GitHub Actions run 48967466884: success). Worker endpoint/payload request pickup telah diselaraskan dengan SDK resmi dan dideploy, tetapi create J&T EZ Non-COD masih menunggu retest provider. Callback acknowledgement langsung: delivered + RTS + cancelled PASS. Tracking + webhook merge: ketiga skenario PASS berdasarkan screenshot Admin.**
 
 Bukti langsung kini mencakup tiga skenario lifecycle: delivered, returned/RTS, dan cancelled, masing-masing dengan dua event webhook yang tampil pada Admin Sandbox. Ketiga screenshot Admin menampilkan ringkasan Tracking API dan timeline webhook bersama; acknowledgement callback `success: true` juga telah terlihat pada Developer Simulator untuk ketiganya. Koneksi/master data, pricing, create pickup, label PDF, tracking, dan callback registration memiliki bukti. UAT final masih menunggu pengujian retry callback nyata, problem shipment bila tersedia di simulator, dan upload template UAT resmi KiriminAja.
+
+
+## G. Referensi kontrak resmi API KiriminAja
+
+- PHP SDK `ShippingRepository.php`: request pickup menggunakan `api/mitra/v6.1/request_pickup` — https://github.com/kiriminaja/php/blob/main/src/Repositories/ShippingRepository.php
+- PHP SDK `PackageData.php`: `package_type_id` wajib dan hanya ID `1` yang didukung saat ini; `cod=0` untuk Non-COD — https://github.com/kiriminaja/php/blob/main/src/Models/PackageData.php
+- Node SDK `src/types/order.ts`: skema paket dan payload request pickup, termasuk `drop` dan `schedule` — https://github.com/kiriminaja/node/blob/main/src/types/order.ts
+
+Catatan: kesesuaian payload dengan SDK resmi memperbaiki implementasi, tetapi tidak menggantikan bukti create provider Sandbox yang sukses. UAT-16 hanya boleh menjadi PASS setelah retest nyata berhasil.
