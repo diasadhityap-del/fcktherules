@@ -48,7 +48,7 @@ test("HTTP webhook acknowledges an authenticated Sandbox delivery",async()=>{
 });
 
 test("HTTP webhook rejects missing and invalid Bearer authorization",async()=>{
-  for(const auth of [undefined,"Bearer wrong-key","Basic "+API_KEY]){
+  for(const auth of [null,"Bearer wrong-key","Basic "+API_KEY]){
     const env=makeEnv();
     const response=await send(env,{method:"shipped_packages",data:[{order_id:ORDER,awb:AWB}]},auth);
     assert.equal(response.status,401);
