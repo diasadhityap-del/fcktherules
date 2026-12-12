@@ -4,50 +4,90 @@ const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers
 const bodyOf=async req=>{try{return await req.json()}catch{return null}};
 const baseOf=env=>env.KIRIMINAJA_ENV==="production"?"https://client.kiriminaja.com":"https://tdev.kiriminaja.com";
 const upstream=async(env,path,payload,method="POST")=>{const init={method,headers:{"Authorization":"Bearer "+env.KIRIMINAJA_API_KEY,"Accept":"application/json"}};if(payload!==undefined){init.headers["Content-Type"]="application/json";init.body=JSON.stringify(payload)}const res=await fetch(baseOf(env)+path,init);const raw=await res.text();return new Response(raw,{status:res.status,headers:{"Content-Type":res.headers.get("Content-Type")||"application/json; charset=utf-8","Access-Control-Allow-Origin":"https://fucktherules.my.id","Cache-Control":"no-store"}})};
-function normalizeSandboxWebhook(event, receivedAt) {
+export const WEBHOOK_STATUS = Object.freeze({
+  processed_packages:"AWB diterbitkan",
+  shipped_packages:"Paket dijemput / diserahkan ke ekspedisi",
+  canceled_packages:"Pengiriman dibatalkan",
+  finished_packages:"Paket diterima penerima",
+  returned_packages:"Paket dalam proses retur",
+  problem_packages:"Masalah pengiriman",
+  return_finished_packages:"Retur selesai (event legacy)"
+});
+export const WEBHOOK_CODES = Object.freeze({
+  processed_packages:105,
+  shipped_packages:200,
+  canceled_packages:900,
+  finished_packages:300,
+  returned_packages:400,
+  problem_packages:500,
+  return_finished_packages:400
+});
+const WEBHOOK_RANK = Object.freeze({
+  processed_packages:1,
+  shipped_packages:2,
+  problem_packages:3,
+  finished_packages:4,
+  returned_packages:5,
+  return_finished_packages:5,
+  canceled_packages:6
+});
+const toTime = value => {
+  const parsed = Date.parse(String(value||""));
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+export function webhookRowSignature(row) {
+  return [
+    String(row?.order_id||""),
+    String(row?.method||""),
+    String(row?.awb||""),
+    String(row?.event_time||row?.created_at||""),
+    String(row?.reason||""),
+    String(row?.sorting_code||"")
+  ].join("|");
+}
+export function dedupeWebhookRows(rows) {
+  const map=new Map();
+  for(const row of (Array.isArray(rows)?rows:[])) {
+    const key=webhookRowSignature(row);
+    if(!map.has(key))map.set(key,row);
+  }
+  return [...map.values()];
+}
+export function compareWebhookRows(a,b) {
+  const timeDiff=toTime(a?.event_time||a?.created_at)-toTime(b?.event_time||b?.created_at);
+  if(timeDiff!==0)return timeDiff;
+  return (WEBHOOK_RANK[a?.method]||0)-(WEBHOOK_RANK[b?.method]||0);
+}
+export function selectLatestWebhookRow(rows) {
+  return dedupeWebhookRows(rows).sort(compareWebhookRows).at(-1)||null;
+}
+export function normalizeSandboxWebhook(event, receivedAt) {
   const method=String(event?.method||"").trim().toLowerCase();
-  const labels={
-    processed_packages:"AWB diterbitkan",
-    shipped_packages:"Paket dijemput / diserahkan ke ekspedisi",
-    canceled_packages:"Pengiriman dibatalkan",
-    finished_packages:"Paket diterima penerima",
-    returned_packages:"Paket dalam proses retur",
-    problem_packages:"Masalah pengiriman",
-    return_finished_packages:"Retur selesai (event legacy)"
-  };
-  const codes={
-    processed_packages:105,
-    shipped_packages:200,
-    canceled_packages:900,
-    finished_packages:300,
-    returned_packages:400,
-    problem_packages:500,
-    return_finished_packages:400
-  };
-  const label=labels[method];
-  if(!label)return [];
-  const data=Array.isArray(event?.data)?event.data:[event?.data];
+  if(!WEBHOOK_STATUS[method])return [];
+  const data=Array.isArray(event?.data)?event.data:(event?.data?[event.data]:[]);
   const packages=Array.isArray(event?.packages)?event.packages:[];
   return data.filter(Boolean).map(item=>{
     const orderId=String(item.order_id||"").trim();
     if(!/^FTRS-SBX-[A-Za-z0-9_-]{4,24}$/.test(orderId))return null;
     const awb=String(item.awb||"").trim();
     const pkg=packages.find(p=>String(p?.order_id||"").trim()===orderId&&(!awb||String(p?.awb||"").trim()===awb))||{};
+    const eventTime=String(
+      method==="shipped_packages"?(item.shipped_at||item.date||""):
+      method==="finished_packages"?(item.finished_at||item.date||""):
+      method==="returned_packages"?(item.returned_at||item.date||""):
+      method==="canceled_packages"?(item.rejected_at||item.date||""):
+      (item.date||item.rejected_at||"")
+    ).trim();
     return {
       order_id:orderId,
       awb,
       method,
-      status:label,
-      status_code:codes[method]??item.status_code??pkg.status??null,
+      status:WEBHOOK_STATUS[method],
+      status_code:WEBHOOK_CODES[method]??item.status_code??pkg.status??null,
       reason:String(item.reason||""),
       sorting_code:item.sorting_code??null,
-      created_at:String(
-        method==="shipped_packages"?(item.shipped_at||item.date||receivedAt):
-        method==="finished_packages"?(item.finished_at||item.date||receivedAt):
-        method==="returned_packages"?(item.returned_at||item.date||receivedAt):
-        method==="canceled_packages"?(item.rejected_at||item.date||receivedAt):
-        (item.date||item.rejected_at||receivedAt)
-      ),
+      event_time:eventTime||null,
+      created_at:eventTime||receivedAt,
       source:"webhook",
       received_at:receivedAt
     };
@@ -90,16 +130,19 @@ if(url.pathname==="/api/sandbox/track"&&request.method==="POST"){
   if(!upstreamResponse.ok)return reply(payload,upstreamResponse.status);
   const webhookRows=env.EVENTS?await env.EVENTS.get("sandbox:timeline:"+orderId,"json")||[]:[];
   const apiRows=Array.isArray(payload.histories)?payload.histories:(Array.isArray(payload.data?.histories)?payload.data.histories:[]);
-  const webhookHistory=Array.isArray(webhookRows)?webhookRows:[];
-  const merged=[...apiRows,...webhookHistory].map(row=>({
+  const webhookHistory=dedupeWebhookRows((Array.isArray(webhookRows)?webhookRows:[]).map(row=>({
     ...row,
-    source:row.source||"tracking_api"
-  }));
-  const signature=row=>[row.method||"",row.status||"",row.status_code??"",row.created_at||"",row.awb||""].join("|");
+    status:WEBHOOK_STATUS[row.method]||row.status,
+    status_code:WEBHOOK_CODES[row.method]??row.status_code,
+    event_time:row.event_time||row.created_at||null,
+    source:"webhook"
+  }))).sort(compareWebhookRows);
+  const merged=[...apiRows.map(row=>({...row,source:row.source||"tracking_api"})),...webhookHistory];
+  const signature=row=>[row.method||"",row.status||"",row.status_code??"",row.created_at||"",row.awb||"",row.source||""].join("|");
   payload.histories=merged.filter((row,index,all)=>all.findIndex(other=>signature(other)===signature(row))===index)
-    .sort((a,b)=>String(a.created_at||"").localeCompare(String(b.created_at||"")));
+    .sort((a,b)=>toTime(a.event_time||a.created_at)-toTime(b.event_time||b.created_at)||compareWebhookRows(a,b));
   payload.webhook_histories=webhookHistory;
-  payload.webhook_latest=webhookHistory.length?webhookHistory[webhookHistory.length-1]:null;
+  payload.webhook_latest=selectLatestWebhookRow(webhookHistory);
   return reply(payload,upstreamResponse.status);
 }
 if(url.pathname==="/api/sandbox/print-awb"&&request.method==="POST"){if(env.KIRIMINAJA_ENV==="production")return reply({ok:false,error:"Cetak label eksperimen dikunci di Sandbox."},403);if(!await ftrsAdmin(request))return reply({ok:false,error:"Akses hanya untuk admin FTRS terverifikasi."},403);const b=await bodyOf(request),awb=String(b?.awb||"").trim();if(!awb||awb.length>80)return reply({ok:false,error:"AWB valid wajib diisi."},400);return upstream(env,"/api/mitra/v6.1/awb/print",{awb:[awb]});}
@@ -265,7 +308,7 @@ if(url.pathname==="/kiriminaja/webhook"&&request.method==="POST"){
   if(!event)return reply({success:false,error:{id:"INVALID_JSON",message:"Callback body must be valid JSON."}},400);
 
   const id=String(event.event_id||event.id||(
-    method+":"+data.map(x=>[x?.order_id,x?.awb,x?.date,x?.shipped_at,x?.finished_at,x?.returned_at,x?.reason].join("|")).join(",")
+    method+":"+data.map(x=>[x?.order_id,x?.awb,x?.date,x?.shipped_at,x?.finished_at,x?.returned_at,x?.rejected_at,x?.reason,x?.sorting_code].join("|")).join(",")
   )||crypto.randomUUID()).replace(/[^a-zA-Z0-9._:-]/g,"_").slice(0,180);
   await env.EVENTS.put("event:"+id,JSON.stringify({received_at:receivedAt,payload:event}),{expirationTtl:7776000});
 
@@ -274,9 +317,8 @@ if(url.pathname==="/kiriminaja/webhook"&&request.method==="POST"){
     const key="sandbox:timeline:"+row.order_id;
     const stored=await env.EVENTS.get(key,"json");
     const history=Array.isArray(stored)?stored:[];
-    const signature=x=>[x.method,x.awb,x.created_at,x.status_code,x.reason].join("|");
-    if(!history.some(x=>signature(x)===signature(row)))history.push(row);
-    history.sort((a,b)=>String(a.created_at||"").localeCompare(String(b.created_at||"")));
+    if(!history.some(x=>webhookRowSignature(x)===webhookRowSignature(row)))history.push(row);
+    history.sort(compareWebhookRows);
     await env.EVENTS.put(key,JSON.stringify(history.slice(-50)),{expirationTtl:7776000});
   }
 
