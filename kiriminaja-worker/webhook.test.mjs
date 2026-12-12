@@ -1,0 +1,53 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { normalizeSandboxWebhook, dedupeWebhookRows, selectLatestWebhookRow, WEBHOOK_CODES } from "./worker.js";
+
+const ORDER="FTRS-SBX-7057547772";
+const AWB="MOCK-FTRS-SBX-7057547772";
+const RECEIVED="2026-12-12T16:00:00.000Z";
+const CASES=[
+ ["processed_packages",105,{date:"2026-12-12T13:00:00.000Z"}],
+ ["shipped_packages",200,{shipped_at:"2026-12-12T14:00:00.000Z"}],
+ ["finished_packages",300,{finished_at:"2026-12-12T15:00:00.000Z"}],
+ ["returned_packages",400,{returned_at:"2026-12-12T15:00:00.000Z"}],
+ ["canceled_packages",900,{rejected_at:"2026-12-12T15:00:00.000Z"}],
+ ["problem_packages",500,{date:"2026-12-12T15:00:00.000Z",reason:"alamat tidak jelas"}],
+ ["return_finished_packages",400,{date:"2026-12-12T15:00:00.000Z"}]
+];
+test("normalizes every documented lifecycle event and canonical status code",()=>{
+ for(const [method,code,extra] of CASES){
+  const rows=normalizeSandboxWebhook({method,data:[{order_id:ORDER,awb:AWB,...extra}],packages:[{order_id:ORDER,awb:AWB,status:200}]},RECEIVED);
+  assert.equal(rows.length,1,method); assert.equal(rows[0].status_code,code,method); assert.equal(rows[0].order_id,ORDER,method);
+ }
+ assert.deepEqual(WEBHOOK_CODES,{processed_packages:105,shipped_packages:200,canceled_packages:900,finished_packages:300,returned_packages:400,problem_packages:500,return_finished_packages:400});
+});
+test("rejects order IDs outside FTRS Sandbox namespace",()=>{
+ assert.deepEqual(normalizeSandboxWebhook({method:"shipped_packages",data:[{order_id:"LIVE-ORDER-1",awb:"X"}]},RECEIVED),[]);
+});
+test("keeps one normalized row per valid data item in a batch",()=>{
+ const rows=normalizeSandboxWebhook({method:"processed_packages",data:[{order_id:ORDER,awb:AWB,date:RECEIVED},{order_id:"FTRS-SBX-7057506595",awb:"MOCK-2",date:RECEIVED},{order_id:"LIVE-1",awb:"X"}]},RECEIVED);
+ assert.equal(rows.length,2);
+});
+test("uses event-specific timestamp before date/received time",()=>{
+ const row=normalizeSandboxWebhook({method:"finished_packages",data:[{order_id:ORDER,awb:AWB,date:"2026-12-12T13:00:00Z",finished_at:"2026-12-12T15:00:00Z"}]},RECEIVED)[0];
+ assert.equal(row.created_at,"2026-12-12T15:00:00Z"); assert.equal(row.event_time,"2026-12-12T15:00:00Z");
+});
+test("deduplicates callback retries independent of receive time",()=>{
+ const row=normalizeSandboxWebhook({method:"shipped_packages",data:[{order_id:ORDER,awb:AWB,shipped_at:"2026-12-12T14:00:00Z"}]},RECEIVED)[0];
+ assert.equal(dedupeWebhookRows([row,{...row,received_at:"2026-12-12T17:00:00Z"}]).length,1);
+});
+test("does not collapse problem updates whose reason changes",()=>{
+ const a=normalizeSandboxWebhook({method:"problem_packages",data:[{order_id:ORDER,awb:AWB,date:RECEIVED,reason:"alamat tidak jelas"}]},RECEIVED)[0];
+ assert.equal(dedupeWebhookRows([a,{...a,reason:"penerima tidak ada"}]).length,2);
+});
+test("prefers a terminal event over shipped when timestamps tie",()=>{
+ const shipped=normalizeSandboxWebhook({method:"shipped_packages",data:[{order_id:ORDER,awb:AWB,shipped_at:RECEIVED}]},RECEIVED)[0];
+ const finished=normalizeSandboxWebhook({method:"finished_packages",data:[{order_id:ORDER,awb:AWB,finished_at:RECEIVED}]},RECEIVED)[0];
+ assert.equal(selectLatestWebhookRow([shipped,finished]).method,"finished_packages");
+ assert.equal(selectLatestWebhookRow([shipped,finished]).status_code,300);
+});
+test("chooses a later event timestamp before method precedence",()=>{
+ const shipped=normalizeSandboxWebhook({method:"shipped_packages",data:[{order_id:ORDER,awb:AWB,shipped_at:"2026-12-12T15:00:00Z"}]},RECEIVED)[0];
+ const finished=normalizeSandboxWebhook({method:"finished_packages",data:[{order_id:ORDER,awb:AWB,finished_at:"2026-12-12T14:00:00Z"}]},RECEIVED)[0];
+ assert.equal(selectLatestWebhookRow([finished,shipped]).method,"shipped_packages");
+});
