@@ -11,7 +11,7 @@
 
 **Tiga skenario lifecycle pengiriman kini telah dibuktikan langsung melalui Developer Simulator dan diterima Admin Sandbox:** delivered, returned to sender, dan cancelled. Callback untuk ketiga skenario tampil pada timeline Admin dengan dua event per paket. Core shipping flow, label, tracking, callback registration, dan penyimpanan event sudah memiliki bukti.
 
-**UAT final tetap pending** untuk bukti callback acknowledgement sukses setelah perbaikan, uji idempotensi callback retry nyata, bukti gabungan Tracking API + webhook pada satu tampilan, pengujian problem shipment langsung (bila simulator menyediakan), serta pengisian dan pengunggahan ulang template UAT resmi KiriminAja.
+**UAT final tetap pending** untuk uji idempotensi callback retry nyata, bukti gabungan Tracking API + webhook pada satu tampilan, pengujian problem shipment langsung (bila simulator menyediakan), acknowledgement sukses untuk skenario delivered/RTS, serta pengisian dan pengunggahan ulang template UAT resmi KiriminAja.
 
 Semua AWB berawalan `MOCK-` adalah AWB simulasi, bukan resi kurir produksi.
 
@@ -28,8 +28,8 @@ Semua AWB berawalan `MOCK-` adalah AWB simulasi, bukan resi kurir produksi.
 | UAT-07 | Callback registration | POST /api/mitra/set_callback menerima URL callback FTRS dan panel menampilkan callback berhasil diset. | PASS |
 | UAT-08 | Callback delivered | FTRS-SBX-7057547772 menerima 2 event: shipped_packages dan finished_packages. | PASS — bukti screenshot Admin |
 | UAT-09 | Callback returned / RTS | FTRS-SBX-7057506595 tampil dalam proses retur, kode 400; timeline berisi shipped_packages dan returned_packages. | PASS — bukti screenshot Admin |
-| UAT-10 | Callback cancelled | FTRS-SBX-7068587921 tampil pengiriman dibatalkan, kode 900; timeline berisi processed_packages dan canceled_packages. | PASS — bukti screenshot Admin |
-| UAT-11 | Callback acknowledgement | Percobaan awal menampilkan success:false; Worker diperbaiki untuk Bearer parser dan success/error JSON envelope. Endpoint HTTP diuji otomatis, tetapi screenshot Callback response JSON sukses dari Developer Simulator setelah perbaikan belum disimpan. | RETEST EVIDENCE PENDING |
+| UAT-10 | Callback cancelled | FTRS-SBX-7068587921 tampil pengiriman dibatalkan, kode 900; timeline berisi processed_packages dan canceled_packages. Callback request memakai method canceled_packages; Callback response JSON membalas `success: true` dengan error id/message kosong. | PASS — bukti screenshot Admin + acknowledgement |
+| UAT-11 | Callback acknowledgement | Developer Simulator untuk FTRS-SBX-7068587921 mengirim method canceled_packages dan menampilkan Callback response JSON `success: true`, error id/message kosong. Bukti langsung diterima 12/12/2026 pada payload bertanggal 2026-12-12T16:43:10Z. | PASS — cancelled; delivered/RTS acknowledgement belum diverifikasi |
 | UAT-12 | Tracking + webhook merge | Admin telah menampilkan status tracking dan timeline webhook untuk tiga skenario. Bukti gabungan sumber Tracking API + webhook pada satu screenshot/response masih perlu dikonfirmasi ulang. | RETEST EVIDENCE PENDING |
 | UAT-13 | Callback retry / idempotensi | Unit test memeriksa deduplikasi retry. Pengiriman ulang callback nyata dan pembuktian jumlah timeline tidak bertambah belum dilakukan. | RETEST EVIDENCE PENDING |
 | UAT-14 | Problem shipment | Normalisasi method problem_packages tersedia dan diuji otomatis. Callback provider langsung belum dibuktikan. | NOT RUN — menunggu dukungan simulator |
@@ -103,7 +103,7 @@ Binding yang tercatat:
 
 ## E. Sisa verifikasi wajib sebelum UAT ditandatangani
 
-1. Ulangi Simulate pada Developer Simulator setelah Worker terbaru, lalu simpan screenshot Callback response JSON yang menunjukkan acknowledgement sukses.
+1. Simpan bukti acknowledgement sukses untuk skenario delivered dan RTS; skenario cancelled sudah menunjukkan `success: true` pada Developer Simulator.
 2. Uji callback retry untuk payload yang sama dan pastikan jumlah timeline tidak bertambah.
 3. Refresh Admin → Sandbox dan simpan bukti Tracking API + webhook merge untuk setiap order.
 4. Cari apakah simulator menyediakan problem_packages; jika tidak, dokumentasikan sebagai tidak tersedia dan jangan membuat event provider palsu.
@@ -125,4 +125,4 @@ Binding yang tercatat:
 
 **Status saat ini: CORE SANDBOX FLOW PASS / UAT FINAL PENDING.**
 
-Bukti langsung kini mencakup tiga skenario lifecycle: delivered, returned/RTS, dan cancelled, masing-masing dengan dua event webhook yang tampil pada Admin Sandbox. Koneksi/master data, pricing, create pickup, label PDF, tracking, dan callback registration juga telah memiliki bukti. UAT final masih menunggu bukti acknowledgement sukses pascaperbaikan, retry callback nyata, verifikasi merge Tracking API + webhook, problem shipment bila tersedia di simulator, dan upload template UAT resmi KiriminAja.
+Bukti langsung kini mencakup tiga skenario lifecycle: delivered, returned/RTS, dan cancelled, masing-masing dengan dua event webhook yang tampil pada Admin Sandbox. Skenario cancelled juga telah membuktikan acknowledgement callback `success: true` dari Developer Simulator. Koneksi/master data, pricing, create pickup, label PDF, tracking, dan callback registration memiliki bukti. UAT final masih menunggu acknowledgement delivered/RTS, retry callback nyata, verifikasi merge Tracking API + webhook, problem shipment bila tersedia di simulator, dan upload template UAT resmi KiriminAja.
