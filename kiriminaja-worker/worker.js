@@ -93,7 +93,7 @@ export function normalizeSandboxWebhook(event, receivedAt) {
     };
   }).filter(Boolean);
 }
-export default {async fetch(request,env){const url=new URL(request.url);if(request.method==="OPTIONS")return new Response(null,{status:204,headers});if(url.pathname==="/health"&&request.method==="GET")return reply({ok:true,service:"FTRS KiriminAja",worker:"ready",environment:env.KIRIMINAJA_ENV||"sandbox",apiKeyConfigured:!!env.KIRIMINAJA_API_KEY,webhookSecretConfigured:!!env.KIRIMINAJA_WEBHOOK_SECRET,webhookAuthReady:!!(env.KIRIMINAJA_WEBHOOK_SECRET||env.KIRIMINAJA_API_KEY),storageConfigured:!!env.EVENTS});if(!env.KIRIMINAJA_API_KEY&&["/api/addresses","/api/pricing","/api/tracking","/api/order","/api/order/auto","/api/sandbox/create","/api/schedules","/api/districts","/api/subdistricts","/api/couriers","/api/courier-groups","/api/courier-services"].includes(url.pathname))return reply({ok:false,error:"Sandbox API key belum dipasang."},503);
+export default {async fetch(request,env){const url=new URL(request.url);if(request.method==="OPTIONS")return new Response(null,{status:204,headers});if(url.pathname==="/health"&&request.method==="GET")return reply({ok:true,service:"FTRS KiriminAja",worker:"ready",environment:env.KIRIMINAJA_ENV||"sandbox",apiKeyConfigured:!!env.KIRIMINAJA_API_KEY,webhookSecretConfigured:!!env.KIRIMINAJA_WEBHOOK_SECRET,webhookAuthReady:!!(env.KIRIMINAJA_WEBHOOK_SECRET||env.KIRIMINAJA_API_KEY),storageConfigured:!!env.EVENTS});if(!env.KIRIMINAJA_API_KEY&&["/api/addresses","/api/pricing","/api/tracking","/api/order","/api/order/auto","/api/sandbox/create","/api/sandbox/credit-balance","/api/schedules","/api/districts","/api/subdistricts","/api/couriers","/api/courier-groups","/api/courier-services"].includes(url.pathname))return reply({ok:false,error:"Sandbox API key belum dipasang."},503);
 if(url.pathname==="/api/addresses"&&request.method==="GET"){const search=String(url.searchParams.get("search")||"").trim();if(search.length<3||search.length>120)return reply({ok:false,error:"search wajib 3–120 karakter."},400);const res=await fetch(baseOf(env)+"/api/mitra/v6.1/addresses?search="+encodeURIComponent(search),{method:"GET",headers:{"Authorization":"Bearer "+env.KIRIMINAJA_API_KEY,"Accept":"application/json"}});const raw=await res.text();return new Response(raw,{status:res.status,headers:{"Content-Type":res.headers.get("Content-Type")||"application/json; charset=utf-8","Access-Control-Allow-Origin":"https://fucktherules.my.id","Cache-Control":"no-store"}})}
 if(url.pathname==="/api/couriers"&&request.method==="POST")return upstream(env,"/api/mitra/couriers");
 if(url.pathname==="/api/courier-groups"&&request.method==="POST")return upstream(env,"/api/mitra/couriers_group");
@@ -146,6 +146,11 @@ if(url.pathname==="/api/sandbox/track"&&request.method==="POST"){
   return reply(payload,upstreamResponse.status);
 }
 if(url.pathname==="/api/sandbox/print-awb"&&request.method==="POST"){if(env.KIRIMINAJA_ENV==="production")return reply({ok:false,error:"Cetak label eksperimen dikunci di Sandbox."},403);if(!await ftrsAdmin(request))return reply({ok:false,error:"Akses hanya untuk admin FTRS terverifikasi."},403);const b=await bodyOf(request),awb=String(b?.awb||"").trim();if(!awb||awb.length>80)return reply({ok:false,error:"AWB valid wajib diisi."},400);return upstream(env,"/api/mitra/v6.1/awb/print",{awb:[awb]});}
+if(url.pathname==="/api/sandbox/credit-balance"&&request.method==="POST"){
+  if(env.KIRIMINAJA_ENV==="production")return reply({ok:false,error:"Pemeriksaan saldo Sandbox dikunci saat Worker berada di Production."},403);
+  if(!await ftrsAdmin(request))return reply({ok:false,error:"Akses hanya untuk admin FTRS terverifikasi."},403);
+  return upstream(env,"/api/mitra/v6.2/credit/balance",undefined,"GET");
+}
 if(url.pathname==="/api/sandbox/create"&&request.method==="POST"){
   if(env.KIRIMINAJA_ENV==="production")return reply({ok:false,error:"Fitur Sandbox dikunci saat Worker berada di Production."},403);
   if(!await ftrsAdmin(request))return reply({ok:false,error:"Akses hanya untuk admin FTRS terverifikasi."},403);
@@ -185,16 +190,15 @@ if(url.pathname==="/api/sandbox/create"&&request.method==="POST"){
   const codFee=payment==="cod"?Math.round(num(rate.setting?.cod_fee_amount??rate.cod_fee_amount)):0;
   if(payment==="cod"&&codFee<=0)return reply({ok:false,step:"cod",error:"Biaya COD tidak diberikan oleh response pricing. Shipment dibatalkan, nominal tidak ditebak.",detail:rate},409);
   const cod=payment==="cod"?itemValue+shippingCost+insuranceAmount+codFee:0;
-  let schedule="";
-  if(method==="pickup"){
-    const scheduleResponse=await upstream(env,"/api/mitra/v2/schedules");
-    const scheduleCall=await parse(scheduleResponse);
-    if(!scheduleCall.ok||scheduleCall.data?.status===false)return reply({ok:false,step:"schedule",error:"Gagal mengambil jadwal pickup.",detail:scheduleCall.data},502);
-    const now=Math.floor(Date.now()/1000),slots=Array.isArray(scheduleCall.data?.schedules)?scheduleCall.data.schedules:[];
-    const chosen=slots.filter(x=>x&&!x.libur&&num(x.expired)>now).sort((a,b)=>num(a.expired)-num(b.expired))[0];
-    if(!chosen)return reply({ok:false,step:"schedule",error:"Tidak ada jadwal pickup yang masih aktif.",detail:scheduleCall.data},409);
-    schedule=String(chosen.clock||"");
-  }
+  // KiriminAja request_pickup requires a top-level schedule for BOTH pickup
+  // and drop-off shipments. The package-level drop flag controls drop-off mode.
+  const scheduleResponse=await upstream(env,"/api/mitra/v2/schedules");
+  const scheduleCall=await parse(scheduleResponse);
+  if(!scheduleCall.ok||scheduleCall.data?.status===false)return reply({ok:false,step:"schedule",error:"Gagal mengambil jadwal pengiriman dari KiriminAja.",detail:scheduleCall.data},502);
+  const now=Math.floor(Date.now()/1000),slots=Array.isArray(scheduleCall.data?.schedules)?scheduleCall.data.schedules:[];
+  const chosen=slots.filter(x=>x&&!["true","1"].includes(String(x.libur).toLowerCase())&&num(x.expired)>now&&String(x.clock||"").trim().length>=10).sort((a,b)=>num(a.expired)-num(b.expired))[0];
+  if(!chosen)return reply({ok:false,step:"schedule",error:"Tidak ada jadwal pengiriman aktif dari KiriminAja.",detail:scheduleCall.data},409);
+  const schedule=String(chosen.clock).trim();
   const packageData={order_id:orderId,destination_name:String(recipient.name).trim().slice(0,100),destination_phone:String(recipient.phone).replace(/[^0-9]/g,""),destination_address:String(recipient.address).trim().slice(0,500),destination_kecamatan_id:destDistrict,destination_kelurahan_id:destVillage,destination_zipcode:String(recipient.zipcode),destination_latitude:num(recipient.latitude),destination_longitude:num(recipient.longitude),weight,width,height,length,qty,item_value:itemValue,shipping_cost:shippingCost,service:code,service_type:type,insurance_amount:insuranceAmount,cod,package_type_id:7,item_name:String(pkg.item_name||"Paket Uji FTRS").trim().slice(0,255),drop:method==="dropoff",note:"FTRS Sandbox Experiment"};
   packageData.items=[{name:packageData.item_name,price:itemValue,weight,width,height,length,qty,metadata:{sku:"FTRS-SANDBOX",variant_label:"Test"}}];
   const payload={address:String(sender.address).trim(),phone:String(sender.phone).replace(/[^0-9]/g,""),kecamatan_id:senderDistrict,kelurahan_id:senderVillage,latitude:num(sender.latitude),longitude:num(sender.longitude),platform_name:"FTRS Sandbox",name:String(sender.name).trim(),zipcode:String(sender.zipcode),packages:[packageData]};
