@@ -16,9 +16,9 @@
 | UAT-04 | Retrieve tracking by order ID | AWB MOCK-FTRS-SBX-7057547772; status Menunggu Pickup; status code 105; 0 tracking history entries | PASS — Sandbox response |
 | UAT-05 | Print shipping label | PDF opened; label contains sender/recipient, service, order ID, AWB, QR/barcode | PASS — Sandbox label |
 | UAT-06 | Read normalized webhook timeline | Admin endpoint POST /api/sandbox/events responds; no event recorded for this order at the time checked | PASS — empty-state read |
-| UAT-07 | Register Sandbox callback | Worker route and Admin UI control implemented; provider registration has not yet been executed from the authenticated Admin page | PENDING |
-| UAT-08 | Receive provider webhook | No provider callback event observed yet | PENDING |
-| UAT-09 | Normalize webhook lifecycle events | Handler supports processed_packages, shipped_packages, finished_packages, returned_packages, return_finished_packages; live delivery not yet verified | CODE DEPLOYED / PENDING LIVE TEST |
+| UAT-07 | Register Sandbox callback | Callback URL registration accepted in Developer Sandbox UI; response text confirmed the URL was set | PASS |
+| UAT-08 | Receive provider webhook | Simulator submitted processed_packages for FTRS-SBX-7057506595; its displayed callback response was success:false. Worker callback handler updated to return explicit success/error envelope and capture auth diagnostics; replay still required | RETEST REQUIRED |
+| UAT-09 | Normalize webhook lifecycle events | Handler supports processed_packages, shipped_packages, canceled_packages, finished_packages, returned_packages, problem_packages, and legacy return_finished_packages; status is correlated from packages[].status | CODE DEPLOYED / PENDING LIVE TEST |
 | UAT-10 | Production safety lock | Sandbox create, track, print, callback registration, and event-read routes contain Production guards | CODE REVIEW PASS |
 
 ## Sandbox identifiers
