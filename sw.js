@@ -1,9 +1,14 @@
-const CACHE_NAME = 'fvcktherules-v35';
+const CACHE_NAME = 'fvcktherules-v36';
 const ASSETS = [
   'index.html',
   'style.css',
   'script.js',
   'journal.js',
+  'admin.html',
+  'admin.js',
+  'admin-sandbox.js',
+  'admin-kirim.js',
+  'admin.css',
   'manifest.json'
 ];
 
