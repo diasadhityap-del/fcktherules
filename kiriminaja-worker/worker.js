@@ -4,7 +4,7 @@ const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers
 const bodyOf=async req=>{try{return await req.json()}catch{return null}};
 export const REQUEST_PICKUP_PATH="/api/mitra/v6.1/request_pickup";
 export const SUPPORTED_PACKAGE_TYPE_ID=1;
-const PICKUP_PACKAGE_FIELDS=["order_id","destination_name","destination_phone","destination_address","destination_kecamatan_id","destination_zipcode","weight","width","length","qty","height","item_value","shipping_cost","service","insurance_amount","service_type","cod","package_type_id","item_name","drop","note","items"];
+const PICKUP_PACKAGE_FIELDS=["order_id","destination_name","destination_phone","destination_address","destination_kecamatan_id","destination_kelurahan_id","destination_zipcode","weight","width","length","qty","height","item_value","shipping_cost","service","insurance_amount","service_type","cod","package_type_id","item_name","drop","note","items"];
 function sanitizePickupPackage(pkg) {
   const clean={};
   for(const key of PICKUP_PACKAGE_FIELDS)if(pkg?.[key]!==undefined)clean[key]=pkg[key];
@@ -30,6 +30,8 @@ export function buildSandboxRequestPickupPayload({sender,packageData,schedule}) 
     schedule:String(schedule||""),
     platform_name:"mitra"
   };
+  const senderKelurahan=Number(sender.kelurahan_id);
+  if(Number.isInteger(senderKelurahan)&&senderKelurahan>0)payload.kelurahan_id=senderKelurahan;
   const latitude=Number(sender.latitude),longitude=Number(sender.longitude);
   if(Number.isFinite(latitude)&&Number.isFinite(longitude)&&latitude!==0&&longitude!==0){
     payload.latitude=latitude;
@@ -144,7 +146,7 @@ export function normalizeSandboxWebhook(event, receivedAt) {
     };
   }).filter(Boolean);
 }
-export default {async fetch(request,env){const url=new URL(request.url);if(request.method==="OPTIONS")return new Response(null,{status:204,headers});if(url.pathname==="/health"&&request.method==="GET")return reply({ok:true,service:"FTRS KiriminAja",worker:"ready",environment:env.KIRIMINAJA_ENV||"sandbox",apiKeyConfigured:!!env.KIRIMINAJA_API_KEY,webhookSecretConfigured:!!env.KIRIMINAJA_WEBHOOK_SECRET,webhookAuthReady:!!(env.KIRIMINAJA_WEBHOOK_SECRET||env.KIRIMINAJA_API_KEY),storageConfigured:!!env.EVENTS});if(!env.KIRIMINAJA_API_KEY&&["/api/addresses","/api/pricing","/api/tracking","/api/order","/api/order/auto","/api/sandbox/create","/api/sandbox/credit-balance","/api/schedules","/api/districts","/api/subdistricts","/api/couriers","/api/courier-groups","/api/courier-services"].includes(url.pathname))return reply({ok:false,error:"Sandbox API key belum dipasang."},503);
+export default {async fetch(request,env){const url=new URL(request.url);if(request.method==="OPTIONS")return new Response(null,{status:204,headers});if(url.pathname==="/health"&&request.method==="GET")return reply({ok:true,service:"FTRS KiriminAja",worker:"ready",environment:env.KIRIMINAJA_ENV||"sandbox",apiKeyConfigured:!!env.KIRIMINAJA_API_KEY,webhookSecretConfigured:!!env.KIRIMINAJA_WEBHOOK_SECRET,webhookAuthReady:!!(env.KIRIMINAJA_WEBHOOK_SECRET||env.KIRIMINAJA_API_KEY),storageConfigured:!!env.EVENTS});if(!env.KIRIMINAJA_API_KEY&&["/api/addresses","/api/pricing","/api/tracking","/api/order","/api/order/auto","/api/sandbox/create","/api/sandbox/payment","/api/sandbox/credit-balance","/api/schedules","/api/districts","/api/subdistricts","/api/couriers","/api/courier-groups","/api/courier-services"].includes(url.pathname))return reply({ok:false,error:"Sandbox API key belum dipasang."},503);
 if(url.pathname==="/api/addresses"&&request.method==="GET"){const search=String(url.searchParams.get("search")||"").trim();if(search.length<3||search.length>120)return reply({ok:false,error:"search wajib 3–120 karakter."},400);const res=await fetch(baseOf(env)+"/api/mitra/v6.1/addresses?search="+encodeURIComponent(search),{method:"GET",headers:{"Authorization":"Bearer "+env.KIRIMINAJA_API_KEY,"Accept":"application/json"}});const raw=await res.text();return new Response(raw,{status:res.status,headers:{"Content-Type":res.headers.get("Content-Type")||"application/json; charset=utf-8","Access-Control-Allow-Origin":"https://fucktherules.my.id","Cache-Control":"no-store"}})}
 if(url.pathname==="/api/couriers"&&request.method==="POST")return upstream(env,"/api/mitra/couriers");
 if(url.pathname==="/api/courier-groups"&&request.method==="POST")return upstream(env,"/api/mitra/couriers_group");
@@ -201,6 +203,13 @@ if(url.pathname==="/api/sandbox/credit-balance"&&request.method==="POST"){
   if(env.KIRIMINAJA_ENV==="production")return reply({ok:false,error:"Pemeriksaan saldo Sandbox dikunci saat Worker berada di Production."},403);
   if(!await ftrsAdmin(request))return reply({ok:false,error:"Akses hanya untuk admin FTRS terverifikasi."},403);
   return upstream(env,"/api/mitra/v6.2/credit/balance",undefined,"GET");
+}
+if(url.pathname==="/api/sandbox/payment"&&request.method==="POST"){
+  if(env.KIRIMINAJA_ENV==="production")return reply({ok:false,error:"Pemeriksaan pembayaran eksperimen dikunci saat Worker berada di Production."},403);
+  if(!await ftrsAdmin(request))return reply({ok:false,error:"Akses hanya untuk admin FTRS terverifikasi."},403);
+  const b=await bodyOf(request),paymentId=String(b?.payment_id||"").trim();
+  if(!paymentId||paymentId.length>120)return reply({ok:false,error:"payment_id / pickup_number wajib diisi."},400);
+  return upstream(env,"/api/mitra/v2/get_payment",{payment_id:paymentId});
 }
 if(url.pathname==="/api/sandbox/create"&&request.method==="POST"){
   if(env.KIRIMINAJA_ENV==="production")return reply({ok:false,error:"Fitur Sandbox dikunci saat Worker berada di Production."},403);
@@ -267,7 +276,7 @@ if(url.pathname==="/api/sandbox/create"&&request.method==="POST"){
         schedule:payload.schedule,
         platform_name:payload.platform_name,
         sender:{name_length:payload.name.length,address_length:payload.address.length,phone_digits:payload.phone.length,zipcode_length:payload.zipcode.length,kecamatan_id:payload.kecamatan_id,kelurahan_id:payload.kelurahan_id||null,coordinates_sent:payload.latitude!==undefined&&payload.longitude!==undefined},
-        package:{keys:Object.keys(packageData),order_id:packageData.order_id,service:packageData.service,service_type:packageData.service_type,shipping_cost:packageData.shipping_cost,item_value:packageData.item_value,weight:packageData.weight,width:packageData.width,length:packageData.length,height:packageData.height,qty:packageData.qty,insurance_amount:packageData.insurance_amount,cod:packageData.cod,package_type_id:packageData.package_type_id,drop:packageData.drop,item_name_length:packageData.item_name.length,destination_name_length:packageData.destination_name.length,destination_address_length:packageData.destination_address.length,destination_phone_digits:packageData.destination_phone.length,destination_zipcode:packageData.destination_zipcode}
+        package:{keys:Object.keys(packageData),sent_keys:Object.keys(payload.packages?.[0]||{}),order_id:packageData.order_id,service:packageData.service,service_type:packageData.service_type,shipping_cost:packageData.shipping_cost,item_value:packageData.item_value,weight:packageData.weight,width:packageData.width,length:packageData.length,height:packageData.height,qty:packageData.qty,insurance_amount:packageData.insurance_amount,cod:packageData.cod,package_type_id:packageData.package_type_id,drop:packageData.drop,item_name_length:packageData.item_name.length,destination_name_length:packageData.destination_name.length,destination_address_length:packageData.destination_address.length,destination_phone_digits:packageData.destination_phone.length,destination_zipcode:packageData.destination_zipcode}
       }
     };
     return reply({ok:false,step:"create",error:createCall.data?.text||createCall.data?.message||"KiriminAja menolak pembuatan paket.",detail:createCall.data,experiment:{order_id:orderId,courier:code,service_type:type,method,payment_mode:payment,shipping_cost:shippingCost,item_value:itemValue,cod_fee:codFee,cod,insurance_amount:insuranceAmount,schedule},diagnostic},createCall.status>=400?createCall.status:400);
