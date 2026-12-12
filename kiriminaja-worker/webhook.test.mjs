@@ -68,6 +68,9 @@ test("chooses the earliest unexpired schedule and ignores holidays or expired sl
  ];
  assert.equal(chooseActiveSchedule(slots,100).clock,"2026-12-13 10:00:00");
  assert.equal(chooseActiveSchedule([{clock:"2026-12-12 09:00:00",expired:90,libur:false}],100),null);
+ assert.equal(chooseActiveSchedule(slots,100,"2026-12-13 11:00:00").clock,"2026-12-13 11:00:00");
+ assert.equal(chooseActiveSchedule(slots,100,"2026-12-13 08:00:00"),null);
+ assert.equal(chooseActiveSchedule(slots,100,"2026-12-12 09:00:00"),null);
 });
 
 test("uses KiriminAja official express pickup endpoint and supported package type",()=>{
