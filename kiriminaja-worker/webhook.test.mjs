@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeSandboxWebhook, dedupeWebhookRows, selectLatestWebhookRow, WEBHOOK_CODES } from "./worker.js";
+import { normalizeSandboxWebhook, dedupeWebhookRows, selectLatestWebhookRow, chooseActiveSchedule, WEBHOOK_CODES } from "./worker.js";
 
 const ORDER="FTRS-SBX-7057547772";
 const AWB="MOCK-FTRS-SBX-7057547772";
@@ -56,4 +56,16 @@ test("chooses a later event timestamp before method precedence",()=>{
  const shipped=normalizeSandboxWebhook({method:"shipped_packages",data:[{order_id:ORDER,awb:AWB,shipped_at:"2026-12-12T15:00:00Z"}]},RECEIVED)[0];
  const finished=normalizeSandboxWebhook({method:"finished_packages",data:[{order_id:ORDER,awb:AWB,finished_at:"2026-12-12T14:00:00Z"}]},RECEIVED)[0];
  assert.equal(selectLatestWebhookRow([finished,shipped]).method,"shipped_packages");
+});
+
+test("chooses the earliest unexpired schedule and ignores holidays or expired slots",()=>{
+ const slots=[
+  {clock:"2026-12-12 09:00:00",expired:90,libur:false},
+  {clock:"2026-12-13 11:00:00",expired:300,libur:false},
+  {clock:"2026-12-13 10:00:00",expired:200,libur:false},
+  {clock:"2026-12-13 08:00:00",expired:250,libur:true},
+  {clock:"",expired:400,libur:false}
+ ];
+ assert.equal(chooseActiveSchedule(slots,100).clock,"2026-12-13 10:00:00");
+ assert.equal(chooseActiveSchedule([{clock:"2026-12-12 09:00:00",expired:90,libur:false}],100),null);
 });
