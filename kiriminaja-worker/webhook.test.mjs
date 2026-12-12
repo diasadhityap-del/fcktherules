@@ -90,7 +90,7 @@ test("does not guess a missing amount for mandatory insurance",()=>{
 test("builds request_pickup payload with sender and destination subdistrict IDs while omitting unsupported destination coordinates",()=>{
  const payload=buildSandboxRequestPickupPayload({
   sender:{address:"Jl. Uji nomor 1",phone:"081234567890",name:"FTRS Sandbox",zipcode:"55584",kecamatan_id:5789,kelurahan_id:31561,latitude:0,longitude:0},
-  packageData:{order_id:"FTRS-SBX-1234567890",package_type_id:1,cod:0,drop:true},
+  packageData:{order_id:"FTRS-SBX-1234567890",destination_kelurahan_id:31561,package_type_id:1,cod:0,drop:true},
   schedule:"2026-12-13 08:00:00"
  });
  assert.equal(payload.platform_name,"mitra");
