@@ -223,8 +223,8 @@ export function initSandbox(deps = {}) {
       const box=$('sbxWebhookResult');
       box.className='sbx-status'+(rows.length?' ok':'');
       const diagnostics=attempt
-        ? '\\n\\nDIAGNOSTIK CALLBACK TERAKHIR\\nWaktu: '+esc(attempt.received_at||'-')+'\\nEvent: '+esc(attempt.event_method||'-')+'\\nAuthorization: '+(attempt.authorization_matches_configured_token?'COCOK':attempt.authorization_present?'TIDAK COCOK':'TIDAK DIKIRIM')+'\\nHeader: '+esc(attempt.authorization_scheme||'-')+'\\nPayload JSON: '+(attempt.payload_valid?'valid':'tidak valid')+'\\nItem: '+esc(attempt.event_items??0)
-        : '\\n\\nBelum ada request callback yang mencapai Worker untuk order ini.';
+        ? '\n\nDIAGNOSTIK CALLBACK TERAKHIR\nWaktu: '+esc(attempt.received_at||'-')+'\nEvent: '+esc(attempt.event_method||'-')+'\nAuthorization: '+(attempt.authorization_matches_configured_token?'COCOK':attempt.authorization_present?'TIDAK COCOK':'TIDAK DIKIRIM')+'\nHeader: '+esc(attempt.authorization_scheme||'-')+'\nPayload JSON: '+(attempt.payload_valid?'valid':'tidak valid')+'\nItem: '+esc(attempt.event_items??0)
+        : '\n\nBelum ada request callback yang mencapai Worker untuk order ini.';
       if(!rows.length){
         box.textContent='Belum ada event webhook tersimpan untuk order ini.'+diagnostics;
       }else{
