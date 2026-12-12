@@ -170,7 +170,7 @@ export function initSandbox(deps = {}) {
       package:{item_name:'Paket Uji FTRS',item_value:p.itemValue,weight:p.weight,width:p.width,length:p.length,height:p.height,qty:1}};
     const fee=n(r.setting?.cod_fee_amount??r.cod_fee_amount),ins=(p.insurance||d.forceInsurance)?n(r.insurance):0,amount=payment==='cod'?p.itemValue+n(r.cost)+ins+fee:0;
     if(!confirm('Kirim satu paket ke KiriminAja SANDBOX?\n'+(r.service_name||r.service)+' '+r.service_type+'\nMetode: '+method+'\nPembayaran: '+payment+'\nOngkir: '+rp(r.cost)+'\nAsuransi: '+rp(ins)+'\nCOD: '+(payment==='cod'?rp(amount):'Non-COD')+'\nID: '+id+'\n\nGunakan hanya data penerima uji yang diizinkan.'))return;
-    const btn=$('[data-sbx="create"]');btn.disabled=true;status('sbxCreateResult','Mengirim create v6.2…');
+    const btn=$('[data-sbx="create"]');btn.disabled=true;status('sbxCreateResult','Mengirim request_pickup v6.1; memverifikasi jadwal, package_type_id, dan asuransi wajib…');
     try{
       const d=await api('/api/sandbox/create','POST',body),m=d.experiment||{},packageResult=Array.isArray(d.details)?d.details[0]:(d.data?.details?.[0]||{}),awb=String(packageResult.awb||d.awb||'').trim(),pickupNumber=String(d.pickup_number||'').trim();
       state.lastExperiment={orderId:id,pickupNumber,awb,courier:m.courier_name||m.courier||r.service,serviceType:m.service_type||r.service_type,createdAt:new Date().toISOString()};
