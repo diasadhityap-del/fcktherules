@@ -199,7 +199,7 @@ if(url.pathname==="/kiriminaja/webhook"&&request.method==="POST"){
   if(!env.EVENTS)return reply({success:false,error:{id:"STORAGE_UNAVAILABLE",message:"Webhook storage is not configured."}},503);
 
   const authHeader=request.headers.get("Authorization")||"";
-  const authToken=authHeader.replace(/^Bearer\\s+/i,"").trim();
+  const authToken=authHeader.replace(/^Bearer\s+/i,"").trim();
   const allowedTokens=[env.KIRIMINAJA_API_KEY,env.KIRIMINAJA_WEBHOOK_SECRET].filter(Boolean);
   const authMatch=!!authToken&&allowedTokens.some(token=>token===authToken);
   const authScheme=authHeader.toLowerCase().startsWith("bearer ")?"bearer":(authHeader?"other":"missing");
