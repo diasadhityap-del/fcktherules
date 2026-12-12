@@ -22,11 +22,11 @@ Portal Developer KiriminAja menampilkan alur simulator standar: Create Order →
 | UAT-03 | Pricing | SPX Economy / service type 3; simulator menampilkan biaya pengiriman Rp6.100 untuk order uji. | PASS |
 | UAT-04 | Create shipment / pickup | Order FTRS-SBX-7057547772; pickup reference EPR-2111385248; satu paket eksperimen diterima Sandbox. | PASS |
 | UAT-05 | AWB dan label | AWB MOCK-FTRS-SBX-7057547772; label PDF berhasil dibuka dan menampilkan QR/barcode, pengirim, penerima, layanan, serta detail paket. | PASS — mock Sandbox |
-| UAT-06 | Tracking | Simulator menunjukkan status sampai tujuan. Admin kemudian menampilkan dua baris riwayat gabungan Tracking API + webhook. | PASS — browser evidence |
+| UAT-06 | Tracking | Simulator menunjukkan status sampai tujuan. Admin menampilkan status paket diterima dengan kode 300 dan dua entri riwayat WEBHOOK setelah Worker v33. | PASS — browser evidence |
 | UAT-07 | Callback registration | POST /api/mitra/set_callback menerima URL callback FTRS dan panel menampilkan teks callback berhasil diset. | PASS |
 | UAT-08 | Callback delivery | Admin menerima shipped_packages untuk order FTRS-SBX-7057506595 dan dua event untuk FTRS-SBX-7057547772; diagnostik menunjukkan Authorization cocok dengan skema Bearer. | PASS — event diterima dan tersimpan |
-| UAT-09 | Callback acknowledgement | Percobaan awal menampilkan success:false; Worker kemudian diperbaiki (Bearer parser dan success/error JSON envelope). Respons simulator setelah perbaikan belum disimpan sebagai screenshot bukti terbaru. | RETEST EVIDENCE PENDING |
-| UAT-10 | Tracking + webhook merge | Worker menyatukan riwayat Tracking API dan event KV. Screenshot browser sebelumnya menampilkan 2 entri. Worker v33 sekarang mengoreksi kode event webhook historis ketika dibaca ulang. | PASS di v31; RETEST v33 PENDING |
+| UAT-09 | Callback acknowledgement | Percobaan awal menampilkan success:false; Worker diperbaiki (Bearer parser dan success/error JSON envelope). Endpoint HTTP kini diuji otomatis untuk acknowledgement sukses, 401 tanpa/invalid Bearer, dan 400 JSON rusak. Bukti Callback response JSON dari simulator setelah perbaikan tetap perlu screenshot. | RETEST EVIDENCE PENDING |
+| UAT-10 | Tracking + webhook merge | Worker menyatukan riwayat Tracking API dan event KV. Screenshot browser sebelumnya menampilkan 2 entri. Screenshot Admin terbaru setelah Worker v33 menunjukkan status penerima kode 300 dan dua entri WEBHOOK. Penggabungan sumber Tracking API + webhook belum dibuktikan ulang pada screenshot ini. | PASS — webhook v33; merge lintas sumber RETEST PENDING |
 | UAT-11 | Integrasi Firestore order toko | Belum diaktifkan. Sandbox order ID tidak dipetakan otomatis ke order pelanggan. | NOT IN SCOPE / NOT RUN |
 
 ### Identitas order eksperimen
@@ -118,4 +118,4 @@ Binding versi aktif:
 
 **Status saat ini: CORE SANDBOX FLOW PASS / UAT FINAL PENDING.**
 
-Pengujian langsung telah membuktikan koneksi/master data, pricing, create pickup, label PDF, tracking, callback registration, dan penerimaan event shipped_packages serta finished_packages. Sembilan uji otomatis Worker juga lulus. Pengujian provider langsung untuk retur, batal, problem shipment, retry callback nyata, dan bukti acknowledgement setelah perbaikan masih perlu dilengkapi sebelum menyatakan UAT lengkap atau meminta aktivasi Production.
+Pengujian langsung telah membuktikan koneksi/master data, pricing, create pickup, label PDF, tracking, callback registration, dan penerimaan event shipped_packages serta finished_packages. Enam belas uji otomatis Worker (sembilan unit dan tujuh HTTP integration) juga lulus. Pengujian provider langsung untuk retur, batal, problem shipment, retry callback nyata, dan bukti acknowledgement setelah perbaikan masih perlu dilengkapi sebelum menyatakan UAT lengkap atau meminta aktivasi Production.
