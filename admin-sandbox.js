@@ -54,8 +54,9 @@ export function initSandbox(deps = {}) {
     const r=state.selected,p=packageParams(),d=rateInfo(r),ins=(p.insurance||d.forceInsurance)?d.insurance:0,cod=p.itemValue+n(r.cost)+ins+d.fee,payment=$('sbxPayment').value;
     box.className='sbx-status'+(d.cod?' ok':'');box.textContent=(r.service_name||r.service)+' · '+r.service_type+'\nOngkir: '+rp(r.cost)+'\nNilai barang: '+rp(p.itemValue)+'\nAsuransi: '+rp(ins)+'\nFee COD: '+(d.cod?rp(d.fee):'Non-COD')+'\nTotal COD: '+(d.cod?rp(cod):'Tidak tersedia')+'\nCOD didukung: '+(d.cod?'Ya':'Tidak')+'\nDrop-off didukung: '+(d.drop?'Ya':'Tidak')+'\nPickup: tetap harus dibuktikan melalui create test.';
     const receiver=$('sbxRecipientName').value.trim()&&$('sbxRecipientPhone').value.trim()&&$('sbxRecipientAddress').value.trim()&&$('sbxRecipientZip').value.trim();
-    if(button)button.disabled=!(receiver&&p.destination&&p.destinationSub&&$('sbxTestDataConsent').checked&&(payment!=='cod'||d.cod));
-    $('sbxCreatePreview').textContent='Layanan: '+(r.service_name||r.service)+' / '+r.service_type+'\nMetode: '+$('sbxMethod').value+'\nPembayaran: '+payment+'\nOngkir: '+rp(r.cost)+'\nAsuransi: '+rp(ins)+'\nEstimasi COD: '+(payment==='cod'&&d.cod?rp(cod):'—');
+    const schedule=String($('sbxCreateSchedule')?.value||'').trim();
+    if(button)button.disabled=!(receiver&&p.destination&&p.destinationSub&&schedule&&$('sbxTestDataConsent').checked&&(payment!=='cod'||d.cod));
+    $('sbxCreatePreview').textContent='Layanan: '+(r.service_name||r.service)+' / '+r.service_type+'\nMetode: '+$('sbxMethod').value+'\nPembayaran: '+payment+'\nJadwal: '+(schedule||'Belum tersedia')+'\nOngkir: '+rp(r.cost)+'\nAsuransi: '+rp(ins)+'\nEstimasi COD: '+(payment==='cod'&&d.cod?rp(cod):'—');
   }
   function renderRates(){
     const box=$('sbxRates');$('sbxRateCount').textContent=state.rates.length;
@@ -67,19 +68,31 @@ export function initSandbox(deps = {}) {
     }).join('');renderSelected();
   }
   async function checkHealth(){status('sbxHealth','Memeriksa Worker…');try{const d=await api('/health');status('sbxHealth','Worker: '+d.worker+'\nEnvironment: '+String(d.environment).toUpperCase()+'\nAPI key configured: '+(d.apiKeyConfigured?'Ya':'Tidak')+'\nKV: '+(d.storageConfigured?'Ya':'Tidak'),d.apiKeyConfigured&&d.environment==='sandbox'?'ok':'bad');addHistory({type:'health',title:'Tes koneksi',result:String(d.environment).toUpperCase()});}catch(e){status('sbxHealth',e.message,'bad');}}
+  function scheduleOptionLabel(slot){
+    const raw=String(slot?.clock||'').trim();
+    const iso=raw.includes('T')?raw:raw.replace(' ','T');
+    const zoned=/(?:Z|[+-]\d{2}:?\d{2})$/i.test(iso)?iso:iso+'+07:00';
+    const date=new Date(zoned);
+    if(!Number.isFinite(date.getTime()))return raw+' · tersedia';
+    const day=new Intl.DateTimeFormat('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'Asia/Jakarta'}).format(date);
+    const start=new Intl.DateTimeFormat('id-ID',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Jakarta'}).format(date);
+    const end=(String(slot?.until||'').match(/\d{2}:\d{2}/)||[])[0]||'';
+    return day+' · '+start+(end?'–'+end:'')+' WIB';
+  }
   function renderScheduleOptions(preferred=""){
     const el=$('sbxCreateSchedule');if(!el)return;
     const now=Date.now()/1000;
-    const active=state.schedules.filter(x=>x&&!["true","1"].includes(String(x.libur).toLowerCase())&&n(x.expired)>now&&String(x.clock||"").trim().length>=10).sort((a,b)=>n(a.expired)-n(b.expired));
+    const active=state.schedules.filter(x=>x&&!["true","1"].includes(String(x.libur).toLowerCase())&&n(x.expired)>now&&String(x.clock||"").trim().length>=10)
+      .sort((a,b)=>String(a.clock).trim().localeCompare(String(b.clock).trim())||n(a.expired)-n(b.expired));
     const chosen=active.find(x=>String(x.clock).trim()===preferred)||active[0]||null;
-    el.innerHTML=active.length?active.map(x=>{const v=String(x.clock).trim();return '<option value="'+esc(v)+'"'+(chosen&&String(chosen.clock).trim()===v?' selected':'')+'>'+esc(v)+' · tersedia</option>'}).join(''):'<option value="">Tidak ada jadwal aktif — periksa ulang</option>';
+    el.innerHTML=active.length?active.map(x=>{const v=String(x.clock).trim();return '<option value="'+esc(v)+'"'+(chosen&&String(chosen.clock).trim()===v?' selected':'')+'>'+esc(scheduleOptionLabel(x))+'</option>'}).join(''):'<option value="">Tidak ada jadwal aktif — periksa ulang</option>';
     el.disabled=!active.length;return chosen?String(chosen.clock).trim():'';
   }
   async function loadMaster(){
     status('sbxHealth','Memuat master data…');
     try{
       const v=await Promise.all([api('/api/couriers','POST',{}),api('/api/courier-groups','POST',{}),api('/api/schedules','POST',{})]);
-      state.couriers=Array.isArray(v[0].datas)?v[0].datas:[];state.groups=Array.isArray(v[1].datas)?v[1].datas:[];state.schedules=Array.isArray(v[2].schedules)?v[2].schedules:[];renderScheduleOptions();
+      state.couriers=Array.isArray(v[0].datas)?v[0].datas:[];state.groups=Array.isArray(v[1].datas)?v[1].datas:[];state.schedules=Array.isArray(v[2].schedules)?v[2].schedules:[];renderScheduleOptions();renderSelected();
       $('sbxCourierCount').textContent=state.couriers.length;$('sbxGroupCount').textContent=state.groups.length;$('sbxScheduleCount').textContent=state.schedules.filter(x=>!x.libur&&n(x.expired)>Date.now()/1000).length;
       $('sbxCouriers').innerHTML=state.couriers.map(x=>'<span class="sbx-tag">'+esc(x.name)+' · '+esc(x.code)+'</span>').join(' ');
       $('sbxGroups').innerHTML=state.groups.map(x=>'<span class="sbx-tag">'+esc(x.name)+' · '+esc(x.code)+'</span>').join(' ');
@@ -147,7 +160,7 @@ export function initSandbox(deps = {}) {
   }
   function selectRate(i){state.selected=state.rates[n(i)]||null;renderRates();toast(state.selected?(state.selected.service_name||state.selected.service)+' dipilih':'Tarif tidak ditemukan',!state.selected);}
   async function services(code){code=code||$('sbxServiceCourier').value;if(!code)return toast('Pilih kode kurir.',true);try{const d=await api('/api/courier-services','POST',{courier_code:code});$('sbxServices').innerHTML='<pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:#111;color:#d8f5df;padding:10px;border-radius:9px">'+esc(JSON.stringify(d,null,2))+'</pre>';addHistory({type:'service',title:'Detail '+code,result:'berhasil'});}catch(e){$('sbxServices').textContent=e.message;}}
-  async function schedules(){status('sbxSchedules','Meminta jadwal…');try{const d=await api('/api/schedules','POST',{});state.schedules=Array.isArray(d.schedules)?d.schedules:[];renderScheduleOptions($('sbxCreateSchedule')?.value||'');$('sbxScheduleCount').textContent=state.schedules.filter(x=>!x.libur&&n(x.expired)>Date.now()/1000).length;status('sbxSchedules',JSON.stringify(d,null,2),'ok');$('sbxMasterRaw').innerHTML='<details class="sbx-details" open><summary>JSON jadwal</summary><pre>'+esc(JSON.stringify(d,null,2))+'</pre></details>';addHistory({type:'schedule',title:'Jadwal pickup',result:state.schedules.length+' slot'});}catch(e){status('sbxSchedules',e.message,'bad');}}
+  async function schedules(){status('sbxSchedules','Meminta jadwal…');try{const d=await api('/api/schedules','POST',{});state.schedules=Array.isArray(d.schedules)?d.schedules:[];renderScheduleOptions($('sbxCreateSchedule')?.value||'');renderSelected();$('sbxScheduleCount').textContent=state.schedules.filter(x=>!x.libur&&n(x.expired)>Date.now()/1000).length;status('sbxSchedules',JSON.stringify(d,null,2),'ok');$('sbxMasterRaw').innerHTML='<details class="sbx-details" open><summary>JSON jadwal</summary><pre>'+esc(JSON.stringify(d,null,2))+'</pre></details>';addHistory({type:'schedule',title:'Jadwal pickup',result:state.schedules.length+' slot'});}catch(e){status('sbxSchedules',e.message,'bad');}}
   async function checkCreditBalance(){
     status('sbxCreditBalance','Memeriksa saldo akun Sandbox KiriminAja…');
     try{
@@ -380,7 +393,8 @@ export function initSandbox(deps = {}) {
   });
   root.addEventListener('change',e=>{
     const id=e.target.id;
-    if(id==='sbxAddressSelect')chooseAddress(e.target.value);
+    if(id==='sbxCreateSchedule')renderSelected();
+    else if(id==='sbxAddressSelect')chooseAddress(e.target.value);
     else if(id==='sbxDistrictChoice'){$('sbxDestDistrict').value=e.target.value;state.selected=null;updateMetrics();}
     else if(id==='sbxSubdistrictChoice'){$('sbxDestSubdistrict').value=e.target.value;state.selected=null;updateMetrics();}
     else if(id==='sbxGroupFilter')renderRates();
