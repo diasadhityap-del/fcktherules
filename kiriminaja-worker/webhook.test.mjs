@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeSandboxWebhook, dedupeWebhookRows, selectLatestWebhookRow, chooseActiveSchedule, WEBHOOK_CODES, REQUEST_PICKUP_PATH, SUPPORTED_PACKAGE_TYPE_ID, resolveInsuranceAmount } from "./worker.js";
+import { normalizeSandboxWebhook, dedupeWebhookRows, selectLatestWebhookRow, chooseActiveSchedule, WEBHOOK_CODES, REQUEST_PICKUP_PATH, SUPPORTED_PACKAGE_TYPE_ID, resolveInsuranceAmount, buildSandboxRequestPickupPayload } from "./worker.js";
 
 const ORDER="FTRS-SBX-7057547772";
 const AWB="MOCK-FTRS-SBX-7057547772";
@@ -85,4 +85,29 @@ test("does not add optional insurance when it is not selected",()=>{
 });
 test("does not guess a missing amount for mandatory insurance",()=>{
  assert.equal(resolveInsuranceAmount({force_insurance:true,insurance:0},false),null);
+});
+
+test("builds request_pickup payload using official platform name and omits non-SDK destination coordinates",()=>{
+ const payload=buildSandboxRequestPickupPayload({
+  sender:{address:"Jl. Uji nomor 1",phone:"081234567890",name:"FTRS Sandbox",zipcode:"55584",kecamatan_id:5789,kelurahan_id:31561,latitude:0,longitude:0},
+  packageData:{order_id:"FTRS-SBX-1234567890",package_type_id:1,cod:0,drop:true},
+  schedule:"2026-12-13 08:00:00"
+ });
+ assert.equal(payload.platform_name,"mitra");
+ assert.equal(payload.schedule,"2026-12-13 08:00:00");
+ assert.equal(payload.packages[0].drop,true);
+ assert.equal(payload.latitude,undefined);
+ assert.equal(payload.longitude,undefined);
+ assert.equal(payload.packages[0].destination_latitude,undefined);
+ assert.equal(payload.packages[0].destination_longitude,undefined);
+ assert.deepEqual(payload.packages[0],{order_id:"FTRS-SBX-1234567890",package_type_id:1,cod:0,drop:true});
+});
+test("includes sender coordinates only when both are real non-zero coordinates",()=>{
+ const payload=buildSandboxRequestPickupPayload({
+  sender:{address:"Jl. Uji nomor 1",phone:"081234567890",name:"FTRS Sandbox",zipcode:"55584",kecamatan_id:5789,kelurahan_id:31561,latitude:-7.68,longitude:110.44},
+  packageData:{order_id:"FTRS-SBX-1234567890"},
+  schedule:"2026-12-13 08:00:00"
+ });
+ assert.equal(payload.latitude,-7.68);
+ assert.equal(payload.longitude,110.44);
 });
