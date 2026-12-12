@@ -3,7 +3,7 @@
 **Date:** 12 December 2026  
 **System under test:** https://fucktherules.my.id/admin → Shipping Sandbox Lab  
 **Environment:** KiriminAja staging/Sandbox (tdev.kiriminaja.com by default in the Worker)  
-**Worker:** fucktherules-kiriminaja, deployed version 30  
+**Worker:** fucktherules-kiriminaja, deployed version 31  
 **Safety boundary:** No Production API, no live customer orders.
 
 ## Test evidence already observed
@@ -39,7 +39,7 @@ The first Developer Sandbox simulator attempt for FTRS-SBX-7057506595 displayed 
 
 The Sandbox tracking endpoint now merges the Tracking API's history with the callback events stored in KV for the same FTRS-SBX order. It returns webhook_histories and webhook_latest. The Admin tracking view prefers the latest recognized webhook state, marks each history row as WEBHOOK or TRACKING API, and uses the documented event status mapping (processed 105, shipped 200, finished 300, canceled 900, returned 400, problem 500). A local browser note now remembers that callback registration was confirmed from this browser; it is explicitly not presented as a live provider lookup.
 
-The merge has been deployed and syntax-checked. Browser verification is still pending.
+The merge has been deployed and syntax-checked. Event timestamps now prefer shipped_at for shipped_packages, finished_at for finished_packages, returned_at for returned_packages, and rejected_at for canceled_packages, falling back to date. Browser verification is still pending.
 
 ## Implemented callback flow
 
