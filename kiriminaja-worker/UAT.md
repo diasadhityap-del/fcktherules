@@ -3,7 +3,7 @@
 **Date:** 12 December 2026  
 **System under test:** https://fucktherules.my.id/admin → Shipping Sandbox Lab  
 **Environment:** KiriminAja staging/Sandbox (tdev.kiriminaja.com by default in the Worker)  
-**Worker:** fucktherules-kiriminaja, deployed version 28  
+**Worker:** fucktherules-kiriminaja, deployed version 29  
 **Safety boundary:** No Production API, no live customer orders.
 
 ## Test evidence already observed
