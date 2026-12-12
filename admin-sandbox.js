@@ -11,6 +11,9 @@ export function initSandbox(deps = {}) {
   const state = {started:false,couriers:[],groups:[],schedules:[],addresses:[],rates:[],selected:null,history:[],lastExperiment:null};
   const histKey = 'ftrs_sandbox_lab_history_v1';
   const experimentKey = 'ftrs_sandbox_lab_last_experiment_v1';
+  const callbackKey = 'ftrs_sandbox_callback_registration_v1';
+  let callbackRegistration = null;
+  try { callbackRegistration = JSON.parse(localStorage.getItem(callbackKey) || 'null'); } catch {}
   try { state.history = JSON.parse(localStorage.getItem(histKey) || '[]').slice(0,25); } catch {}
   try { state.lastExperiment = JSON.parse(localStorage.getItem(experimentKey) || 'null'); } catch {}
   if (!state.lastExperiment) {
@@ -205,6 +208,7 @@ export function initSandbox(deps = {}) {
     try{
       const data=await api('/api/sandbox/set-callback','POST',{url});
       const ok= data.status===true || data.ok===true;
+      if(ok){callbackRegistration={registeredAt:new Date().toISOString(),url};try{localStorage.setItem(callbackKey,JSON.stringify(callbackRegistration));}catch{}}
       status('sbxCallbackResult',(data.text||data.message||JSON.stringify(data,null,2))+'\\nURL: '+url,ok?'ok':'bad');
       $('sbxMasterRaw').innerHTML='<details class="sbx-details" open><summary>Respons pendaftaran callback mentah</summary><pre>'+esc(JSON.stringify(data,null,2))+'</pre></details>';
       addHistory({type:'callback',title:'Daftar callback Sandbox',result:ok?'berhasil':'respons diterima'});
@@ -280,6 +284,9 @@ export function initSandbox(deps = {}) {
   function renderHistory(){const box=$('sbxHistory');if(!box)return;if(!state.history.length){box.innerHTML='<div class="sbx-small">Belum ada eksperimen.</div>';return;}box.innerHTML=state.history.map(x=>'<div class="sbx-hrow"><div><b>'+esc(x.title||x.type)+'</b><br><span>'+esc(new Date(x.at).toLocaleString('id-ID'))+'</span></div><b>'+esc(x.result||'-')+'</b></div>').join('');}
   function updateMetrics(){const p=packageParams();$('sbxVolumetric').textContent=p.volumetric;$('sbxBillable').textContent=p.billable;$('sbxOriginRoute').textContent=p.origin+'/'+p.originSub;$('sbxDestinationRoute').textContent=p.destination+'/'+p.destinationSub;renderSelected();}
   renderHistory();updateMetrics();
+  if(callbackRegistration?.registeredAt){
+    status('sbxCallbackResult','Pendaftaran callback Sandbox pernah dikonfirmasi dari browser ini pada '+new Date(callbackRegistration.registeredAt).toLocaleString('id-ID')+'\\nURL: '+(callbackRegistration.url||'https://fucktherules-kiriminaja.gooletok.workers.dev/kiriminaja/webhook')+'\\nCatatan: ini catatan lokal browser, bukan pembacaan status callback terkini dari KiriminAja.','ok');
+  }
   if(state.lastExperiment){$('sbxFollowupOrderId').value=state.lastExperiment.orderId||'';$('sbxFollowupAwb').value=state.lastExperiment.awb||'';$('[data-sbx="print-awb"]').disabled=!(state.lastExperiment.awb);status('sbxFollowupResult','Eksperimen terakhir: '+(state.lastExperiment.orderId||'-')+'\nPickup number: '+(state.lastExperiment.pickupNumber||'—')+'\nAWB: '+(state.lastExperiment.awb||'Menunggu AWB. Tekan CEK TRACKING / AWB untuk memeriksa status terbaru.'));}
   function show(){if(state.started)return;state.started=true;checkHealth();loadMaster();}
   return {show,refresh:show};
