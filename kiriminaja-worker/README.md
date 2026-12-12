@@ -6,7 +6,7 @@ This is the versioned source for the Cloudflare Worker `fucktherules-kiriminaja`
 
 - `KIRIMINAJA_API_KEY` — secret text; KiriminAja API token.
 - `EVENTS` — KV namespace used for idempotency and Sandbox webhook timelines.
-- `KIRIMINAJA_WEBHOOK_SECRET` — optional dedicated webhook token. When absent, the Worker validates the webhook using `KIRIMINAJA_API_KEY`, matching the documented Bearer-token callback format.
+- `KIRIMINAJA_WEBHOOK_SECRET` — optional dedicated webhook token. The current Worker version has no separate binding for this secret, so it validates incoming callbacks using the existing `KIRIMINAJA_API_KEY` as a Bearer-token fallback.
 - `KIRIMINAJA_ENV` — optional plain text. Defaults to Sandbox; set to `production` only for a separately approved production rollout.
 
 ## Sandbox webhook flow
@@ -19,4 +19,4 @@ This is the versioned source for the Cloudflare Worker `fucktherules-kiriminaja`
 
 ## Callback registration
 
-KiriminAja documents a single callback URL per account. Do not replace an existing callback without checking the account's current callback arrangement. Register this receiver only after confirming that it is safe to use as the account callback.
+The authenticated Sandbox UI provides DAFTARKAN CALLBACK SANDBOX, which calls the Worker route POST /api/sandbox/set-callback. The Worker forwards POST /api/mitra/set_callback to the Sandbox host and hard-locks the route when KIRIMINAJA_ENV=production. The UI shows a confirmation because KiriminAja allows only one callback URL per account; a new registration may replace an existing Sandbox callback. No Production callback is touched by this route.
