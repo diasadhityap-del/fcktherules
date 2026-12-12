@@ -257,7 +257,8 @@ if(url.pathname==="/api/sandbox/create"&&request.method==="POST"){
   const scheduleResponse=await upstream(env,"/api/mitra/v2/schedules");
   const scheduleCall=await parse(scheduleResponse);
   if(!scheduleCall.ok||scheduleCall.data?.status===false)return reply({ok:false,step:"schedule",error:"Gagal mengambil jadwal pengiriman dari KiriminAja.",detail:scheduleCall.data},502);
-  const requestedSchedule=String(b?.schedule||"").trim();\n   const chosen=chooseActiveSchedule(scheduleCall.data?.schedules,Math.floor(Date.now()/1000),requestedSchedule);
+  const requestedSchedule=String(b?.schedule||"").trim();
+   const chosen=chooseActiveSchedule(scheduleCall.data?.schedules,Math.floor(Date.now()/1000),requestedSchedule);
   if(!chosen)return reply({ok:false,step:"schedule",error:requestedSchedule?"Jadwal yang dipilih sudah tidak tersedia atau kedaluwarsa. Muat ulang jadwal dan pilih slot aktif.":"Tidak ada jadwal pengiriman aktif dari KiriminAja.",detail:{requested_schedule:requestedSchedule||null,schedules:scheduleCall.data?.schedules||[]}},409);
   const schedule=String(chosen.clock).trim();
   const packageData={order_id:orderId,destination_name:String(recipient.name).trim().slice(0,50),destination_phone:String(recipient.phone).replace(/[^0-9]/g,""),destination_address:String(recipient.address).trim().slice(0,200),destination_kecamatan_id:destDistrict,destination_kelurahan_id:destVillage,destination_zipcode:String(recipient.zipcode),weight,width,height,length,qty,item_value:itemValue,shipping_cost:shippingCost,service:code,service_type:type,insurance_amount:insuranceAmount,cod,package_type_id:SUPPORTED_PACKAGE_TYPE_ID,item_name:String(pkg.item_name||"Paket Uji FTRS").trim().slice(0,255),drop:method==="dropoff",note:"FTRS Sandbox Experiment"};
