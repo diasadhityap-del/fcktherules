@@ -148,14 +148,14 @@ export function initSandbox(deps = {}) {
       const data=await api('/api/sandbox/credit-balance','POST',{});
       const balance=data?.results?.balance??data?.result?.balance??data?.data?.balance??data?.balance;
       if(balance!==undefined&&balance!==null&&Number.isFinite(Number(balance))){
-        status('sbxCreditBalance','Saldo akun Sandbox: '+rp(balance)+'\\nPeriksa kecukupan saldo sebelum create Non-COD. Ini pembacaan saldo saja; tidak membuat shipment.','ok');
+        status('sbxCreditBalance','Saldo akun Sandbox: '+rp(balance)+'\nPeriksa kecukupan saldo sebelum create Non-COD. Ini pembacaan saldo saja; tidak membuat shipment.','ok');
       }else{
         status('sbxCreditBalance','Respons saldo diterima, tetapi format balance belum dikenali. Periksa JSON diagnostik di bawah.','ok');
         $('sbxMasterRaw').innerHTML='<details class="sbx-details" open><summary>Respons credit balance</summary><pre>'+esc(JSON.stringify(data,null,2))+'</pre></details>';
       }
       addHistory({type:'balance',title:'Saldo KiriminAja Sandbox',result:balance!==undefined&&balance!==null?rp(balance):'response diterima'});
     }catch(e){
-      status('sbxCreditBalance',e.message+'\\nBelum ada shipment yang dibuat. Hubungi PIC KiriminAja bila endpoint saldo Sandbox tidak tersedia.','bad');
+      status('sbxCreditBalance',e.message+'\nBelum ada shipment yang dibuat. Hubungi PIC KiriminAja bila endpoint saldo Sandbox tidak tersedia.','bad');
       addHistory({type:'balance',title:'Pemeriksaan saldo gagal',result:e.message.slice(0,80)});
     }
   }
