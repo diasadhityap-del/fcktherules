@@ -4,6 +4,12 @@ const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers
 const bodyOf=async req=>{try{return await req.json()}catch{return null}};
 export const REQUEST_PICKUP_PATH="/api/mitra/v6.1/request_pickup";
 export const SUPPORTED_PACKAGE_TYPE_ID=1;
+export function resolveInsuranceAmount(rate, requested=false) {
+  const forced=rate?.force_insurance===true||rate?.force_insurance===1||String(rate?.force_insurance).toLowerCase()==="true";
+  if(!requested&&!forced)return 0;
+  const amount=Number(rate?.insurance);
+  return Number.isFinite(amount)&&amount>0?Math.round(amount):null;
+}
 const baseOf=env=>env.KIRIMINAJA_ENV==="production"?"https://client.kiriminaja.com":"https://tdev.kiriminaja.com";
 const upstream=async(env,path,payload,method="POST")=>{const init={method,headers:{"Authorization":"Bearer "+env.KIRIMINAJA_API_KEY,"Accept":"application/json"}};if(payload!==undefined){init.headers["Content-Type"]="application/json";init.body=JSON.stringify(payload)}const res=await fetch(baseOf(env)+path,init);const raw=await res.text();return new Response(raw,{status:res.status,headers:{"Content-Type":res.headers.get("Content-Type")||"application/json; charset=utf-8","Access-Control-Allow-Origin":"https://fucktherules.my.id","Cache-Control":"no-store"}})};
 export const WEBHOOK_STATUS = Object.freeze({
@@ -198,7 +204,8 @@ if(url.pathname==="/api/sandbox/create"&&request.method==="POST"){
   if(payment==="cod"&&!codSupported)return reply({ok:false,step:"cod",error:"Layanan terpilih tidak mendukung COD. Ganti layanan atau ubah pembayaran ke Non-COD.",detail:rate},409);
   if(method==="dropoff"&&!(rate.drop===true||rate.drop===1||String(rate.drop).toLowerCase()==="true"))return reply({ok:false,step:"dropoff",error:"Pricing tidak menandai layanan ini mendukung drop-off.",detail:rate},409);
   const shippingCost=Math.round(num(rate.cost));
-  const insuranceAmount=insurance?Math.round(num(rate.insurance)||0):0;
+  const insuranceAmount=resolveInsuranceAmount(rate,insurance===1);
+  if(insuranceAmount===null)return reply({ok:false,step:"insurance",error:"Layanan mewajibkan asuransi tetapi pricing tidak memberikan nominal asuransi yang valid. Shipment tidak dibuat.",detail:{force_insurance:rate.force_insurance,use_insurance:rate.use_insurance,insurance:rate.insurance,service:rate.service,service_type:rate.service_type}},409);
   const codFee=payment==="cod"?Math.round(num(rate.setting?.cod_fee_amount??rate.cod_fee_amount)):0;
   if(payment==="cod"&&codFee<=0)return reply({ok:false,step:"cod",error:"Biaya COD tidak diberikan oleh response pricing. Shipment dibatalkan, nominal tidak ditebak.",detail:rate},409);
   const cod=payment==="cod"?itemValue+shippingCost+insuranceAmount+codFee:0;
@@ -260,7 +267,9 @@ if(url.pathname==="/api/order/auto"&&request.method==="POST"){
   if(requireCod&&!rateCod)return reply({ok:false,step:"cod",error:"Kurir yang dipilih tidak mendukung COD. Pilih layanan dengan badge COD atau pilih kurir lain.",detail:rate},409);
   const cost=Math.round(num(rate.cost)),fee=rateCod?Math.round(num(rate.setting?.cod_fee_amount??rate.cod_fee_amount)):0;
   if(rateCod&&fee<=0)return reply({ok:false,step:"cod",error:"KiriminAja tidak memberikan nilai biaya COD pada hasil tarif. Tidak membuat shipment dengan perkiraan.",detail:rate},409);
-  const insurance=0,cod=rateCod?itemValue+cost+insurance+fee:0;
+  const insurance=resolveInsuranceAmount(rate,false);
+  if(insurance===null)return reply({ok:false,step:"insurance",error:"Layanan mewajibkan asuransi tetapi pricing tidak memberikan nominal asuransi yang valid.",detail:{force_insurance:rate.force_insurance,use_insurance:rate.use_insurance,insurance:rate.insurance}},409);
+  const cod=rateCod?itemValue+cost+insurance+fee:0;
   const pkg={order_id:id,destination_name:String(r.name).trim().slice(0,50),destination_phone:String(r.phone).replace(/[^0-9]/g,""),destination_address:String(r.address).trim().slice(0,255),destination_kecamatan_id:district,destination_kelurahan_id:subdistrict,destination_zipcode:zip,weight,width,length,height,qty:Math.max(1,Math.round(num(p.qty)||1)),item_value:itemValue,shipping_cost:cost,service:String(rate.service).toLowerCase(),service_type:String(rate.service_type),insurance_amount:insurance,cod,package_type_id:SUPPORTED_PACKAGE_TYPE_ID,item_name:String(p.item_name||"Produk FTRS").slice(0,255),drop:false,note:"FTRS UAT Sandbox COD"};
   if(Array.isArray(p.items)&&p.items.length)pkg.items=p.items.slice(0,20);
   if(num(r.latitude)&&num(r.longitude)){pkg.destination_latitude=num(r.latitude);pkg.destination_longitude=num(r.longitude);}
