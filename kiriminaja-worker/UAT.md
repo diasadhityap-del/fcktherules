@@ -1,0 +1,59 @@
+# FTRS × KiriminAja — Sandbox UAT Record
+
+**Date:** 12 December 2026  
+**System under test:** https://fucktherules.my.id/admin → Shipping Sandbox Lab  
+**Environment:** KiriminAja staging/Sandbox (tdev.kiriminaja.com by default in the Worker)  
+**Worker:** fucktherules-kiriminaja, deployed version 28  
+**Safety boundary:** No Production API, no live customer orders.
+
+## Test evidence already observed
+
+| ID | Scenario | Observed result | Status |
+|---|---|---|---|
+| UAT-01 | Load courier master data | 21 couriers shown in Sandbox experiment history | PASS |
+| UAT-02 | Calculate courier pricing | SPX Economy selected, service type 3 | PASS |
+| UAT-03 | Submit a pickup request | Order ID FTRS-SBX-7057547772; pickup reference EPR-2111385248 | PASS |
+| UAT-04 | Retrieve tracking by order ID | AWB MOCK-FTRS-SBX-7057547772; status Menunggu Pickup; status code 105; 0 tracking history entries | PASS — Sandbox response |
+| UAT-05 | Print shipping label | PDF opened; label contains sender/recipient, service, order ID, AWB, QR/barcode | PASS — Sandbox label |
+| UAT-06 | Read normalized webhook timeline | Admin endpoint POST /api/sandbox/events responds; no event recorded for this order at the time checked | PASS — empty-state read |
+| UAT-07 | Register Sandbox callback | Worker route and Admin UI control implemented; provider registration has not yet been executed from the authenticated Admin page | PENDING |
+| UAT-08 | Receive provider webhook | No provider callback event observed yet | PENDING |
+| UAT-09 | Normalize webhook lifecycle events | Handler supports processed_packages, shipped_packages, finished_packages, returned_packages, return_finished_packages; live delivery not yet verified | CODE DEPLOYED / PENDING LIVE TEST |
+| UAT-10 | Production safety lock | Sandbox create, track, print, callback registration, and event-read routes contain Production guards | CODE REVIEW PASS |
+
+## Sandbox identifiers
+
+- Order ID: FTRS-SBX-7057547772
+- Pickup reference: EPR-2111385248
+- AWB: MOCK-FTRS-SBX-7057547772
+- Courier: SPX Economy
+- Service type: 3
+
+The MOCK- prefix is explicitly a Sandbox/simulated AWB, not a production courier tracking number. The tracking result was Menunggu Pickup (105); no movement history was available when checked.
+
+## Implemented callback flow
+
+- Callback receiver: POST /kiriminaja/webhook
+- Sandbox callback registration: Admin button DAFTARKAN CALLBACK SANDBOX
+- Worker route: POST /api/sandbox/set-callback
+- Provider endpoint: POST /api/mitra/set_callback
+- Callback receiver URL: https://fucktherules-kiriminaja.gooletok.workers.dev/kiriminaja/webhook
+- Callback authentication: dedicated KIRIMINAJA_WEBHOOK_SECRET if configured, otherwise the existing Sandbox API key as Bearer token.
+- Event storage: KV binding EVENTS
+- Timeline read: POST /api/sandbox/events with order_id.
+
+The callback URL is registered per KiriminAja account and there can be only one configured callback. The Admin UI displays a confirmation warning before registration because a new URL may replace an existing Sandbox callback. The route refuses registration when KIRIMINAJA_ENV=production.
+
+## Remaining UAT execution
+
+1. In Admin → Sandbox → section 07B, press DAFTARKAN CALLBACK SANDBOX and accept the Sandbox-only confirmation.
+2. Confirm the API response reports a successful callback registration.
+3. Trigger a Sandbox shipment status event using the provider's order simulator or an available Sandbox event flow.
+4. Press CEK EVENT WEBHOOK and verify the event is stored against the correct FTRS-SBX order.
+5. Repeat an event to verify duplicates do not create duplicate timeline entries.
+6. Verify all supported lifecycle methods: AWB generated, shipped, delivered, returned, and return finished.
+7. Save screenshots and raw JSON responses as evidence, then attach/transfer the results into KiriminAja's supplied UAT template.
+
+## Sign-off
+
+**Current state:** Core Sandbox request, tracking, and label checks have passed. UAT is **not yet complete** because callback registration and live webhook delivery remain unverified. Production activation is not authorized by this test record.
