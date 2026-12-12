@@ -222,15 +222,15 @@ export function initSandbox(deps = {}) {
     }
   }
   async function createShipment(){
-    const r=state.selected;if(!r)return toast('Pilih tarif terlebih dahulu.',true);const p=packageParams(),method=$('sbxMethod').value,payment=$('sbxPayment').value,d=rateInfo(r);
-    if(payment==='cod'&&!d.cod)return toast('Tarif ini tidak mendukung COD.',true);if(!$('sbxTestDataConsent').checked)return toast('Konfirmasi data penerima uji.',true);
+    const r=state.selected;if(!r)return toast('Pilih tarif terlebih dahulu.',true);const p=packageParams(),method=$('sbxMethod').value,payment=$('sbxPayment').value,d=rateInfo(r),schedule=String($('sbxCreateSchedule')?.value||'').trim();
+    if(!schedule)return toast('Muat jadwal aktif dan pilih jadwal pengiriman.',true);if(payment==='cod'&&!d.cod)return toast('Tarif ini tidak mendukung COD.',true);if(!$('sbxTestDataConsent').checked)return toast('Konfirmasi data penerima uji.',true);
     const id='FTRS-SBX-'+Date.now().toString().slice(-10);
-    const body={order_id:id,courier_code:r.service,service_type:r.service_type,method,payment_mode:payment,insurance:$('sbxInsurance').value==='1',
+    const body={order_id:id,courier_code:r.service,service_type:r.service_type,method,payment_mode:payment,schedule,insurance:$('sbxInsurance').value==='1',
       sender:{name:$('sbxSenderName').value.trim(),phone:$('sbxSenderPhone').value,address:$('sbxSenderAddress').value.trim(),zipcode:$('sbxSenderZip').value,kecamatan_id:p.origin,kelurahan_id:p.originSub,latitude:n($('sbxOriginLat').value),longitude:n($('sbxOriginLng').value)},
       recipient:{name:$('sbxRecipientName').value.trim(),phone:$('sbxRecipientPhone').value.trim(),address:$('sbxRecipientAddress').value.trim(),zipcode:$('sbxRecipientZip').value,district_id:p.destination,subdistrict_id:p.destinationSub,latitude:n($('sbxDestLat').value),longitude:n($('sbxDestLng').value)},
       package:{item_name:'Paket Uji FTRS',item_value:p.itemValue,weight:p.weight,width:p.width,length:p.length,height:p.height,qty:1}};
     const fee=n(r.setting?.cod_fee_amount??r.cod_fee_amount),ins=(p.insurance||d.forceInsurance)?n(r.insurance):0,amount=payment==='cod'?p.itemValue+n(r.cost)+ins+fee:0;
-    if(!confirm('Kirim satu paket ke KiriminAja SANDBOX?\n'+(r.service_name||r.service)+' '+r.service_type+'\nMetode: '+method+'\nPembayaran: '+payment+'\nOngkir: '+rp(r.cost)+'\nAsuransi: '+rp(ins)+'\nCOD: '+(payment==='cod'?rp(amount):'Non-COD')+'\nID: '+id+'\n\nGunakan hanya data penerima uji yang diizinkan.'))return;
+    if(!confirm('Kirim satu paket ke KiriminAja SANDBOX?\n'+(r.service_name||r.service)+' '+r.service_type+'\nMetode: '+method+'\nJadwal: '+schedule+'\nPembayaran: '+payment+'\nOngkir: '+rp(r.cost)+'\nAsuransi: '+rp(ins)+'\nCOD: '+(payment==='cod'?rp(amount):'Non-COD')+'\nID: '+id+'\n\nGunakan hanya data penerima uji yang diizinkan.'))return;
     const btn=$('[data-sbx="create"]');btn.disabled=true;
     state.lastExperiment={orderId:id,paymentMode:payment,creating:true,createdAt:new Date().toISOString(),courier:r.service_name||r.service,serviceType:r.service_type};
     try{localStorage.setItem(experimentKey,JSON.stringify(state.lastExperiment));}catch{}
