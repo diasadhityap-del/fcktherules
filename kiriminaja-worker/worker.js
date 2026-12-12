@@ -87,7 +87,7 @@ export function chooseActiveSchedule(schedules, nowSeconds = Math.floor(Date.now
       && Number(slot.expired) > now
       && String(slot.clock || "").trim().length >= 10);
   if (requested) return active.find(slot => String(slot.clock).trim() === requested) || null;
-  return active.sort((a,b) => Number(a.expired) - Number(b.expired))[0] || null;
+  return active.sort((a,b) => String(a.clock).trim().localeCompare(String(b.clock).trim()) || Number(a.expired) - Number(b.expired))[0] || null;
 }
 export function webhookRowSignature(row) {
   return [
