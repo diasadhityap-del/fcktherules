@@ -16,9 +16,6 @@ export function initSandbox(deps = {}) {
   try { callbackRegistration = JSON.parse(localStorage.getItem(callbackKey) || 'null'); } catch {}
   try { state.history = JSON.parse(localStorage.getItem(histKey) || '[]').slice(0,25); } catch {}
   try { state.lastExperiment = JSON.parse(localStorage.getItem(experimentKey) || 'null'); } catch {}
-  if (!state.lastExperiment) {
-    state.lastExperiment = {orderId:'FTRS-SBX-7057547772',pickupNumber:'EPR-2111385248',awb:'',courier:'spx',serviceType:'3'};
-  }
 
   root.innerHTML =
   '<style>' +
@@ -162,16 +159,19 @@ export function initSandbox(deps = {}) {
   }
   function renderPaymentPanel(){
     const btn=$('[data-sbx="payment-check"]'),box=$('sbxPaymentResult'),x=state.lastExperiment||{};
-    const paymentId=String(x.paymentId||x.pickupNumber||'').trim();
-    if(btn)btn.disabled=!paymentId||x.paymentMode!=='non_cod';
+    const paymentId=String(x.paymentId||'').trim();
+    if(btn)btn.disabled=!paymentId||x.paymentMode!=='non_cod'||x.createFailed===true;
     if(!box)return;
     const lines=[];
-    if(paymentId)lines.push('Payment ID / Pickup number: '+paymentId);
+    if(paymentId)lines.push('Payment ID: '+paymentId);
+    if(x.pickupNumber)lines.push('Pickup number: '+x.pickupNumber);
+    if(x.createFailed)lines.push('Create terakhir gagal. Tidak ada transaksi pembayaran untuk order ini.');
+    if(x.creating)lines.push('Create sedang diproses. Belum ada ID pembayaran.');
     if(x.paymentStatus)lines.push('Status: '+x.paymentStatus);
     if(x.paymentStatusCode!==undefined&&x.paymentStatusCode!==null&&String(x.paymentStatusCode)!=='')lines.push('Status code: '+x.paymentStatusCode+' (9 = unpaid, 0 = paid)');
     if(Number.isFinite(Number(x.paymentAmount))&&Number(x.paymentAmount)>0)lines.push('Nominal: '+rp(x.paymentAmount));
     if(x.paidAt)lines.push('Paid at: '+x.paidAt);
-    if(!lines.length)lines.push('Belum ada nomor pembayaran Non-COD.');
+    if(!lines.length)lines.push('Belum ada Payment ID dari create Non-COD yang berhasil.');
     box.className='sbx-status'+(String(x.paymentStatusCode)==='0'||x.paidAt?' ok':'');
     box.textContent=lines.join('\n');
     const qrUrl=String(x.qrUrl||'').trim();
@@ -191,8 +191,8 @@ export function initSandbox(deps = {}) {
     }
   }
   async function checkPaymentStatus(){
-    const x=state.lastExperiment||{},paymentId=String(x.paymentId||x.pickupNumber||'').trim();
-    if(!paymentId||x.paymentMode!=='non_cod')return toast('Belum ada payment ID dari create Non-COD yang berhasil.',true);
+    const x=state.lastExperiment||{},paymentId=String(x.paymentId||'').trim();
+    if(!paymentId||x.paymentMode!=='non_cod'||x.createFailed===true)return toast('Belum ada Payment ID dari create Non-COD yang berhasil. Pickup number bukan Payment ID.',true);
     status('sbxPaymentResult','Memeriksa status pembayaran ke KiriminAja…');
     try{
       const response=await api('/api/sandbox/payment','POST',{payment_id:paymentId});
@@ -223,9 +223,15 @@ export function initSandbox(deps = {}) {
       package:{item_name:'Paket Uji FTRS',item_value:p.itemValue,weight:p.weight,width:p.width,length:p.length,height:p.height,qty:1}};
     const fee=n(r.setting?.cod_fee_amount??r.cod_fee_amount),ins=(p.insurance||d.forceInsurance)?n(r.insurance):0,amount=payment==='cod'?p.itemValue+n(r.cost)+ins+fee:0;
     if(!confirm('Kirim satu paket ke KiriminAja SANDBOX?\n'+(r.service_name||r.service)+' '+r.service_type+'\nMetode: '+method+'\nPembayaran: '+payment+'\nOngkir: '+rp(r.cost)+'\nAsuransi: '+rp(ins)+'\nCOD: '+(payment==='cod'?rp(amount):'Non-COD')+'\nID: '+id+'\n\nGunakan hanya data penerima uji yang diizinkan.'))return;
-    const btn=$('[data-sbx="create"]');btn.disabled=true;status('sbxCreateResult','Mengirim request_pickup v6.1; memverifikasi jadwal, package_type_id, dan asuransi wajib…');
+    const btn=$('[data-sbx="create"]');btn.disabled=true;
+    state.lastExperiment={orderId:id,paymentMode:payment,creating:true,createdAt:new Date().toISOString(),courier:r.service_name||r.service,serviceType:r.service_type};
+    try{localStorage.setItem(experimentKey,JSON.stringify(state.lastExperiment));}catch{}
+    $('sbxFollowupOrderId').value=id;$('sbxFollowupAwb').value='';$('[data-sbx="print-awb"]').disabled=true;renderPaymentPanel();
+    status('sbxFollowupResult','Create sedang diproses untuk '+id+'. Follow-up eksperimen sebelumnya sudah dipisahkan.');
+    status('sbxCreateResult'
     try{
-      const d=await api('/api/sandbox/create','POST',body),m=d.experiment||{},packageResult=Array.isArray(d.details)?d.details[0]:(d.data?.details?.[0]||{}),awb=String(packageResult.awb||d.awb||'').trim(),paymentData=d.data||{},pickupNumber=String(d.pickup_number||d.payment_id||paymentData.payment_id||'').trim(),qrUrl=String(d.qr_url||paymentData.qr_url||'').trim(),paymentStatus=String(d.payment_status||paymentData.payment_status||'').trim();
+      const d=await api('/api/sandbox/create','POST',body),m=d.experiment||{},packageResult=Array.isArray(d.details)?d.details[0]:(d.data?.details?.[0]||{}),awb=String(packageResult.awb||d.awb||'').trim(),paymentData=d.data||{},pickupNumber=String(d.pickup_number||paymentData.pickup_number||'').trim(),paymentId=String(d.payment_id||paymentData.payment_id||'').trim(),qrUrl=String(d.qr_url||paymentData.qr_url||'').trim(),paymentStatus=String(d.payment_status||paymentData.payment_status||'').trim();
+      state.lastExperiment={orderId:id,pickupNumber,paymentId,paymentMode:payment,qrUrl,paymentStatus,awb,courier:m.courier_name||m.courier||r.service,serviceType:m.service_type||r.service_type,createdAt:new Date().toISOString()};
       state.lastExperiment={orderId:id,pickupNumber,paymentId:pickupNumber,paymentMode:payment,qrUrl,paymentStatus,awb,courier:m.courier_name||m.courier||r.service,serviceType:m.service_type||r.service_type,createdAt:new Date().toISOString()};
       try{localStorage.setItem(experimentKey,JSON.stringify(state.lastExperiment));}catch{}
       $('sbxFollowupOrderId').value=id;$('sbxFollowupAwb').value=awb;
@@ -244,6 +250,10 @@ export function initSandbox(deps = {}) {
       if(e.data?.detail)lines.push('DETAIL PROVIDER: '+JSON.stringify(e.data.detail,null,2));
       if(e.data?.diagnostic)lines.push('DIAGNOSTIK REQUEST: '+JSON.stringify(e.data.diagnostic,null,2));
       if(e.data?.experiment)lines.push('RINGKASAN EKSPERIMEN: '+JSON.stringify(e.data.experiment,null,2));
+      state.lastExperiment={orderId:id,paymentMode:payment,createFailed:true,error:e.message,createdAt:new Date().toISOString(),courier:r.service_name||r.service,serviceType:r.service_type};
+      try{localStorage.setItem(experimentKey,JSON.stringify(state.lastExperiment));}catch{}
+      $('sbxFollowupOrderId').value=id;$('sbxFollowupAwb').value='';$('[data-sbx="print-awb"]').disabled=true;renderPaymentPanel();
+      status('sbxFollowupResult','Create gagal untuk '+id+'. KiriminAja tidak menerima paket ini, jadi tracking/AWB dan pembayaran belum tersedia. Nomor eksperimen sebelumnya tidak dipakai.');
       status('sbxCreateResult',lines.join('\\n'),'bad');
       $('sbxMasterRaw').innerHTML='<details class="sbx-details" open><summary>Diagnostik create gagal (tanpa token / alamat / nomor telepon)</summary><pre>'+esc(JSON.stringify(payload,null,2))+'</pre></details>';
       addHistory({type:'create',title:'Create gagal',result:(e.data?.diagnostic?.upstream_text||e.message).slice(0,100)});
@@ -251,9 +261,11 @@ export function initSandbox(deps = {}) {
     }
     finally{btn.disabled=false;renderSelected();}
   }
+
   async function trackExperiment(){
     const orderId=String($('sbxFollowupOrderId').value||'').trim();
     if(!/^FTRS-SBX-[A-Za-z0-9_-]{4,24}$/.test(orderId))return toast('Order ID Sandbox tidak valid.',true);
+    if(state.lastExperiment?.createFailed===true&&state.lastExperiment.orderId===orderId)return toast('Create order ini gagal; KiriminAja tidak mencatat paketnya. Tidak ada tracking/AWB untuk diperiksa.',true);
     status('sbxFollowupResult','Meminta Tracking API berdasarkan order ID…');
     try{
       const data=await api('/api/sandbox/track','POST',{order_id:orderId});
@@ -375,7 +387,7 @@ export function initSandbox(deps = {}) {
   if(callbackRegistration?.registeredAt){
     status('sbxCallbackResult','Pendaftaran callback Sandbox pernah dikonfirmasi dari browser ini pada '+new Date(callbackRegistration.registeredAt).toLocaleString('id-ID')+'\\nURL: '+(callbackRegistration.url||'https://fucktherules-kiriminaja.gooletok.workers.dev/kiriminaja/webhook')+'\\nCatatan: ini catatan lokal browser, bukan pembacaan status callback terkini dari KiriminAja.','ok');
   }
-  if(state.lastExperiment){$('sbxFollowupOrderId').value=state.lastExperiment.orderId||'';$('sbxFollowupAwb').value=state.lastExperiment.awb||'';$('[data-sbx="print-awb"]').disabled=!(state.lastExperiment.awb);status('sbxFollowupResult','Eksperimen terakhir: '+(state.lastExperiment.orderId||'-')+'\nPickup number: '+(state.lastExperiment.pickupNumber||'—')+'\nAWB: '+(state.lastExperiment.awb||'Menunggu AWB. Tekan CEK TRACKING / AWB untuk memeriksa status terbaru.'));}
+  if(state.lastExperiment){$('sbxFollowupOrderId').value=state.lastExperiment.orderId||'';$('sbxFollowupAwb').value=state.lastExperiment.awb||'';$('[data-sbx="print-awb"]').disabled=!(state.lastExperiment.awb);status('sbxFollowupResult',state.lastExperiment.createFailed?'Create terakhir gagal untuk '+(state.lastExperiment.orderId||'-')+'. Paket tidak tercatat di KiriminAja; tracking/AWB tidak tersedia.':state.lastExperiment.creating?'Create masih diproses untuk '+(state.lastExperiment.orderId||'-')+'.':'Eksperimen terakhir: '+(state.lastExperiment.orderId||'-')+'\nPickup number: '+(state.lastExperiment.pickupNumber||'—')+'\nAWB: '+(state.lastExperiment.awb||'Menunggu AWB. Tekan CEK TRACKING / AWB untuk memeriksa status terbaru.'));}
   function show(){if(state.started)return;state.started=true;checkHealth();loadMaster();}
   return {show,refresh:show};
 }
