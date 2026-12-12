@@ -175,16 +175,18 @@ export function initSandbox(deps = {}) {
       const isMock=/^MOCK-/i.test(awb);
       const pickupNumber=previous.pickupNumber||'';
       const histories=Array.isArray(data.histories)?data.histories:Array.isArray(data.data?.histories)?data.data.histories:[];
-      const statusText=String(data.text||detail.status||(detail.delivered===true?'Paket telah diterima':detail.refunded===true?'Paket dikembalikan':'Belum ada keterangan status'));
-      const statusCode=detail.status_code??data.status_code??'-';
-      const delivered=detail.delivered===true,refunded=detail.refunded===true;
+      const webhookLatest=data.webhook_latest||null;
+      const statusText=String(webhookLatest?.status||data.text||detail.status||(detail.delivered===true?'Paket telah diterima':detail.refunded===true?'Paket dikembalikan':'Belum ada keterangan status'));
+      const statusCode=webhookLatest?.status_code??detail.status_code??data.status_code??'-';
+      const delivered=webhookLatest?.method==='finished_packages'||detail.delivered===true;
+      const refunded=['returned_packages','return_finished_packages'].includes(webhookLatest?.method)||detail.refunded===true;
       state.lastExperiment={...previous,orderId,pickupNumber,awb,courier:detail.service||previous.courier||'',serviceType:detail.service_name||previous.serviceType||'',status:statusText,statusCode,delivered,refunded,trackedAt:new Date().toISOString()};
       try{localStorage.setItem(experimentKey,JSON.stringify(state.lastExperiment));}catch{}
       $('sbxFollowupAwb').value=awb;
       $('[data-sbx="print-awb"]').disabled=!awb;
       const flag=delivered?'TERKIRIM':refunded?'RETUR':isMock?'AWB MOCK · SANDBOX':'STATUS DARI KIRIMINAJA';
       const mockNote=isMock?'<div class="sbx-note" style="margin-top:8px;border-left-color:#c18a00"><b>AWB SIMULASI.</b> Nomor berawalan MOCK- hanya untuk pengujian Sandbox, bukan resi kurir produksi.</div>':'';
-      const timeline=histories.length?'<div class="sbx-timeline">'+histories.map(h=>'<div class="sbx-timeline-row"><b>'+esc(h.status||'Status tidak tersedia')+'</b><span>'+esc(h.created_at||'-')+' · Kode '+esc(h.status_code??'-')+'</span></div>').join('')+'</div>':'<div class="sbx-small" style="margin-top:8px">Belum ada riwayat status yang dikirim oleh API.</div>';
+      const timeline=histories.length?'<div class="sbx-timeline">'+histories.map(h=>'<div class="sbx-timeline-row"><b>'+esc(h.status||'Status tidak tersedia')+'</b><span>'+esc(h.created_at||'-')+' · Kode '+esc(h.status_code??'-')+(h.source==='webhook'?' · WEBHOOK':' · TRACKING API')+'</span></div>').join('')+'</div>':'<div class="sbx-small" style="margin-top:8px">Belum ada riwayat status dari Tracking API maupun webhook.</div>';
       const box=$('sbxFollowupResult');box.className='sbx-status ok';
       box.innerHTML='<b>'+esc(flag)+'</b>\nOrder ID: '+esc(orderId)+'\nAWB: '+esc(awb||'BELUM DITERBITKAN / BELUM DIKEMBALIKAN')+'\nKurir: '+esc(detail.service||'-')+' · '+esc(detail.service_name||'-')+'\nStatus: '+esc(statusText)+'\nKode status: '+esc(statusCode)+'\nDikirim: '+esc(detail.shipped_at||'-')+'\nDiterima: '+esc(detail.delivered_at||'-')+'\nRetur: '+esc(detail.refunded_at||'-')+'\nRiwayat: '+histories.length+' entri'+mockNote+timeline;
       $('sbxMasterRaw').innerHTML='<details class="sbx-details" open><summary>Respons tracking mentah</summary><pre>'+esc(JSON.stringify(data,null,2))+'</pre></details>';
