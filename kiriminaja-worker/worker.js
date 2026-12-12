@@ -19,7 +19,7 @@ function sanitizePickupPackage(pkg) {
   });
   return clean;
 }
-export function buildSandboxRequestPickupPayload({sender,packageData,schedule}) {
+export function buildSandboxRequestPickupPayload({sender,packageData,schedule,omitItems=false}) {
   const payload={
     address:String(sender.address||"").trim().slice(0,200),
     phone:String(sender.phone||"").replace(/[^0-9]/g,""),
@@ -30,6 +30,7 @@ export function buildSandboxRequestPickupPayload({sender,packageData,schedule}) 
     schedule:String(schedule||""),
     platform_name:"mitra"
   };
+  if(omitItems)delete payload.packages[0].items;
   const senderKelurahan=Number(sender.kelurahan_id);
   if(Number.isInteger(senderKelurahan)&&senderKelurahan>0)payload.kelurahan_id=senderKelurahan;
   const latitude=Number(sender.latitude),longitude=Number(sender.longitude);
@@ -263,7 +264,7 @@ if(url.pathname==="/api/sandbox/create"&&request.method==="POST"){
   const schedule=String(chosen.clock).trim();
   const packageData={order_id:orderId,destination_name:String(recipient.name).trim().slice(0,50),destination_phone:String(recipient.phone).replace(/[^0-9]/g,""),destination_address:String(recipient.address).trim().slice(0,200),destination_kecamatan_id:destDistrict,destination_kelurahan_id:destVillage,destination_zipcode:String(recipient.zipcode),weight,width,height,length,qty,item_value:itemValue,shipping_cost:shippingCost,service:code,service_type:type,insurance_amount:insuranceAmount,cod,package_type_id:SUPPORTED_PACKAGE_TYPE_ID,item_name:String(pkg.item_name||"Paket Uji FTRS").trim().slice(0,255),drop:method==="dropoff",note:"FTRS Sandbox Experiment"};
   packageData.items=[{name:packageData.item_name,price:itemValue,qty,weight,width,height,length,metadata:{sku:"FTRS-SANDBOX",variant_label:"Test"}}];
-  const payload=buildSandboxRequestPickupPayload({sender:{...sender,kecamatan_id:senderDistrict,kelurahan_id:senderVillage},packageData,schedule});
+  const payload=buildSandboxRequestPickupPayload({sender:{...sender,kecamatan_id:senderDistrict,kelurahan_id:senderVillage},packageData,schedule,omitItems:code==="jnt"});
   const createResponse=await upstream(env,REQUEST_PICKUP_PATH,payload);
   const createCall=await parse(createResponse);
   if(!createCall.ok||createCall.data?.status===false){
@@ -278,7 +279,7 @@ if(url.pathname==="/api/sandbox/create"&&request.method==="POST"){
         schedule:payload.schedule,
         platform_name:payload.platform_name,
         sender:{name_length:payload.name.length,address_length:payload.address.length,phone_digits:payload.phone.length,zipcode_length:payload.zipcode.length,kecamatan_id:payload.kecamatan_id,kelurahan_id:payload.kelurahan_id||null,coordinates_sent:payload.latitude!==undefined&&payload.longitude!==undefined},
-        package:{keys:Object.keys(packageData),sent_keys:Object.keys(payload.packages?.[0]||{}),order_id:packageData.order_id,service:packageData.service,service_type:packageData.service_type,shipping_cost:packageData.shipping_cost,item_value:packageData.item_value,weight:packageData.weight,width:packageData.width,length:packageData.length,height:packageData.height,qty:packageData.qty,insurance_amount:packageData.insurance_amount,cod:packageData.cod,package_type_id:packageData.package_type_id,drop:packageData.drop,item_name_length:packageData.item_name.length,destination_name_length:packageData.destination_name.length,destination_address_length:packageData.destination_address.length,destination_phone_digits:packageData.destination_phone.length,destination_zipcode:packageData.destination_zipcode}
+        package:{keys:Object.keys(packageData),sent_keys:Object.keys(payload.packages?.[0]||{}),order_id:packageData.order_id,service:packageData.service,service_type:packageData.service_type,shipping_cost:packageData.shipping_cost,item_value:packageData.item_value,weight:packageData.weight,width:packageData.width,length:packageData.length,height:packageData.height,qty:packageData.qty,insurance_amount:packageData.insurance_amount,cod:packageData.cod,package_type_id:packageData.package_type_id,drop:packageData.drop,item_name_length:packageData.item_name.length,destination_name_length:packageData.destination_name.length,destination_address_length:packageData.destination_address.length,destination_phone_digits:packageData.destination_phone.length,destination_zipcode:packageData.destination_zipcode,items_included:Object.hasOwn(payload.packages?.[0]||{},"items")}
       }
     };
     return reply({ok:false,step:"create",error:createCall.data?.text||createCall.data?.message||"KiriminAja menolak pembuatan paket.",detail:createCall.data,experiment:{order_id:orderId,courier:code,service_type:type,method,payment_mode:payment,shipping_cost:shippingCost,item_value:itemValue,cod_fee:codFee,cod,insurance_amount:insuranceAmount,schedule},diagnostic},createCall.status>=400?createCall.status:400);
