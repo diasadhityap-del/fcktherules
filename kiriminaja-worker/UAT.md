@@ -215,10 +215,17 @@ Referensi:
 - Nilai COD yang dihitung: Rp161.502 (nilai barang Rp149.900 + ongkir Rp6.100 + asuransi Rp300 + fee COD Rp5.202)
 - Pickup number: `XID-7538683311`
 - AWB: `MOCK-FTRS-SBX-7090069201` — AWB simulasi Sandbox
-- Tracking API: `Menunggu Pickup`, status code 105; `drop:true`; estimasi 1–2 hari.
+- Tracking API: teks provider `Menunggu Pickup`, status code 105; `drop:true`; estimasi 1–2 hari.
 - Webhook diterima dan digabung ke histori tracking: `processed_packages`, status internal `AWB diterbitkan`, kode 105, event time `2026-12-12T22:41:12Z`.
-- Respons create/panel menampilkan `payment_status: paid`. Catat sebagai status pembayaran yang diberikan respons provider; jangan menyebutnya COD telah dibayar penerima karena tracking masih Menunggu Pickup dan belum ada event delivered.
+- Respons create/panel menampilkan `payment_status: paid`. Catat sebagai status pembayaran yang diberikan respons provider; jangan menyebutnya COD telah dibayar penerima karena paket belum delivered dan belum ada event penyelesaian COD.
+- **Mismatch status yang perlu dikonfirmasi:** request menggunakan `drop:true`, tetapi Tracking API mengembalikan teks `Menunggu Pickup`. Panduan Dashboard KiriminAja membedakan `Menunggu Pickup` (kurir menjemput) dari `Menunggu Drop-Off` (paket perlu diserahkan ke agen). Karena itu, status ini belum membuktikan paket sudah diserahkan ke agen; konfirmasi arti status 105 untuk Drop Off Sandbox ke KiriminAja.
 
-**Analisis hasil:** request create dasar, pemilihan tarif, Drop Off, perhitungan COD, penerbitan AWB simulasi, tracking, dan penerimaan webhook berhasil untuk SPX Economy COD. Ini membuktikan jalur create COD Drop Off dapat berjalan di akun Sandbox. Ini belum membuktikan Non-COD: percobaan SPX Non-COD dan J&T EZ Non-COD sebelumnya tetap gagal dengan `status:false` / `FAILED`. Uji berikutnya harus fokus pada perbedaan alur pembayaran Non-COD, bukan mengutak-atik ulang jadwal atau mengulang variasi payload secara acak.
+**Analisis hasil:** request create dasar, pemilihan tarif, penerimaan order COD, perhitungan COD, penerbitan AWB simulasi, tracking, dan penerimaan webhook berhasil untuk SPX Economy dengan flag Drop Off. Ini membuktikan endpoint create dapat menerima jalur COD Drop Off di akun Sandbox. Namun, karena teks tracking masih `Menunggu Pickup` meski `drop:true`, handover fisik ke agen belum terbukti. Ini belum membuktikan Non-COD: percobaan SPX Non-COD dan J&T EZ Non-COD sebelumnya tetap gagal dengan `status:false` / `FAILED`. Uji berikutnya harus fokus pada perbedaan alur pembayaran Non-COD serta klarifikasi status Drop Off, bukan mengutak-atik ulang jadwal atau mengulang variasi payload secara acak.
 
 **Batasan:** tidak ada order pelanggan, Production API key, atau shipment produksi yang digunakan. AWB berawalan `MOCK-` hanya boleh dipakai untuk UAT Sandbox.
+
+
+### Catatan referensi status COD dan Drop Off
+
+- Help Center KiriminAja membedakan status `Menunggu Pickup` (menunggu kurir menjemput paket) dan `Menunggu Drop-Off` (paket perlu diserahkan ke agen). Karena response Sandbox pada order ini menyebut `Menunggu Pickup` meski `drop:true`, status tersebut dicatat apa adanya dan perlu diklarifikasi ke provider: https://help.kiriminaja.com/article/panduan-riwayat-paket-reguler-di-dashboard-baru
+- Status `payment_status: paid` dari respons create tidak boleh dipakai sebagai bukti penerima telah membayar COD atau dana sudah dicairkan. KiriminAja memisahkan tracking pengiriman dari saldo/penyelesaian dana COD: https://kiriminaja.com/blog/strategi-mengelola-penjualan-cod
