@@ -107,6 +107,17 @@ test("builds request_pickup payload with sender and destination subdistrict IDs 
  assert.equal(payload.packages[0].destination_longitude,undefined);
  assert.deepEqual(payload.packages[0],{order_id:"FTRS-SBX-1234567890",destination_kelurahan_id:31561,package_type_id:1,cod:0,drop:true});
 });
+test("omits optional package items for the J&T compatibility experiment",()=>{
+ const payload=buildSandboxRequestPickupPayload({
+  sender:{address:"Jl. Uji nomor 1",phone:"081234567890",name:"FTRS Sandbox",zipcode:"55584",kecamatan_id:5789},
+  packageData:{order_id:"FTRS-SBX-1234567890",item_name:"Paket Uji",item_value:149900,items:[{name:"Paket Uji",price:149900,qty:1}]},
+  schedule:"2026-12-14 08:00:00",
+  omitItems:true
+ });
+ assert.equal(payload.packages[0].item_name,"Paket Uji");
+ assert.equal(payload.packages[0].item_value,149900);
+ assert.equal(Object.hasOwn(payload.packages[0],"items"),false);
+});
 test("includes sender coordinates only when both are real non-zero coordinates",()=>{
  const payload=buildSandboxRequestPickupPayload({
   sender:{address:"Jl. Uji nomor 1",phone:"081234567890",name:"FTRS Sandbox",zipcode:"55584",kecamatan_id:5789,kelurahan_id:31561,latitude:-7.68,longitude:110.44},
