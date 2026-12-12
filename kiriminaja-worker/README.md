@@ -12,8 +12,8 @@ This is the versioned source for the Cloudflare Worker `fucktherules-kiriminaja`
 ## Sandbox webhook flow
 
 - Callback receiver: `POST /kiriminaja/webhook`.
-- The Worker retains the inbound event and normalizes documented Express methods: `processed_packages`, `shipped_packages`, `finished_packages`, `returned_packages`, and `return_finished_packages`.
-- Only order IDs matching `FTRS-SBX-...` are added to the Sandbox timeline.
+- The Worker retains the inbound event and normalizes lifecycle methods: `processed_packages`, `shipped_packages`, `finished_packages`, `returned_packages`, `return_finished_packages`, `canceled_packages`, and `problem_packages`.
+- Only order IDs matching `FTRS-SBX-...` are added to the Sandbox timeline. Duplicate callback deliveries are deduplicated by order, method, AWB, event timestamp, reason, and sorting code; retries without provider timestamps also use a stable empty event-time signature.
 - Admin read endpoint: `POST /api/sandbox/events` with `{"order_id":"FTRS-SBX-..." }`.
 - Tracking and Sandbox-event read routes are blocked when `KIRIMINAJA_ENV=production`.
 
