@@ -15,6 +15,15 @@ function normalizeSandboxWebhook(event, receivedAt) {
     problem_packages:"Masalah pengiriman",
     return_finished_packages:"Retur selesai (event legacy)"
   };
+  const codes={
+    processed_packages:105,
+    shipped_packages:200,
+    canceled_packages:900,
+    finished_packages:300,
+    returned_packages:400,
+    problem_packages:500,
+    return_finished_packages:400
+  };
   const label=labels[method];
   if(!label)return [];
   const data=Array.isArray(event?.data)?event.data:[event?.data];
@@ -29,11 +38,11 @@ function normalizeSandboxWebhook(event, receivedAt) {
       awb,
       method,
       status:label,
-      status_code:item.status_code??pkg.status??null,
+      status_code:codes[method]??item.status_code??pkg.status??null,
       reason:String(item.reason||""),
       sorting_code:item.sorting_code??null,
-      created_at:String(item.date||item.created_at||item.shipped_at||item.finished_at||item.returned_at||item.rejected_at||receivedAt),
-      source:"kiriminaja_webhook",
+      created_at:String(item.date||item.shipped_at||item.finished_at||item.returned_at||item.rejected_at||receivedAt),
+      source:"webhook",
       received_at:receivedAt
     };
   }).filter(Boolean);
@@ -63,7 +72,30 @@ if(url.pathname==="/api/subdistricts"&&request.method==="POST"){
   if(!Number.isInteger(id)||id<1)return reply({ok:false,error:"kecamatan_id tidak valid."},400);
   return upstream(env,"/api/mitra/kelurahan",{kecamatan_id:id});
 }
-if(url.pathname==="/api/sandbox/track"&&request.method==="POST"){if(env.KIRIMINAJA_ENV==="production")return reply({ok:false,error:"Tracking eksperimen dikunci di Sandbox."},403);if(!await ftrsAdmin(request))return reply({ok:false,error:"Akses hanya untuk admin FTRS terverifikasi."},403);const b=await bodyOf(request),orderId=String(b?.order_id||"").trim();if(!/^FTRS-SBX-[A-Za-z0-9_-]{4,24}$/.test(orderId))return reply({ok:false,error:"Order ID eksperimen tidak valid."},400);return upstream(env,"/api/mitra/tracking",{order_id:orderId});}
+if(url.pathname==="/api/sandbox/track"&&request.method==="POST"){
+  if(env.KIRIMINAJA_ENV==="production")return reply({ok:false,error:"Tracking eksperimen dikunci di Sandbox."},403);
+  if(!await ftrsAdmin(request))return reply({ok:false,error:"Akses hanya untuk admin FTRS terverifikasi."},403);
+  const b=await bodyOf(request),orderId=String(b?.order_id||"").trim();
+  if(!/^FTRS-SBX-[A-Za-z0-9_-]{4,24}$/.test(orderId))return reply({ok:false,error:"Order ID eksperimen tidak valid."},400);
+  const upstreamResponse=await upstream(env,"/api/mitra/tracking",{order_id:orderId});
+  const raw=await upstreamResponse.text();
+  let payload;
+  try{payload=JSON.parse(raw)}catch{return new Response(raw,{status:upstreamResponse.status,headers:{...headers,"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}})}
+  if(!upstreamResponse.ok)return reply(payload,upstreamResponse.status);
+  const webhookRows=env.EVENTS?await env.EVENTS.get("sandbox:timeline:"+orderId,"json")||[]:[];
+  const apiRows=Array.isArray(payload.histories)?payload.histories:(Array.isArray(payload.data?.histories)?payload.data.histories:[]);
+  const webhookHistory=Array.isArray(webhookRows)?webhookRows:[];
+  const merged=[...apiRows,...webhookHistory].map(row=>({
+    ...row,
+    source:row.source||"tracking_api"
+  }));
+  const signature=row=>[row.method||"",row.status||"",row.status_code??"",row.created_at||"",row.awb||""].join("|");
+  payload.histories=merged.filter((row,index,all)=>all.findIndex(other=>signature(other)===signature(row))===index)
+    .sort((a,b)=>String(a.created_at||"").localeCompare(String(b.created_at||"")));
+  payload.webhook_histories=webhookHistory;
+  payload.webhook_latest=webhookHistory.length?webhookHistory[webhookHistory.length-1]:null;
+  return reply(payload,upstreamResponse.status);
+}
 if(url.pathname==="/api/sandbox/print-awb"&&request.method==="POST"){if(env.KIRIMINAJA_ENV==="production")return reply({ok:false,error:"Cetak label eksperimen dikunci di Sandbox."},403);if(!await ftrsAdmin(request))return reply({ok:false,error:"Akses hanya untuk admin FTRS terverifikasi."},403);const b=await bodyOf(request),awb=String(b?.awb||"").trim();if(!awb||awb.length>80)return reply({ok:false,error:"AWB valid wajib diisi."},400);return upstream(env,"/api/mitra/v6.1/awb/print",{awb:[awb]});}
 if(url.pathname==="/api/sandbox/create"&&request.method==="POST"){
   if(env.KIRIMINAJA_ENV==="production")return reply({ok:false,error:"Fitur Sandbox dikunci saat Worker berada di Production."},403);
