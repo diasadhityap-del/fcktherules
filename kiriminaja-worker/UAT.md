@@ -63,7 +63,7 @@ Kode status di atas adalah normalisasi internal berdasarkan method callback. Unt
 
 Workflow GitHub Actions yang tercatat pada pengujian sebelumnya: https://github.com/diasadhityap-del/fcktherules/actions/runs/48958017482
 
-**Hasil tercatat: 9 unit tests passed dan 7 HTTP integration tests passed (16 total).** Jalankan ulang workflow setelah perubahan berikutnya sebelum menandatangani UAT final.
+**Hasil terbaru: 9 unit tests passed dan 9 HTTP integration tests passed (18 total), pada workflow run 48960010074.** Dua HTTP integration test tambahan membuktikan retry callback tanpa timestamp tidak menggandakan timeline dan dedicated webhook Bearer secret diterima. Jalankan ulang workflow setelah perubahan berikutnya sebelum menandatangani UAT final.
 
 Cakupan test yang tercatat:
 1. Memetakan semua method lifecycle dan kode internal.
@@ -76,6 +76,8 @@ Cakupan test yang tercatat:
 8. Memilih event terminal bila beberapa event memiliki timestamp yang sama.
 9. Memilih event yang benar-benar lebih baru sebelum mempertimbangkan prioritas method.
 10. HTTP acknowledgement sukses, 401 tanpa/invalid Bearer, dan 400 untuk JSON rusak.
+11. Retry callback tanpa timestamp provider tetap idempotent pada timeline.
+12. Dedicated KIRIMINAJA_WEBHOOK_SECRET diterima sebagai Bearer credential terpisah dari API key.
 
 Perintah lokal untuk mengulang test:
 
@@ -103,7 +105,7 @@ Binding yang tercatat:
 
 ## E. Sisa verifikasi wajib sebelum UAT ditandatangani
 
-1. Simpan bukti acknowledgement sukses untuk skenario delivered dan RTS; skenario cancelled sudah menunjukkan `success: true` pada Developer Simulator.
+1. Simpan bukti acknowledgement sukses dari Developer Simulator untuk skenario delivered dan RTS; skenario cancelled sudah menunjukkan `success: true`. Automated HTTP tests kini juga membuktikan acknowledgement sukses untuk event delivered dan dedicated webhook secret.
 2. Uji callback retry untuk payload yang sama dan pastikan jumlah timeline tidak bertambah.
 3. Refresh Admin → Sandbox dan simpan bukti Tracking API + webhook merge untuk setiap order.
 4. Cari apakah simulator menyediakan problem_packages; jika tidak, dokumentasikan sebagai tidak tersedia dan jangan membuat event provider palsu.
@@ -123,6 +125,6 @@ Binding yang tercatat:
 
 ## Sign-off
 
-**Status saat ini: CORE SANDBOX FLOW PASS / UAT FINAL PENDING.**
+**Status saat ini: CORE SANDBOX FLOW PASS / UAT FINAL PENDING. Automated tests: 18/18 PASS.**
 
 Bukti langsung kini mencakup tiga skenario lifecycle: delivered, returned/RTS, dan cancelled, masing-masing dengan dua event webhook yang tampil pada Admin Sandbox. Skenario cancelled juga telah membuktikan acknowledgement callback `success: true` dari Developer Simulator. Koneksi/master data, pricing, create pickup, label PDF, tracking, dan callback registration memiliki bukti. UAT final masih menunggu acknowledgement delivered/RTS, retry callback nyata, verifikasi merge Tracking API + webhook, problem shipment bila tersedia di simulator, dan upload template UAT resmi KiriminAja.
