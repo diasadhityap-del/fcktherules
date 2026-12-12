@@ -13,9 +13,9 @@
 | UAT-01 | Load courier master data | 21 couriers shown in Sandbox experiment history | PASS |
 | UAT-02 | Calculate courier pricing | SPX Economy selected, service type 3 | PASS |
 | UAT-03 | Submit a pickup request | Order ID FTRS-SBX-7057547772; pickup reference EPR-2111385248 | PASS |
-| UAT-04 | Retrieve tracking by order ID | AWB MOCK-FTRS-SBX-7057547772; status Menunggu Pickup; status code 105; 0 tracking history entries | PASS — Sandbox response |
+| UAT-04 | Retrieve tracking by order ID | AWB MOCK-FTRS-SBX-7057547772; simulator reached delivery; Tracking API returned status text Sampai Tujuan, code 200, and webhook recorded shipped_packages + finished_packages | PASS — Sandbox response; webhook history merged in Worker v30 |
 | UAT-05 | Print shipping label | PDF opened; label contains sender/recipient, service, order ID, AWB, QR/barcode | PASS — Sandbox label |
-| UAT-06 | Read normalized webhook timeline | Admin endpoint POST /api/sandbox/events responds; no event recorded for this order at the time checked | PASS — empty-state read |
+| UAT-06 | Read normalized webhook timeline | Admin displayed two events for FTRS-SBX-7057547772: shipped_packages and finished_packages; Authorization diagnostic showed COCOK / bearer | PASS — live Simulator callback observed |
 | UAT-07 | Register Sandbox callback | Callback URL registration accepted in Developer Sandbox UI; response text confirmed the URL was set | PASS |
 | UAT-08 | Receive provider webhook | Simulator submitted processed_packages for FTRS-SBX-7057506595; its displayed callback response was success:false. Worker callback handler updated to return explicit success/error envelope and capture auth diagnostics; replay still required | RETEST REQUIRED |
 | UAT-09 | Normalize webhook lifecycle events | Handler supports processed_packages, shipped_packages, canceled_packages, finished_packages, returned_packages, problem_packages, and legacy return_finished_packages; status is correlated from packages[].status | CODE DEPLOYED / PENDING LIVE TEST |
