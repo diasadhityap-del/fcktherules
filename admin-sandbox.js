@@ -8,9 +8,14 @@ export function initSandbox(deps = {}) {
   const rp = v => 'Rp' + Math.round(Number(v || 0)).toLocaleString('id-ID');
   const n = v => Number.isFinite(Number(v)) ? Number(v) : 0;
   const yes = v => v === true || v === 1 || ['true','1','yes'].includes(String(v).toLowerCase());
-  const state = {started:false,couriers:[],groups:[],schedules:[],addresses:[],rates:[],selected:null,history:[]};
+  const state = {started:false,couriers:[],groups:[],schedules:[],addresses:[],rates:[],selected:null,history:[],lastExperiment:null};
   const histKey = 'ftrs_sandbox_lab_history_v1';
+  const experimentKey = 'ftrs_sandbox_lab_last_experiment_v1';
   try { state.history = JSON.parse(localStorage.getItem(histKey) || '[]').slice(0,25); } catch {}
+  try { state.lastExperiment = JSON.parse(localStorage.getItem(experimentKey) || 'null'); } catch {}
+  if (!state.lastExperiment) {
+    state.lastExperiment = {orderId:'FTRS-SBX-7057547772',pickupNumber:'EPR-2111385248',awb:'',courier:'spx',serviceType:'3'};
+  }
 
   root.innerHTML =
   '<style>' +
@@ -23,7 +28,7 @@ export function initSandbox(deps = {}) {
   '<div class="sbx-card"><h3>03 · area tujuan</h3><p>Cari alamat dari Address API, lalu gunakan ID wilayah untuk pricing.</p><div class="sbx-row"><div class="sbx-field"><label>Cari alamat / desa / kota</label><input id="sbxAddressQuery" placeholder="Mis. Ngemplak Sleman"></div><button class="sbx-btn primary" data-sbx="address">CARI ALAMAT</button></div><div id="sbxAddressResults" class="sbx-small" style="margin-top:9px">Belum ada hasil.</div><div class="sbx-note" style="margin-top:10px">Coverage directory: lookup wilayah dengan ID kabupaten, kecamatan, dan kelurahan (API resmi).</div><div class="sbx-row" style="margin-top:8px"><div class="sbx-field"><label>ID kabupaten</label><input id="sbxCityId" type="number" value="419"></div><button class="sbx-btn" data-sbx="districts">LOAD KECAMATAN</button></div><div id="sbxDistrictResult" style="margin-top:8px"></div><div class="sbx-row" style="margin-top:8px"><button class="sbx-btn" data-sbx="subdistricts">LOAD KELURAHAN</button></div><div id="sbxSubdistrictResult" style="margin-top:8px"></div><div style="height:1px;background:#ddd;margin:12px 0"></div><div class="sbx-two"><div class="sbx-field"><label>Nama penerima uji</label><input id="sbxRecipientName" placeholder="Nama untuk data uji"></div><div class="sbx-field"><label>HP penerima uji</label><input id="sbxRecipientPhone" inputmode="tel" placeholder="Nomor tes yang diizinkan"></div><div class="sbx-field"><label>Alamat lengkap tujuan</label><textarea id="sbxRecipientAddress" placeholder="Alamat penerima uji"></textarea></div><div class="sbx-field"><label>Kode pos tujuan</label><input id="sbxRecipientZip" placeholder="5 digit"></div><div class="sbx-field"><label>ID kecamatan tujuan</label><input id="sbxDestDistrict" type="number" placeholder="Dari hasil address"></div><div class="sbx-field"><label>ID kelurahan tujuan</label><input id="sbxDestSubdistrict" type="number" placeholder="Dari hasil address"></div><div class="sbx-field"><label>Latitude tujuan</label><input id="sbxDestLat" type="number" step="any" placeholder="Opsional"></div><div class="sbx-field"><label>Longitude tujuan</label><input id="sbxDestLng" type="number" step="any" placeholder="Opsional"></div></div><div class="sbx-small" style="margin-top:8px">Tidak ada order pelanggan yang diimpor ke tab Sandbox.</div></div></section>' +
   '<section class="sbx-card"><h3>04 · parameter paket & tarif</h3><p>Uji kombinasi rute, berat, nilai barang, dimensi, kurir, dan asuransi.</p><div class="sbx-two"><div class="sbx-field"><label>Berat aktual (gram)</label><input id="sbxWeight" type="number" value="500" min="1"></div><div class="sbx-field"><label>Nilai barang (Rp)</label><input id="sbxItemValue" type="number" value="149900" min="1000"></div><div class="sbx-field"><label>Lebar (cm)</label><input id="sbxWidth" type="number" value="34" min="1"></div><div class="sbx-field"><label>Panjang (cm)</label><input id="sbxLength" type="number" value="29" min="1"></div><div class="sbx-field"><label>Tinggi (cm)</label><input id="sbxHeight" type="number" value="3" min="1"></div><div class="sbx-field"><label>Filter kurir</label><select id="sbxCourierFilter"><option value="">Semua kurir</option></select></div><div class="sbx-field"><label>Grup layanan</label><select id="sbxGroupFilter"><option value="">Semua grup</option></select></div><div class="sbx-field"><label>Asuransi</label><select id="sbxInsurance"><option value="0">Nonaktif</option><option value="1">Aktif</option></select></div></div><div class="sbx-kpis"><div class="sbx-kpi"><b id="sbxVolumetric">493</b><span>VOLUMETRIK (G)</span></div><div class="sbx-kpi"><b id="sbxBillable">500</b><span>ESTIMASI TAGIH (G)</span></div><div class="sbx-kpi"><b id="sbxOriginRoute">5789/31561</b><span>ID ASAL</span></div><div class="sbx-kpi"><b id="sbxDestinationRoute">—</b><span>ID TUJUAN</span></div></div><div class="sbx-row" style="margin-top:12px"><button class="sbx-btn primary" data-sbx="pricing">CEK TARIF</button><button class="sbx-btn" data-sbx="clear-rates">RESET HASIL</button></div><div id="sbxPricingStatus" class="sbx-status" style="margin-top:10px">Belum ada request pricing.</div><div id="sbxRates" style="margin-top:10px"></div><div id="sbxPricingRaw"></div></section>' +
   '<section class="sbx-grid"><div class="sbx-card"><h3>05 · detail layanan & jadwal</h3><p>Ambil service detail dan jadwal pickup resmi.</p><div class="sbx-row"><div class="sbx-field"><label>Kode kurir</label><select id="sbxServiceCourier"><option value="">Pilih kurir</option></select></div><button class="sbx-btn" data-sbx="services">DETAIL LAYANAN</button></div><div id="sbxServices" class="sbx-status" style="margin-top:9px">Pilih kurir.</div><div style="margin-top:12px"><button class="sbx-btn" data-sbx="schedules">CEK JADWAL PICKUP</button></div><div id="sbxSchedules" class="sbx-status" style="margin-top:9px">Belum dimuat.</div></div><div class="sbx-card"><h3>06 · kalkulasi COD</h3><p>Preview COD memakai nilai fee dari hasil pricing.</p><div id="sbxCodPreview" class="sbx-status">Pilih satu layanan dari hasil tarif.</div><div class="sbx-note" style="margin-top:9px">Perkiraan: nilai barang + ongkir + asuransi + setting.cod_fee_amount. COD hanya dipakai jika response memberi cod: true.</div></div></section>' +
-  '<section class="sbx-card"><h3>07 · create shipment eksperimen</h3><p>Gunakan penerima uji manual. Backend menghitung ulang tarif sebelum create dan tidak membaca order toko.</p><div class="sbx-two"><div class="sbx-field"><label>Metode pengiriman</label><select id="sbxMethod"><option value="pickup">Pick Up</option><option value="dropoff">Drop Off</option></select></div><div class="sbx-field"><label>Pembayaran</label><select id="sbxPayment"><option value="cod">COD (jika didukung)</option><option value="non_cod">Non-COD</option></select></div></div><div id="sbxCreatePreview" class="sbx-status" style="margin-top:10px">Pilih tarif terlebih dahulu.</div><label class="sbx-check"><input id="sbxTestDataConsent" type="checkbox"> Saya memastikan penerima di atas adalah data uji yang diizinkan, bukan order pelanggan aktif.</label><button class="sbx-btn primary" data-sbx="create" disabled>BUAT SATU PAKET UJI DI SANDBOX</button><div class="sbx-small" style="margin-top:7px">Satu tombol mengirim satu paket ke Sandbox. Tidak ada sinkronisasi ke order toko.</div><div id="sbxCreateResult" class="sbx-status" style="margin-top:10px">Belum ada create shipment.</div></section>' +
+  '<section class="sbx-card"><h3>07 · create shipment eksperimen</h3><p>Gunakan penerima uji manual. Backend menghitung ulang tarif sebelum create dan tidak membaca order toko.</p><div class="sbx-two"><div class="sbx-field"><label>Metode pengiriman</label><select id="sbxMethod"><option value="pickup">Pick Up</option><option value="dropoff">Drop Off</option></select></div><div class="sbx-field"><label>Pembayaran</label><select id="sbxPayment"><option value="cod">COD (jika didukung)</option><option value="non_cod">Non-COD</option></select></div></div><div id="sbxCreatePreview" class="sbx-status" style="margin-top:10px">Pilih tarif terlebih dahulu.</div><label class="sbx-check"><input id="sbxTestDataConsent" type="checkbox"> Saya memastikan penerima di atas adalah data uji yang diizinkan, bukan order pelanggan aktif.</label><button class="sbx-btn primary" data-sbx="create" disabled>BUAT SATU PAKET UJI DI SANDBOX</button><div class="sbx-small" style="margin-top:7px">Satu tombol mengirim satu paket ke Sandbox. Tidak ada sinkronisasi ke order toko.</div><div id="sbxCreateResult" class="sbx-status" style="margin-top:10px">Belum ada create shipment.</div><div style="height:1px;background:#ddd;margin:14px 0"></div><h3>07B · follow-up request</h3><p>AWB dapat diterbitkan setelah request diterima. Cek dengan order ID; cetak label hanya setelah AWB tersedia.</p><div class="sbx-two"><div class="sbx-field"><label>Order ID eksperimen</label><input id="sbxFollowupOrderId" placeholder="FTRS-SBX-..."></div><div class="sbx-field"><label>AWB (terisi dari tracking)</label><input id="sbxFollowupAwb" placeholder="Menunggu AWB"></div></div><div class="sbx-row" style="margin-top:9px"><button class="sbx-btn primary" data-sbx="track">CEK TRACKING / AWB</button><button class="sbx-btn" data-sbx="print-awb" disabled>CETAK LABEL PDF</button></div><div id="sbxFollowupResult" class="sbx-status" style="margin-top:10px">Belum ada pemeriksaan tracking.</div></section>' +
   '<section class="sbx-grid"><div class="sbx-card"><h3>08 · catatan riset API</h3><div class="sbx-note"><b>Coverage:</b> mapping wilayah KiriminAja menyatukan area mitra, tetapi layanan mengikuti cakupan masing-masing kurir.</div><div class="sbx-note" style="margin-top:7px"><b>Pricing:</b> hasil membawa service, service_type, cost, cod, drop, dan setting.cod_fee_amount. Gunakan cost yang sama saat create.</div><div class="sbx-note" style="margin-top:7px"><b>Drop-off:</b> drop pada pricing memberi informasi dukungan drop-off. Pada payload create, drop=false berarti pickup.</div><div class="sbx-note" style="margin-top:7px"><b>Pickup:</b> jadwal berasal dari /api/mitra/v2/schedules. Tarif bukan jaminan kurir menerima pickup di origin.</div><div class="sbx-row" style="margin-top:10px"><a class="sbx-btn" href="https://developer.kiriminaja.com/" target="_blank" rel="noopener">DEVELOPER REFERENCE ↗</a><a class="sbx-btn" href="https://github.com/kiriminaja/docs" target="_blank" rel="noopener">API DOCS ↗</a></div></div><div class="sbx-card"><div class="sbx-row" style="justify-content:space-between"><div><h3>09 · riwayat eksperimen</h3><p>Disimpan lokal pada browser ini.</p></div><button class="sbx-btn" data-sbx="clear-history">HAPUS</button></div><div id="sbxHistory" class="sbx-history"></div></div></section>' +
   '</div>';
 
@@ -146,18 +151,62 @@ export function initSandbox(deps = {}) {
     if(!confirm('Kirim satu paket ke KiriminAja SANDBOX?\n'+(r.service_name||r.service)+' '+r.service_type+'\nMetode: '+method+'\nPembayaran: '+payment+'\nOngkir: '+rp(r.cost)+'\nCOD: '+(payment==='cod'?rp(amount):'Non-COD')+'\nID: '+id+'\n\nGunakan hanya data penerima uji yang diizinkan.'))return;
     const btn=$('[data-sbx="create"]');btn.disabled=true;status('sbxCreateResult','Mengirim create v6.2…');
     try{
-      const d=await api('/api/sandbox/create','POST',body),m=d.experiment||{},awb=d.awb||d.details?.[0]?.awb||d.data?.details?.[0]?.awb||'belum ada di respons';
-      status('sbxCreateResult','Request diterima.\nID: '+id+'\nKurir: '+(m.courier_name||m.courier||r.service)+'\nLayanan: '+(m.service_type||r.service_type)+'\nOngkir: '+rp(m.shipping_cost||r.cost)+'\nCOD: '+rp(m.cod||0)+'\nMetode: '+method+'\nJadwal: '+(m.schedule||'—')+'\nAWB: '+awb,'ok');
+      const d=await api('/api/sandbox/create','POST',body),m=d.experiment||{},packageResult=Array.isArray(d.details)?d.details[0]:(d.data?.details?.[0]||{}),awb=String(packageResult.awb||d.awb||'').trim(),pickupNumber=String(d.pickup_number||'').trim();
+      state.lastExperiment={orderId:id,pickupNumber,awb,courier:m.courier_name||m.courier||r.service,serviceType:m.service_type||r.service_type,createdAt:new Date().toISOString()};
+      try{localStorage.setItem(experimentKey,JSON.stringify(state.lastExperiment));}catch{}
+      $('sbxFollowupOrderId').value=id;$('sbxFollowupAwb').value=awb;
+      $('[data-sbx="print-awb"]').disabled=!awb;
+      status('sbxCreateResult','PICKUP REQUEST DITERIMA ✓\nOrder ID: '+id+'\nKurir: '+(m.courier_name||m.courier||r.service)+' · '+(m.service_type||r.service_type)+'\nOngkir: '+rp(m.shipping_cost||r.cost)+'\nCOD: '+rp(m.cod||0)+'\nPickup number: '+(pickupNumber||'tidak diberikan')+'\nAWB: '+(awb||'BELUM TERBIT — cek tracking setelah diproses'),'ok');
       $('sbxMasterRaw').innerHTML='<details class="sbx-details" open><summary>Respons create mentah</summary><pre>'+esc(JSON.stringify(d,null,2))+'</pre></details>';
-      addHistory({type:'create',title:'Create '+(m.courier_name||r.service),result:awb});toast('REQUEST SANDBOX DITERIMA ✓');
+      status('sbxFollowupResult','Request pickup sudah diterima.\nPickup number: '+(pickupNumber||'—')+'\nAWB: '+(awb||'Menunggu event processed_packages atau pembaruan dari Tracking API.'));
+      addHistory({type:'create',title:'Create '+(m.courier_name||r.service),result:(pickupNumber||id)+' · '+(awb?'AWB '+awb:'AWB pending')});toast('PICKUP REQUEST DITERIMA ✓');
     }catch(e){const extra=e.data?.detail?'\nDETAIL: '+JSON.stringify(e.data.detail):'',step=e.data?.step?'\nTAHAP: '+e.data.step:'';status('sbxCreateResult',e.message+step+extra,'bad');addHistory({type:'create',title:'Create gagal',result:e.message.slice(0,80)});toast('CREATE SANDBOX GAGAL',true);}
     finally{btn.disabled=false;renderSelected();}
+  }
+  async function trackExperiment(){
+    const orderId=String($('sbxFollowupOrderId').value||'').trim();
+    if(!/^FTRS-SBX-[A-Za-z0-9_-]{4,24}$/.test(orderId))return toast('Order ID Sandbox tidak valid.',true);
+    status('sbxFollowupResult','Meminta Tracking API berdasarkan order ID…');
+    try{
+      const data=await api('/api/sandbox/track','POST',{order_id:orderId});
+      const detail=data.details||data.data?.details||{},awb=String(detail.awb||data.awb||'').trim();
+      const pickupNumber=state.lastExperiment?.orderId===orderId?state.lastExperiment.pickupNumber:'';
+      state.lastExperiment={...(state.lastExperiment||{}),orderId,pickupNumber,awb,courier:detail.service||state.lastExperiment?.courier||'',serviceType:detail.service_name||state.lastExperiment?.serviceType||'',trackedAt:new Date().toISOString()};
+      try{localStorage.setItem(experimentKey,JSON.stringify(state.lastExperiment));}catch{}
+      $('sbxFollowupAwb').value=awb;
+      $('[data-sbx="print-awb"]').disabled=!awb;
+      const histories=Array.isArray(data.histories)?data.histories:[];
+      status('sbxFollowupResult','Tracking berhasil diperiksa.\nOrder ID: '+orderId+'\nAWB: '+(awb||'BELUM DITERBITKAN / BELUM DIKEMBALIKAN')+'\nKurir: '+(detail.service||'-')+' · '+(detail.service_name||'-')+'\nStatus: '+(data.text||detail.status||'Belum ada status teks')+'\nRiwayat status: '+histories.length+' entri','ok');
+      $('sbxMasterRaw').innerHTML='<details class="sbx-details" open><summary>Respons tracking mentah</summary><pre>'+esc(JSON.stringify(data,null,2))+'</pre></details>';
+      addHistory({type:'tracking',title:'Tracking '+orderId,result:awb?'AWB '+awb:'AWB masih pending'});
+    }catch(e){
+      const detail=e.data?.details||e.data?.detail||null;
+      status('sbxFollowupResult',e.message+(detail?'\nDETAIL: '+JSON.stringify(detail):''),'bad');
+      addHistory({type:'tracking',title:'Tracking '+orderId,result:'gagal · '+e.message.slice(0,70)});
+    }
+  }
+  async function printExperimentAwb(){
+    const awb=String($('sbxFollowupAwb').value||'').trim();
+    if(!awb)return toast('AWB belum tersedia. Cek tracking terlebih dahulu.',true);
+    status('sbxFollowupResult','Meminta PDF label dari KiriminAja…');
+    try{
+      const data=await api('/api/sandbox/print-awb','POST',{awb});
+      const url=data.data?.url||data.url||data.result?.url||data.data?.data?.url||'';
+      let safe='';
+      try{const parsed=new URL(url);if(parsed.protocol==='https:')safe=parsed.href;}catch{}
+      const box=$('sbxFollowupResult');
+      box.className='sbx-status ok';
+      box.textContent='Permintaan cetak label berhasil.\nAWB: '+awb+'\nRespons: '+(data.text||'PDF diminta');
+      if(safe)box.innerHTML+=' <a class="sbx-btn primary" href="'+esc(safe)+'" target="_blank" rel="noopener">BUKA LABEL PDF ↗</a>';
+      $('sbxMasterRaw').innerHTML='<details class="sbx-details" open><summary>Respons print AWB mentah</summary><pre>'+esc(JSON.stringify(data,null,2))+'</pre></details>';
+      addHistory({type:'print',title:'Print AWB '+awb,result:safe?'PDF URL tersedia':'respons diterima'});
+    }catch(e){status('sbxFollowupResult',e.message,'bad');addHistory({type:'print',title:'Print AWB '+awb,result:'gagal · '+e.message.slice(0,70)});}
   }
   root.addEventListener('click',async e=>{
     const b=e.target.closest('[data-sbx]');if(!b)return;const a=b.dataset.sbx;
     try{
       if(a==='health')await checkHealth();else if(a==='master')await loadMaster();else if(a==='address')await searchAddress();else if(a==='districts')await loadDistricts();else if(a==='subdistricts')await loadSubdistricts();else if(a==='pricing')await pricing();
-      else if(a==='select-rate')selectRate(b.dataset.index);else if(a==='services')await services(b.dataset.code);else if(a==='schedules')await schedules();else if(a==='create')await createShipment();
+      else if(a==='select-rate')selectRate(b.dataset.index);else if(a==='services')await services(b.dataset.code);else if(a==='schedules')await schedules();else if(a==='create')await createShipment();else if(a==='track')await trackExperiment();else if(a==='print-awb')await printExperimentAwb();
       else if(a==='raw-rate'){const r=state.rates[n(b.dataset.index)];$('sbxPricingRaw').innerHTML='<details class="sbx-details" open><summary>JSON layanan</summary><pre>'+esc(JSON.stringify(r,null,2))+'</pre></details>';}
       else if(a==='clear-rates'){state.rates=[];state.selected=null;$('sbxRates').innerHTML='';$('sbxPricingRaw').innerHTML='';$('sbxRateCount').textContent='0';status('sbxPricingStatus','Hasil direset.');renderSelected();}
       else if(a==='clear-history'){state.history=[];try{localStorage.removeItem(histKey);}catch{}renderHistory();}
@@ -176,6 +225,7 @@ export function initSandbox(deps = {}) {
   function renderHistory(){const box=$('sbxHistory');if(!box)return;if(!state.history.length){box.innerHTML='<div class="sbx-small">Belum ada eksperimen.</div>';return;}box.innerHTML=state.history.map(x=>'<div class="sbx-hrow"><div><b>'+esc(x.title||x.type)+'</b><br><span>'+esc(new Date(x.at).toLocaleString('id-ID'))+'</span></div><b>'+esc(x.result||'-')+'</b></div>').join('');}
   function updateMetrics(){const p=packageParams();$('sbxVolumetric').textContent=p.volumetric;$('sbxBillable').textContent=p.billable;$('sbxOriginRoute').textContent=p.origin+'/'+p.originSub;$('sbxDestinationRoute').textContent=p.destination+'/'+p.destinationSub;renderSelected();}
   renderHistory();updateMetrics();
+  if(state.lastExperiment){$('sbxFollowupOrderId').value=state.lastExperiment.orderId||'';$('sbxFollowupAwb').value=state.lastExperiment.awb||'';$('[data-sbx="print-awb"]').disabled=!(state.lastExperiment.awb);status('sbxFollowupResult','Eksperimen terakhir: '+(state.lastExperiment.orderId||'-')+'\nPickup number: '+(state.lastExperiment.pickupNumber||'—')+'\nAWB: '+(state.lastExperiment.awb||'Menunggu AWB. Tekan CEK TRACKING / AWB untuk memeriksa status terbaru.'));}
   function show(){if(state.started)return;state.started=true;checkHealth();loadMaster();}
   return {show,refresh:show};
 }
