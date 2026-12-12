@@ -9,9 +9,9 @@
 
 ## Ringkasan keputusan
 
-**Tiga skenario lifecycle pengiriman kini telah dibuktikan langsung melalui Developer Simulator dan diterima Admin Sandbox:** delivered, returned to sender, dan cancelled. Callback untuk ketiga skenario tampil pada timeline Admin dengan dua event per paket. Core shipping flow, label, tracking, callback registration, dan penyimpanan event sudah memiliki bukti.
+**Tiga skenario lifecycle pengiriman telah dibuktikan langsung melalui Developer Simulator dan diterima Admin Sandbox:** delivered, returned to sender, dan cancelled. Callback untuk ketiga skenario tampil pada timeline Admin dengan dua event per paket. Pada 12 Desember 2026, create **SPX Economy / Drop Off / COD** juga berhasil: order FTRS-SBX-7090069201 mendapat pickup number XID-7538683311 dan AWB simulasi MOCK-FTRS-SBX-7090069201; Tracking API menyatakan Menunggu Pickup (kode 105).
 
-**UAT final tetap pending.** Bukti callback delivered/RTS/cancelled dan Tracking + Webhook sudah ada, tetapi pengujian create J&T EZ Non-COD terbaru masih gagal pada tahap pembayaran. Saldo Sandbox Rp500.000 berhasil dibaca; saldo tersebut tidak dengan sendirinya membuktikan transaksi shipment berhasil. Worker telah diperbaiki mengikuti kontrak SDK resmi KiriminAja (endpoint request_pickup v6.1, package_type_id 1, platform_name `mitra`, dan field payload disaring mengikuti model SDK); diagnostik gagal juga menampilkan HTTP provider dan field non-PII. Pengujian ulang provider setelah deploy masih wajib. Sisa lain: retry callback nyata, problem shipment langsung bila simulator menyediakan, dan pengisian/pengunggahan template UAT resmi.
+**UAT final tetap pending.** Jalur create Sandbox untuk SPX COD Drop Off kini terbukti berhasil, tetapi SPX Non-COD dan J&T EZ Non-COD sebelumnya masih gagal pada tahap create. Keberhasilan COD belum membuktikan jalur Non-COD berfungsi. AWB MOCK adalah data simulasi, bukan resi kurir produksi. Sisa lain: retry callback nyata, problem shipment langsung bila simulator menyediakan, dan pengisian/pengunggahan template UAT resmi.
 
 Semua AWB berawalan `MOCK-` adalah AWB simulasi, bukan resi kurir produksi.
 
@@ -35,6 +35,7 @@ Semua AWB berawalan `MOCK-` adalah AWB simulasi, bukan resi kurir produksi.
 | UAT-14 | Problem shipment | Normalisasi method problem_packages tersedia dan diuji otomatis. Callback provider langsung belum dibuktikan. | NOT RUN — menunggu dukungan simulator |
 | UAT-15 | Integrasi Firestore order toko | Sandbox order ID tidak dipetakan otomatis ke order pelanggan. Tidak ada order pelanggan yang disentuh. | NOT IN SCOPE / NOT RUN |
 | UAT-16 | Create J&T EZ Non-COD Drop Off | Pricing J&T EZ tersedia dan drop-off didukung; pricing menunjukkan `force_insurance:true` dan nominal asuransi Rp300. Create Sandbox terakhir ditolak pada tahap create dengan `status:false`, `text: Terjadi Kesalahan dalam pembayaran paket`; saldo Sandbox terbaca Rp500.000. Worker kini memakai endpoint/payload sesuai SDK resmi, `package_type_id:1`, dan menerapkan asuransi wajib dari pricing. Retest provider masih diperlukan. | BLOCKED — RETEST REQUIRED |
+| UAT-17 | Create SPX Economy Drop Off COD | 12 Desember 2026: create diterima untuk order `FTRS-SBX-7090069201`; pickup number `XID-7538683311`; AWB simulasi `MOCK-FTRS-SBX-7090069201`; ongkir Rp6.100; nilai COD Rp161.502; `drop:true`; tracking `Menunggu Pickup`, kode 105; webhook `processed_packages` diterima. Respons/panel menampilkan `payment_status: paid`; status ini dicatat sebagaimana dikembalikan provider, tetapi tidak membuktikan COD sudah ditagih dari penerima karena paket masih menunggu pickup. | PASS — SANDBOX MOCK |
 
 ### Identitas tiga order eksperimen
 
@@ -200,3 +201,24 @@ Referensi:
 - Diagnostik kegagalan kini mencatat `items_included` agar request aktual dapat diverifikasi tanpa membocorkan token, alamat, atau nomor telepon.
 - Unit test baru memastikan mode `omitItems:true` menghilangkan hanya `items`, sementara `item_name` dan `item_value` tetap ada.
 - **Status: CI PASS + DEPLOYED TO SANDBOX.** GitHub Actions run `48991672224` completed successfully: 27/27 tests passed. Cloudflare deployment `4f9ff3f7-6e01-4121-a4e3-ff8353a011cc` is active at 100%; KV `EVENTS` and secret binding `KIRIMINAJA_API_KEY` were preserved and re-verified. Setelah workflow lulus, deploy Worker Sandbox lalu lakukan satu create J&T EZ Non-COD Drop Off dengan ID eksperimen baru. Jika masih `FAILED`, jangan mengulang variasi payload; eskalasi ke KiriminAja dengan dua hasil create (Pick Up dan Drop Off) dan minta pemeriksaan aktivasi layanan J&T EZ serta modul pembayaran Non-COD pada akun Sandbox.
+
+
+## L. Create SPX Economy Drop Off COD berhasil (12 Desember 2026)
+
+**Bukti terbaru dari Admin Sandbox:**
+- Order ID: `FTRS-SBX-7090069201`
+- Kurir / layanan: SPX Economy / service type `3`
+- Metode: Drop Off (`drop:true`)
+- Pembayaran: COD
+- Jadwal: Minggu, 13 Desember 2026 pukul 08.00 WIB
+- Ongkir: Rp6.100
+- Nilai COD yang dihitung: Rp161.502 (nilai barang Rp149.900 + ongkir Rp6.100 + asuransi Rp300 + fee COD Rp5.202)
+- Pickup number: `XID-7538683311`
+- AWB: `MOCK-FTRS-SBX-7090069201` — AWB simulasi Sandbox
+- Tracking API: `Menunggu Pickup`, status code 105; `drop:true`; estimasi 1–2 hari.
+- Webhook diterima dan digabung ke histori tracking: `processed_packages`, status internal `AWB diterbitkan`, kode 105, event time `2026-12-12T22:41:12Z`.
+- Respons create/panel menampilkan `payment_status: paid`. Catat sebagai status pembayaran yang diberikan respons provider; jangan menyebutnya COD telah dibayar penerima karena tracking masih Menunggu Pickup dan belum ada event delivered.
+
+**Analisis hasil:** request create dasar, pemilihan tarif, Drop Off, perhitungan COD, penerbitan AWB simulasi, tracking, dan penerimaan webhook berhasil untuk SPX Economy COD. Ini membuktikan jalur create COD Drop Off dapat berjalan di akun Sandbox. Ini belum membuktikan Non-COD: percobaan SPX Non-COD dan J&T EZ Non-COD sebelumnya tetap gagal dengan `status:false` / `FAILED`. Uji berikutnya harus fokus pada perbedaan alur pembayaran Non-COD, bukan mengutak-atik ulang jadwal atau mengulang variasi payload secara acak.
+
+**Batasan:** tidak ada order pelanggan, Production API key, atau shipment produksi yang digunakan. AWB berawalan `MOCK-` hanya boleh dipakai untuk UAT Sandbox.
