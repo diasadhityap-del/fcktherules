@@ -57,7 +57,7 @@ Kode status di atas adalah normalisasi internal berdasarkan method callback. Unt
 
 ## C. Uji otomatis Worker
 
-Workflow GitHub Actions: https://github.com/diasadhityap-del/fcktherules/actions/runs/48957882753
+Workflow GitHub Actions: https://github.com/diasadhityap-del/fcktherules/actions/runs/48958017482
 
 **Hasil: 9 tests passed, 0 failed.**
 
