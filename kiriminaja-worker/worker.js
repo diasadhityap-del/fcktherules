@@ -4,6 +4,26 @@ const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers
 const bodyOf=async req=>{try{return await req.json()}catch{return null}};
 export const REQUEST_PICKUP_PATH="/api/mitra/v6.1/request_pickup";
 export const SUPPORTED_PACKAGE_TYPE_ID=1;
+export function buildSandboxRequestPickupPayload({sender,packageData,schedule}) {
+  const payload={
+    address:String(sender.address||"").trim().slice(0,200),
+    phone:String(sender.phone||"").replace(/[^0-9]/g,""),
+    name:String(sender.name||"").trim().slice(0,50),
+    zipcode:String(sender.zipcode||""),
+    kecamatan_id:Number(sender.kecamatan_id),
+    packages:[packageData],
+    schedule:String(schedule||""),
+    platform_name:"mitra"
+  };
+  const village=Number(sender.kelurahan_id);
+  if(Number.isInteger(village)&&village>0)payload.kelurahan_id=village;
+  const latitude=Number(sender.latitude),longitude=Number(sender.longitude);
+  if(Number.isFinite(latitude)&&Number.isFinite(longitude)&&latitude!==0&&longitude!==0){
+    payload.latitude=latitude;
+    payload.longitude=longitude;
+  }
+  return payload;
+}
 export function resolveInsuranceAmount(rate, requested=false) {
   const forced=rate?.force_insurance===true||rate?.force_insurance===1||String(rate?.force_insurance).toLowerCase()==="true";
   if(!requested&&!forced)return 0;
@@ -217,13 +237,28 @@ if(url.pathname==="/api/sandbox/create"&&request.method==="POST"){
   const chosen=chooseActiveSchedule(scheduleCall.data?.schedules);
   if(!chosen)return reply({ok:false,step:"schedule",error:"Tidak ada jadwal pengiriman aktif dari KiriminAja.",detail:scheduleCall.data},409);
   const schedule=String(chosen.clock).trim();
-  const packageData={order_id:orderId,destination_name:String(recipient.name).trim().slice(0,50),destination_phone:String(recipient.phone).replace(/[^0-9]/g,""),destination_address:String(recipient.address).trim().slice(0,200),destination_kecamatan_id:destDistrict,destination_kelurahan_id:destVillage,destination_zipcode:String(recipient.zipcode),destination_latitude:num(recipient.latitude),destination_longitude:num(recipient.longitude),weight,width,height,length,qty,item_value:itemValue,shipping_cost:shippingCost,service:code,service_type:type,insurance_amount:insuranceAmount,cod,package_type_id:SUPPORTED_PACKAGE_TYPE_ID,item_name:String(pkg.item_name||"Paket Uji FTRS").trim().slice(0,255),drop:method==="dropoff",note:"FTRS Sandbox Experiment"};
-  packageData.items=[{name:packageData.item_name,price:itemValue,weight,width,height,length,qty,metadata:{sku:"FTRS-SANDBOX",variant_label:"Test"}}];
-  const payload={address:String(sender.address).trim().slice(0,200),phone:String(sender.phone).replace(/[^0-9]/g,""),kecamatan_id:senderDistrict,kelurahan_id:senderVillage,latitude:num(sender.latitude),longitude:num(sender.longitude),platform_name:"FTRS Sandbox",name:String(sender.name).trim().slice(0,50),zipcode:String(sender.zipcode),packages:[packageData]};
-  if(schedule)payload.schedule=schedule;
+  const packageData={order_id:orderId,destination_name:String(recipient.name).trim().slice(0,50),destination_phone:String(recipient.phone).replace(/[^0-9]/g,""),destination_address:String(recipient.address).trim().slice(0,200),destination_kecamatan_id:destDistrict,destination_kelurahan_id:destVillage,destination_zipcode:String(recipient.zipcode),weight,width,height,length,qty,item_value:itemValue,shipping_cost:shippingCost,service:code,service_type:type,insurance_amount:insuranceAmount,cod,package_type_id:SUPPORTED_PACKAGE_TYPE_ID,item_name:String(pkg.item_name||"Paket Uji FTRS").trim().slice(0,255),drop:method==="dropoff",note:"FTRS Sandbox Experiment"};
+  packageData.items=[{name:packageData.item_name,price:itemValue,qty,weight,width,height,length,metadata:{sku:"FTRS-SANDBOX",variant_label:"Test"}}];
+  const payload=buildSandboxRequestPickupPayload({sender:{...sender,kecamatan_id:senderDistrict,kelurahan_id:senderVillage},packageData,schedule});
   const createResponse=await upstream(env,REQUEST_PICKUP_PATH,payload);
   const createCall=await parse(createResponse);
-  if(!createCall.ok||createCall.data?.status===false)return reply({ok:false,step:"create",error:createCall.data?.text||createCall.data?.message||"KiriminAja menolak pembuatan paket.",detail:createCall.data,experiment:{order_id:orderId,courier:code,service_type:type,method,payment_mode:payment,shipping_cost:shippingCost,item_value:itemValue,cod_fee:codFee,cod,insurance_amount:insuranceAmount,schedule},diagnostic:{upstream_http_status:createCall.status,endpoint:REQUEST_PICKUP_PATH,pricing_quote:rate,request:{schedule,payment_mode:payment,method,package:{order_id:packageData.order_id,service:packageData.service,service_type:packageData.service_type,shipping_cost:packageData.shipping_cost,item_value:packageData.item_value,weight:packageData.weight,width:packageData.width,length:packageData.length,height:packageData.height,insurance_amount:packageData.insurance_amount,force_insurance:rate.force_insurance,use_insurance:rate.use_insurance,cod:packageData.cod,package_type_id:packageData.package_type_id,drop:packageData.drop},sender_region:{zipcode:payload.zipcode,kecamatan_id:payload.kecamatan_id,kelurahan_id:payload.kelurahan_id}}}},createCall.status>=400?createCall.status:400);
+  if(!createCall.ok||createCall.data?.status===false){
+    const diagnostic={
+      upstream_http_status:createCall.status,
+      endpoint:REQUEST_PICKUP_PATH,
+      upstream_method:createCall.data?.method||null,
+      upstream_text:createCall.data?.text||createCall.data?.message||null,
+      pricing_quote:{service:rate.service,service_name:rate.service_name||null,service_type:rate.service_type,cost:rate.cost,insurance:rate.insurance,force_insurance:rate.force_insurance,use_insurance:rate.use_insurance,cod:rate.cod,drop:rate.drop},
+      request:{
+        top_level_keys:Object.keys(payload),
+        schedule:payload.schedule,
+        platform_name:payload.platform_name,
+        sender:{name_length:payload.name.length,address_length:payload.address.length,phone_digits:payload.phone.length,zipcode_length:payload.zipcode.length,kecamatan_id:payload.kecamatan_id,kelurahan_id:payload.kelurahan_id||null,coordinates_sent:payload.latitude!==undefined&&payload.longitude!==undefined},
+        package:{keys:Object.keys(packageData),order_id:packageData.order_id,service:packageData.service,service_type:packageData.service_type,shipping_cost:packageData.shipping_cost,item_value:packageData.item_value,weight:packageData.weight,width:packageData.width,length:packageData.length,height:packageData.height,qty:packageData.qty,insurance_amount:packageData.insurance_amount,cod:packageData.cod,package_type_id:packageData.package_type_id,drop:packageData.drop,item_name_length:packageData.item_name.length,destination_name_length:packageData.destination_name.length,destination_address_length:packageData.destination_address.length,destination_phone_digits:packageData.destination_phone.length,destination_zipcode:packageData.destination_zipcode}
+      }
+    };
+    return reply({ok:false,step:"create",error:createCall.data?.text||createCall.data?.message||"KiriminAja menolak pembuatan paket.",detail:createCall.data,experiment:{order_id:orderId,courier:code,service_type:type,method,payment_mode:payment,shipping_cost:shippingCost,item_value:itemValue,cod_fee:codFee,cod,insurance_amount:insuranceAmount,schedule},diagnostic},createCall.status>=400?createCall.status:400);
+  }
   const output={...createCall.data,experiment:{order_id:orderId,courier:code,service_name:rate.service_name||code,service_type:type,method,payment_mode:payment,shipping_cost:shippingCost,item_value:itemValue,cod_fee:codFee,cod,insurance_amount:insuranceAmount,schedule,quote:rate}};
   if(env.EVENTS)await env.EVENTS.put(idemKey,JSON.stringify(output),{expirationTtl:31536000});
   return reply(output,createCall.status);
