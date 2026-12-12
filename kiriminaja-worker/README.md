@@ -6,7 +6,7 @@ This is the versioned source for the Cloudflare Worker `fucktherules-kiriminaja`
 
 - `KIRIMINAJA_API_KEY` — secret text; KiriminAja API token.
 - `EVENTS` — KV namespace used for idempotency and Sandbox webhook timelines.
-- `KIRIMINAJA_WEBHOOK_SECRET` — optional dedicated webhook token. The current Worker version has no separate binding for this secret, so it validates incoming callbacks using the existing `KIRIMINAJA_API_KEY` as a Bearer-token fallback.
+- `KIRIMINAJA_WEBHOOK_SECRET` — optional dedicated webhook token. When configured, the Worker accepts either this token or `KIRIMINAJA_API_KEY` as the incoming Bearer credential; keep the dedicated secret separate from the API key where provider configuration allows.
 - `KIRIMINAJA_ENV` — optional plain text. Defaults to Sandbox; set to `production` only for a separately approved production rollout.
 
 ## Sandbox webhook flow
