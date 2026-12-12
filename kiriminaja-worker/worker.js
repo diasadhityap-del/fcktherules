@@ -5,29 +5,36 @@ const bodyOf=async req=>{try{return await req.json()}catch{return null}};
 const baseOf=env=>env.KIRIMINAJA_ENV==="production"?"https://client.kiriminaja.com":"https://tdev.kiriminaja.com";
 const upstream=async(env,path,payload,method="POST")=>{const init={method,headers:{"Authorization":"Bearer "+env.KIRIMINAJA_API_KEY,"Accept":"application/json"}};if(payload!==undefined){init.headers["Content-Type"]="application/json";init.body=JSON.stringify(payload)}const res=await fetch(baseOf(env)+path,init);const raw=await res.text();return new Response(raw,{status:res.status,headers:{"Content-Type":res.headers.get("Content-Type")||"application/json; charset=utf-8","Access-Control-Allow-Origin":"https://fucktherules.my.id","Cache-Control":"no-store"}})};
 function normalizeSandboxWebhook(event, receivedAt) {
-  const method = String(event?.method || "").trim().toLowerCase();
-  const labels = {
-    processed_packages: "AWB diterbitkan",
-    shipped_packages: "Paket diserahkan ke ekspedisi",
-    finished_packages: "Paket diterima penerima",
-    returned_packages: "Paket dalam proses retur ke pengirim",
-    return_finished_packages: "Paket selesai dikembalikan ke pengirim"
+  const method=String(event?.method||"").trim().toLowerCase();
+  const labels={
+    processed_packages:"AWB diterbitkan",
+    shipped_packages:"Paket dijemput / diserahkan ke ekspedisi",
+    canceled_packages:"Pengiriman dibatalkan",
+    finished_packages:"Paket diterima penerima",
+    returned_packages:"Paket dalam proses retur",
+    problem_packages:"Masalah pengiriman",
+    return_finished_packages:"Retur selesai (event legacy)"
   };
-  const label = labels[method];
-  if (!label) return [];
-  const data = Array.isArray(event?.data) ? event.data : [event?.data];
-  return data.filter(Boolean).map(item => {
-    const orderId = String(item.order_id || "").trim();
-    if (!/^FTRS-SBX-[A-Za-z0-9_-]{4,24}$/.test(orderId)) return null;
+  const label=labels[method];
+  if(!label)return [];
+  const data=Array.isArray(event?.data)?event.data:[event?.data];
+  const packages=Array.isArray(event?.packages)?event.packages:[];
+  return data.filter(Boolean).map(item=>{
+    const orderId=String(item.order_id||"").trim();
+    if(!/^FTRS-SBX-[A-Za-z0-9_-]{4,24}$/.test(orderId))return null;
+    const awb=String(item.awb||"").trim();
+    const pkg=packages.find(p=>String(p?.order_id||"").trim()===orderId&&(!awb||String(p?.awb||"").trim()===awb))||{};
     return {
-      order_id: orderId,
-      awb: String(item.awb || "").trim(),
+      order_id:orderId,
+      awb,
       method,
-      status: label,
-      status_code: item.status_code ?? null,
-      created_at: String(item.created_at || item.shipped_at || item.finished_at || item.returned_at || item.date || receivedAt),
-      source: "kiriminaja_webhook",
-      received_at: receivedAt
+      status:label,
+      status_code:item.status_code??pkg.status??null,
+      reason:String(item.reason||""),
+      sorting_code:item.sorting_code??null,
+      created_at:String(item.date||item.created_at||item.shipped_at||item.finished_at||item.returned_at||item.rejected_at||receivedAt),
+      source:"kiriminaja_webhook",
+      received_at:receivedAt
     };
   }).filter(Boolean);
 }
@@ -184,28 +191,57 @@ if(url.pathname==="/api/sandbox/events"&&request.method==="POST"){
   const b=await bodyOf(request),orderId=String(b?.order_id||"").trim();
   if(!/^FTRS-SBX-[A-Za-z0-9_-]{4,24}$/.test(orderId))return reply({ok:false,error:"Order ID eksperimen tidak valid."},400);
   const histories=await env.EVENTS.get("sandbox:timeline:"+orderId,"json")||[];
-  return reply({ok:true,order_id:orderId,source:"kiriminaja_webhook",histories:Array.isArray(histories)?histories:[]});
+  const lastAttempt=await env.EVENTS.get("webhook:last-attempt:"+orderId,"json")||null;
+  return reply({ok:true,order_id:orderId,source:"kiriminaja_webhook",histories:Array.isArray(histories)?histories:[],last_attempt:lastAttempt});
 }
 if(url.pathname==="/kiriminaja/webhook"&&request.method==="POST"){
-  const webhookToken=env.KIRIMINAJA_WEBHOOK_SECRET||env.KIRIMINAJA_API_KEY;
-  if(!webhookToken||!env.EVENTS)return reply({ok:false,error:"Webhook membutuhkan token KiriminAja dan KV EVENTS."},503);
-  const auth=request.headers.get("Authorization")||request.headers.get("X-Webhook-Secret")||"";
-  if(auth!=="Bearer "+webhookToken&&auth!==webhookToken)return reply({ok:false,error:"Unauthorized"},401);
-  const event=await bodyOf(request);
-  if(!event)return reply({ok:false,error:"Invalid JSON"},400);
   const receivedAt=new Date().toISOString();
-  const id=String(event.event_id||event.id||event.awb||event.order_id||crypto.randomUUID()).replace(/[^a-zA-Z0-9._:-]/g,"_").slice(0,120);
+  if(!env.EVENTS)return reply({success:false,error:{id:"STORAGE_UNAVAILABLE",message:"Webhook storage is not configured."}},503);
+
+  const authHeader=request.headers.get("Authorization")||"";
+  const authToken=authHeader.replace(/^Bearer\\s+/i,"").trim();
+  const allowedTokens=[env.KIRIMINAJA_API_KEY,env.KIRIMINAJA_WEBHOOK_SECRET].filter(Boolean);
+  const authMatch=!!authToken&&allowedTokens.some(token=>token===authToken);
+  const authScheme=authHeader.toLowerCase().startsWith("bearer ")?"bearer":(authHeader?"other":"missing");
+  const event=await bodyOf(request);
+  const method=String(event?.method||"").trim().toLowerCase();
+  const data=Array.isArray(event?.data)?event.data:(event?.data?[event.data]:[]);
+  const orderIds=[...new Set(data.map(x=>String(x?.order_id||"").trim()).filter(x=>/^FTRS-SBX-[A-Za-z0-9_-]{4,24}$/.test(x)))];
+  const diagnostic={
+    received_at:receivedAt,
+    request_method:request.method,
+    content_type:request.headers.get("Content-Type")||"",
+    user_agent:request.headers.get("User-Agent")||"",
+    authorization_present:!!authHeader,
+    authorization_scheme:authScheme,
+    authorization_matches_configured_token:authMatch,
+    payload_valid:!!event,
+    event_method:method||null,
+    order_ids:orderIds,
+    event_items:data.length
+  };
+  const diagTargets=orderIds.length?orderIds:["unknown"];
+  for(const oid of diagTargets)await env.EVENTS.put("webhook:last-attempt:"+oid,JSON.stringify(diagnostic),{expirationTtl:7776000});
+
+  if(!authMatch)return reply({success:false,error:{id:"UNAUTHORIZED",message:"Missing or invalid Bearer API key on callback request."}},401);
+  if(!event)return reply({success:false,error:{id:"INVALID_JSON",message:"Callback body must be valid JSON."}},400);
+
+  const id=String(event.event_id||event.id||(
+    method+":"+data.map(x=>[x?.order_id,x?.awb,x?.date,x?.shipped_at,x?.finished_at,x?.returned_at,x?.reason].join("|")).join(",")
+  )||crypto.randomUUID()).replace(/[^a-zA-Z0-9._:-]/g,"_").slice(0,180);
   await env.EVENTS.put("event:"+id,JSON.stringify({received_at:receivedAt,payload:event}),{expirationTtl:7776000});
+
   const rows=normalizeSandboxWebhook(event,receivedAt);
   for(const row of rows){
     const key="sandbox:timeline:"+row.order_id;
     const stored=await env.EVENTS.get(key,"json");
     const history=Array.isArray(stored)?stored:[];
-    const signature=x=>[x.method,x.awb,x.created_at,x.status].join("|");
+    const signature=x=>[x.method,x.awb,x.created_at,x.status_code,x.reason].join("|");
     if(!history.some(x=>signature(x)===signature(row)))history.push(row);
     history.sort((a,b)=>String(a.created_at||"").localeCompare(String(b.created_at||"")));
     await env.EVENTS.put(key,JSON.stringify(history.slice(-50)),{expirationTtl:7776000});
   }
-  return reply({ok:true,received:true,event_id:id,sandbox_events:rows.length});
+
+  return reply({success:true,error:{id:"",message:""},received:true,event_id:id,sandbox_events:rows.length});
 }
 return reply({ok:false,error:"Not found"},404)}};
