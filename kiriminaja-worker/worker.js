@@ -4,19 +4,32 @@ const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers
 const bodyOf=async req=>{try{return await req.json()}catch{return null}};
 export const REQUEST_PICKUP_PATH="/api/mitra/v6.1/request_pickup";
 export const SUPPORTED_PACKAGE_TYPE_ID=1;
+const PICKUP_PACKAGE_FIELDS=["order_id","destination_name","destination_phone","destination_address","destination_kecamatan_id","destination_zipcode","weight","width","length","qty","height","item_value","shipping_cost","service","insurance_amount","service_type","cod","package_type_id","item_name","drop","note","items"];
+function sanitizePickupPackage(pkg) {
+  const clean={};
+  for(const key of PICKUP_PACKAGE_FIELDS)if(pkg?.[key]!==undefined)clean[key]=pkg[key];
+  if(Array.isArray(clean.items))clean.items=clean.items.map(item=>{
+    const row={};
+    for(const key of ["name","price","qty","weight","width","length","height"])if(item?.[key]!==undefined)row[key]=item[key];
+    if(item?.metadata&&typeof item.metadata==="object"){
+      row.metadata={};
+      for(const key of ["sku","variant_label"])if(item.metadata[key]!==undefined)row.metadata[key]=item.metadata[key];
+    }
+    return row;
+  });
+  return clean;
+}
 export function buildSandboxRequestPickupPayload({sender,packageData,schedule}) {
   const payload={
     address:String(sender.address||"").trim().slice(0,200),
     phone:String(sender.phone||"").replace(/[^0-9]/g,""),
     name:String(sender.name||"").trim().slice(0,50),
-    zipcode:String(sender.zipcode||""),
+    zipcode:String(sender.zipcode||"").slice(0,5),
     kecamatan_id:Number(sender.kecamatan_id),
-    packages:[packageData],
+    packages:[sanitizePickupPackage(packageData)],
     schedule:String(schedule||""),
     platform_name:"mitra"
   };
-  const village=Number(sender.kelurahan_id);
-  if(Number.isInteger(village)&&village>0)payload.kelurahan_id=village;
   const latitude=Number(sender.latitude),longitude=Number(sender.longitude);
   if(Number.isFinite(latitude)&&Number.isFinite(longitude)&&latitude!==0&&longitude!==0){
     payload.latitude=latitude;
