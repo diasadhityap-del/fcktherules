@@ -163,7 +163,7 @@ export function initSandbox(deps = {}) {
   function renderPaymentPanel(){
     const btn=$('[data-sbx="payment-check"]'),box=$('sbxPaymentResult'),x=state.lastExperiment||{};
     const paymentId=String(x.paymentId||x.pickupNumber||'').trim();
-    if(btn)btn.disabled=!paymentId;
+    if(btn)btn.disabled=!paymentId||x.paymentMode!=='non_cod';
     if(!box)return;
     const lines=[];
     if(paymentId)lines.push('Payment ID / Pickup number: '+paymentId);
@@ -192,7 +192,7 @@ export function initSandbox(deps = {}) {
   }
   async function checkPaymentStatus(){
     const x=state.lastExperiment||{},paymentId=String(x.paymentId||x.pickupNumber||'').trim();
-    if(!paymentId)return toast('Belum ada pickup number / payment ID dari create Non-COD.',true);
+    if(!paymentId||x.paymentMode!=='non_cod')return toast('Belum ada payment ID dari create Non-COD yang berhasil.',true);
     status('sbxPaymentResult','Memeriksa status pembayaran ke KiriminAja…');
     try{
       const response=await api('/api/sandbox/payment','POST',{payment_id:paymentId});
@@ -226,7 +226,7 @@ export function initSandbox(deps = {}) {
     const btn=$('[data-sbx="create"]');btn.disabled=true;status('sbxCreateResult','Mengirim request_pickup v6.1; memverifikasi jadwal, package_type_id, dan asuransi wajib…');
     try{
       const d=await api('/api/sandbox/create','POST',body),m=d.experiment||{},packageResult=Array.isArray(d.details)?d.details[0]:(d.data?.details?.[0]||{}),awb=String(packageResult.awb||d.awb||'').trim(),paymentData=d.data||{},pickupNumber=String(d.pickup_number||d.payment_id||paymentData.payment_id||'').trim(),qrUrl=String(d.qr_url||paymentData.qr_url||'').trim(),paymentStatus=String(d.payment_status||paymentData.payment_status||'').trim();
-      state.lastExperiment={orderId:id,pickupNumber,paymentId:pickupNumber,qrUrl,paymentStatus,awb,courier:m.courier_name||m.courier||r.service,serviceType:m.service_type||r.service_type,createdAt:new Date().toISOString()};
+      state.lastExperiment={orderId:id,pickupNumber,paymentId:pickupNumber,paymentMode:payment,qrUrl,paymentStatus,awb,courier:m.courier_name||m.courier||r.service,serviceType:m.service_type||r.service_type,createdAt:new Date().toISOString()};
       try{localStorage.setItem(experimentKey,JSON.stringify(state.lastExperiment));}catch{}
       $('sbxFollowupOrderId').value=id;$('sbxFollowupAwb').value=awb;
       $('[data-sbx="print-awb"]').disabled=!awb;
