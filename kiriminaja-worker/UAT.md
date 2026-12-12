@@ -191,3 +191,12 @@ Referensi:
 - Tombol create tetap nonaktif ketika tidak ada slot aktif; Worker memeriksa ulang jadwal pilihan terhadap respons API terbaru sebelum mengirim request ke KiriminAja.
 - Validasi otomatis: GitHub Actions run `48990126548` — **26/26 tests passed, 0 failed**, termasuk pengujian bahwa slot pickup terawal tetap dipilih meskipun nilai `expired` slot lain lebih kecil.
 - Cache Admin diperbarui ke `20261212-sandbox-schedule-select2`.
+
+## K. Eksperimen kompatibilitas J&T EZ tanpa `items` opsional (12 Desember 2026)
+
+- Temuan: create J&T EZ Non-COD tetap mengembalikan `status:false`, `text: FAILED` pada `request_pickup` baik untuk Pick Up (`drop:false`) maupun Drop Off (`drop:true`). Pricing J&T EZ tetap berhasil dan menandai `drop:true`.
+- SDK resmi PHP dan Node menyebut `items` bersifat opsional; `item_value` tetap wajib. Karena itu Worker Sandbox kini memiliki eksperimen kompatibilitas: khusus courier `jnt`, field `packages[0].items` dihilangkan. Field inti seperti `item_name`, `item_value`, dimensi, `shipping_cost`, `service`, `service_type`, `insurance_amount`, `cod`, dan `package_type_id` tetap dikirim.
+- Kurir selain J&T tidak berubah dan tetap mengirim `items` seperti sebelumnya.
+- Diagnostik kegagalan kini mencatat `items_included` agar request aktual dapat diverifikasi tanpa membocorkan token, alamat, atau nomor telepon.
+- Unit test baru memastikan mode `omitItems:true` menghilangkan hanya `items`, sementara `item_name` dan `item_value` tetap ada.
+- **Status: IMPLEMENTED IN SOURCE; CI AND DEPLOYMENT VERIFICATION PENDING.** Setelah workflow lulus, deploy Worker Sandbox lalu lakukan satu create J&T EZ Non-COD Drop Off dengan ID eksperimen baru. Jika masih `FAILED`, jangan mengulang variasi payload; eskalasi ke KiriminAja dengan dua hasil create (Pick Up dan Drop Off) dan minta pemeriksaan aktivasi layanan J&T EZ serta modul pembayaran Non-COD pada akun Sandbox.
