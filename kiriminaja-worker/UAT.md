@@ -180,3 +180,14 @@ Referensi:
 - Create Express v6.1: https://github.com/kiriminaja/docs/blob/main/docs/9.deprecated/1.express.md
 - Payment / get_payment: https://github.com/kiriminaja/docs/blob/main/docs/7.payment/1.index.md
 - Node SDK getPayment: https://github.com/kiriminaja/node/blob/main/src/services/payment/get-payment.ts
+
+## J. Pilihan jadwal pickup Admin Sandbox (12 Desember 2026)
+
+- Admin memuat daftar jadwal dari endpoint Sandbox `/api/schedules` saat master data dibuka.
+- Slot aktif diurutkan berdasarkan nilai `clock` (tanggal/jam pickup), bukan waktu `expired`; `expired` tetap dipakai untuk menyaring slot yang sudah kedaluwarsa.
+- Pilihan default otomatis adalah slot aktif paling awal. Admin dapat menggantinya melalui dropdown.
+- Label dropdown menampilkan hari, tanggal, jam mulai, dan jam akhir dalam zona waktu Asia/Jakarta.
+- Saat jadwal diperbarui, pilihan manual dipertahankan bila masih aktif. Jika sudah tidak tersedia, UI kembali memilih slot aktif paling awal.
+- Tombol create tetap nonaktif ketika tidak ada slot aktif; Worker memeriksa ulang jadwal pilihan terhadap respons API terbaru sebelum mengirim request ke KiriminAja.
+- Validasi otomatis: GitHub Actions run `48990126548` — **26/26 tests passed, 0 failed**, termasuk pengujian bahwa slot pickup terawal tetap dipilih meskipun nilai `expired` slot lain lebih kecil.
+- Cache Admin diperbarui ke `20261212-sandbox-schedule-select2`.
