@@ -215,19 +215,24 @@ export function initSandbox(deps = {}) {
   async function checkWebhookEvents(){
     const orderId=String($('sbxFollowupOrderId').value||'').trim();
     if(!/^FTRS-SBX-[A-Za-z0-9_-]{4,24}$/.test(orderId))return toast('Order ID Sandbox tidak valid.',true);
-    status('sbxWebhookResult','Memeriksa riwayat event webhook KiriminAja…');
+    status('sbxWebhookResult','Memeriksa riwayat event dan percobaan callback terakhir…');
     try{
       const data=await api('/api/sandbox/events','POST',{order_id:orderId});
       const rows=Array.isArray(data.histories)?data.histories:[];
+      const attempt=data.last_attempt||null;
       const box=$('sbxWebhookResult');
       box.className='sbx-status'+(rows.length?' ok':'');
+      const diagnostics=attempt
+        ? '\\n\\nDIAGNOSTIK CALLBACK TERAKHIR\\nWaktu: '+esc(attempt.received_at||'-')+'\\nEvent: '+esc(attempt.event_method||'-')+'\\nAuthorization: '+(attempt.authorization_matches_configured_token?'COCOK':attempt.authorization_present?'TIDAK COCOK':'TIDAK DIKIRIM')+'\\nHeader: '+esc(attempt.authorization_scheme||'-')+'\\nPayload JSON: '+(attempt.payload_valid?'valid':'tidak valid')+'\\nItem: '+esc(attempt.event_items??0)
+        : '\\n\\nBelum ada request callback yang mencapai Worker untuk order ini.';
       if(!rows.length){
-        box.textContent='Belum ada event webhook untuk order ini. Pastikan callback KiriminAja sudah terdaftar dan paket sudah menghasilkan event.';
+        box.textContent='Belum ada event webhook tersimpan untuk order ini.'+diagnostics;
       }else{
         box.innerHTML='<b>EVENT WEBHOOK KIRIMINAJA · '+rows.length+' ENTRI</b><div class="sbx-timeline">'+rows.slice().reverse().map(h=>'<div class="sbx-timeline-row"><b>'+esc(h.status||h.method||'Status tidak tersedia')+'</b><span>'+esc(h.created_at||'-')+' · '+esc(h.method||'-')+(h.awb?' · AWB '+esc(h.awb):'')+'</span></div>').join('')+'</div>';
+        if(attempt)box.innerHTML+='<div class="sbx-note" style="margin-top:8px"><b>Authorization:</b> '+(attempt.authorization_matches_configured_token?'COCOK':'TIDAK COCOK')+' · '+esc(attempt.authorization_scheme||'-')+'</div>';
       }
-      $('sbxMasterRaw').innerHTML='<details class="sbx-details" open><summary>Respons event webhook mentah</summary><pre>'+esc(JSON.stringify(data,null,2))+'</pre></details>';
-      addHistory({type:'webhook',title:'Webhook '+orderId,result:rows.length+' event'});
+      $('sbxMasterRaw').innerHTML='<details class="sbx-details" open><summary>Respons event dan diagnostik webhook</summary><pre>'+esc(JSON.stringify(data,null,2))+'</pre></details>';
+      addHistory({type:'webhook',title:'Webhook '+orderId,result:rows.length+' event'+(attempt?' · auth '+(attempt.authorization_matches_configured_token?'ok':'gagal'):'')});
     }catch(e){
       status('sbxWebhookResult',e.message,'bad');
       addHistory({type:'webhook',title:'Webhook '+orderId,result:'gagal · '+e.message.slice(0,70)});
