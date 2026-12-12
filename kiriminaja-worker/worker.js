@@ -35,6 +35,16 @@ const toTime = value => {
   const parsed = Date.parse(String(value||""));
   return Number.isFinite(parsed) ? parsed : 0;
 };
+
+export function chooseActiveSchedule(schedules, nowSeconds = Math.floor(Date.now()/1000)) {
+  const now = Number(nowSeconds);
+  return (Array.isArray(schedules) ? schedules : [])
+    .filter(slot => slot
+      && !["true","1"].includes(String(slot.libur).toLowerCase())
+      && Number(slot.expired) > now
+      && String(slot.clock || "").trim().length >= 10)
+    .sort((a,b) => Number(a.expired) - Number(b.expired))[0] || null;
+}
 export function webhookRowSignature(row) {
   return [
     String(row?.order_id||""),
@@ -195,8 +205,7 @@ if(url.pathname==="/api/sandbox/create"&&request.method==="POST"){
   const scheduleResponse=await upstream(env,"/api/mitra/v2/schedules");
   const scheduleCall=await parse(scheduleResponse);
   if(!scheduleCall.ok||scheduleCall.data?.status===false)return reply({ok:false,step:"schedule",error:"Gagal mengambil jadwal pengiriman dari KiriminAja.",detail:scheduleCall.data},502);
-  const now=Math.floor(Date.now()/1000),slots=Array.isArray(scheduleCall.data?.schedules)?scheduleCall.data.schedules:[];
-  const chosen=slots.filter(x=>x&&!["true","1"].includes(String(x.libur).toLowerCase())&&num(x.expired)>now&&String(x.clock||"").trim().length>=10).sort((a,b)=>num(a.expired)-num(b.expired))[0];
+  const chosen=chooseActiveSchedule(scheduleCall.data?.schedules);
   if(!chosen)return reply({ok:false,step:"schedule",error:"Tidak ada jadwal pengiriman aktif dari KiriminAja.",detail:scheduleCall.data},409);
   const schedule=String(chosen.clock).trim();
   const packageData={order_id:orderId,destination_name:String(recipient.name).trim().slice(0,100),destination_phone:String(recipient.phone).replace(/[^0-9]/g,""),destination_address:String(recipient.address).trim().slice(0,500),destination_kecamatan_id:destDistrict,destination_kelurahan_id:destVillage,destination_zipcode:String(recipient.zipcode),destination_latitude:num(recipient.latitude),destination_longitude:num(recipient.longitude),weight,width,height,length,qty,item_value:itemValue,shipping_cost:shippingCost,service:code,service_type:type,insurance_amount:insuranceAmount,cod,package_type_id:7,item_name:String(pkg.item_name||"Paket Uji FTRS").trim().slice(0,255),drop:method==="dropoff",note:"FTRS Sandbox Experiment"};
