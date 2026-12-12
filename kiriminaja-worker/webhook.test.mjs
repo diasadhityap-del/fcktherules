@@ -87,7 +87,7 @@ test("does not guess a missing amount for mandatory insurance",()=>{
  assert.equal(resolveInsuranceAmount({force_insurance:true,insurance:0},false),null);
 });
 
-test("builds request_pickup payload using official platform name and omits non-SDK destination coordinates",()=>{
+test("builds request_pickup payload with sender and destination subdistrict IDs while omitting unsupported destination coordinates",()=>{
  const payload=buildSandboxRequestPickupPayload({
   sender:{address:"Jl. Uji nomor 1",phone:"081234567890",name:"FTRS Sandbox",zipcode:"55584",kecamatan_id:5789,kelurahan_id:31561,latitude:0,longitude:0},
   packageData:{order_id:"FTRS-SBX-1234567890",package_type_id:1,cod:0,drop:true},
@@ -96,11 +96,13 @@ test("builds request_pickup payload using official platform name and omits non-S
  assert.equal(payload.platform_name,"mitra");
  assert.equal(payload.schedule,"2026-12-13 08:00:00");
  assert.equal(payload.packages[0].drop,true);
+ assert.equal(payload.kelurahan_id,31561);
  assert.equal(payload.latitude,undefined);
  assert.equal(payload.longitude,undefined);
+ assert.equal(payload.packages[0].destination_kelurahan_id,31561);
  assert.equal(payload.packages[0].destination_latitude,undefined);
  assert.equal(payload.packages[0].destination_longitude,undefined);
- assert.deepEqual(payload.packages[0],{order_id:"FTRS-SBX-1234567890",package_type_id:1,cod:0,drop:true});
+ assert.deepEqual(payload.packages[0],{order_id:"FTRS-SBX-1234567890",destination_kelurahan_id:31561,package_type_id:1,cod:0,drop:true});
 });
 test("includes sender coordinates only when both are real non-zero coordinates",()=>{
  const payload=buildSandboxRequestPickupPayload({
@@ -119,8 +121,8 @@ test("filters request_pickup payload to fields declared by official SDK models",
   packageData:{order_id:"FTRS-SBX-1234567890",destination_name:"Penerima",destination_phone:"081234567890",destination_address:"Jl. Tujuan nomor 12",destination_kecamatan_id:5789,destination_kelurahan_id:31561,destination_zipcode:"55584",weight:500,width:34,length:29,height:3,qty:1,item_value:149900,shipping_cost:7000,service:"jnt",service_type:"EZ",insurance_amount:300,cod:0,package_type_id:1,item_name:"Paket Uji",drop:true,note:"FTRS Sandbox Experiment",items:[{name:"Paket Uji",price:149900,qty:1,weight:500,width:34,length:29,height:3,metadata:{sku:"FTRS-SANDBOX",variant_label:"Test"},unexpected:"ignored"}],unexpected:"ignored"},
   schedule:"2026-12-13 08:00:00"
  });
- assert.equal(payload.kelurahan_id,undefined);
- assert.equal(payload.packages[0].destination_kelurahan_id,undefined);
+ assert.equal(payload.kelurahan_id,31561);
+ assert.equal(payload.packages[0].destination_kelurahan_id,31561);
  assert.equal(payload.packages[0].unexpected,undefined);
  assert.equal(payload.packages[0].items[0].unexpected,undefined);
  assert.equal(payload.packages[0].drop,true);
