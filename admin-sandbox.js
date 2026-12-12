@@ -228,11 +228,10 @@ export function initSandbox(deps = {}) {
     try{localStorage.setItem(experimentKey,JSON.stringify(state.lastExperiment));}catch{}
     $('sbxFollowupOrderId').value=id;$('sbxFollowupAwb').value='';$('[data-sbx="print-awb"]').disabled=true;renderPaymentPanel();
     status('sbxFollowupResult','Create sedang diproses untuk '+id+'. Follow-up eksperimen sebelumnya sudah dipisahkan.');
-    status('sbxCreateResult'
+    status('sbxCreateResult','Mengirim request_pickup v6.1; memverifikasi jadwal, package_type_id, dan asuransi wajib…');
     try{
       const d=await api('/api/sandbox/create','POST',body),m=d.experiment||{},packageResult=Array.isArray(d.details)?d.details[0]:(d.data?.details?.[0]||{}),awb=String(packageResult.awb||d.awb||'').trim(),paymentData=d.data||{},pickupNumber=String(d.pickup_number||paymentData.pickup_number||'').trim(),paymentId=String(d.payment_id||paymentData.payment_id||'').trim(),qrUrl=String(d.qr_url||paymentData.qr_url||'').trim(),paymentStatus=String(d.payment_status||paymentData.payment_status||'').trim();
       state.lastExperiment={orderId:id,pickupNumber,paymentId,paymentMode:payment,qrUrl,paymentStatus,awb,courier:m.courier_name||m.courier||r.service,serviceType:m.service_type||r.service_type,createdAt:new Date().toISOString()};
-      state.lastExperiment={orderId:id,pickupNumber,paymentId:pickupNumber,paymentMode:payment,qrUrl,paymentStatus,awb,courier:m.courier_name||m.courier||r.service,serviceType:m.service_type||r.service_type,createdAt:new Date().toISOString()};
       try{localStorage.setItem(experimentKey,JSON.stringify(state.lastExperiment));}catch{}
       $('sbxFollowupOrderId').value=id;$('sbxFollowupAwb').value=awb;
       $('[data-sbx="print-awb"]').disabled=!awb;
