@@ -41,7 +41,13 @@ function normalizeSandboxWebhook(event, receivedAt) {
       status_code:codes[method]??item.status_code??pkg.status??null,
       reason:String(item.reason||""),
       sorting_code:item.sorting_code??null,
-      created_at:String(item.date||item.shipped_at||item.finished_at||item.returned_at||item.rejected_at||receivedAt),
+      created_at:String(
+        method==="shipped_packages"?(item.shipped_at||item.date||receivedAt):
+        method==="finished_packages"?(item.finished_at||item.date||receivedAt):
+        method==="returned_packages"?(item.returned_at||item.date||receivedAt):
+        method==="canceled_packages"?(item.rejected_at||item.date||receivedAt):
+        (item.date||item.rejected_at||receivedAt)
+      ),
       source:"webhook",
       received_at:receivedAt
     };
