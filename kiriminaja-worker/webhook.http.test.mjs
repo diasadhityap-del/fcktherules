@@ -22,14 +22,14 @@ function makeKV(){
 function makeEnv(EVENTS=makeKV()){
   return {EVENTS,KIRIMINAJA_API_KEY:API_KEY,KIRIMINAJA_ENV:"sandbox"};
 }
-function callback(payload,authorization="Bearer "+API_KEY){
+function callback(payload,authorization){
   return new Request("https://worker.test/kiriminaja/webhook",{
     method:"POST",
     headers:authorization?{"Authorization":authorization,"Content-Type":"application/json"}:{"Content-Type":"application/json"},
     body:JSON.stringify(payload)
   });
 }
-async function send(env,payload,authorization){
+async function send(env,payload,authorization="Bearer "+API_KEY){
   return worker.fetch(callback(payload,authorization),env);
 }
 async function readTimeline(env,order=ORDER){
