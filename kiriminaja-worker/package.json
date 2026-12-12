@@ -1,0 +1,6 @@
+{
+  "name": "ftrs-kiriminaja-worker",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test webhook.test.mjs" }
+}
