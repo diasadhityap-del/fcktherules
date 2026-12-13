@@ -229,3 +229,39 @@ Referensi:
 
 - Help Center KiriminAja membedakan status `Menunggu Pickup` (menunggu kurir menjemput paket) dan `Menunggu Drop-Off` (paket perlu diserahkan ke agen). Karena response Sandbox pada order ini menyebut `Menunggu Pickup` meski `drop:true`, status tersebut dicatat apa adanya dan perlu diklarifikasi ke provider: https://help.kiriminaja.com/article/panduan-riwayat-paket-reguler-di-dashboard-baru
 - Status `payment_status: paid` dari respons create tidak boleh dipakai sebagai bukti penerima telah membayar COD atau dana sudah dicairkan. KiriminAja memisahkan tracking pengiriman dari saldo/penyelesaian dana COD: https://kiriminaja.com/blog/strategi-mengelola-penjualan-cod
+
+
+## M. Audit lanjutan callback dan status UAT (13 Desember 2026)
+
+Audit ulang source `webhook.http.test.mjs` dan `webhook.test.mjs` menemukan bahwa pengujian HTTP retry sebenarnya sudah tersedia di repository, tetapi ringkasan UAT bagian E belum mencerminkan bukti otomatis tersebut.
+
+### UAT-13 — Callback retry / idempotensi
+
+- `webhook.http.test.mjs` memiliki test **"repeated identical provider callback does not duplicate timeline rows"**: callback yang sama dikirim dua kali melalui HTTP handler Worker; kedua request mendapat HTTP 200 dan timeline tetap berisi satu row.
+- Test **"HTTP callback retry without provider timestamp stays idempotent"**: callback tanpa timestamp dikirim dua kali; kedua acknowledgement sukses dan timeline tetap satu row dengan `event_time:null`.
+- `webhook.test.mjs` juga memeriksa deduplikasi tanpa timestamp dan signature yang tidak bergantung pada waktu penerimaan.
+- Kesimpulan: **automated HTTP integration test PASS** untuk idempotensi timeline. Ini bukan bukti provider Developer Simulator melakukan redelivery nyata; redelivery dari provider tetap belum dibuktikan.
+
+### UAT-14 — Problem shipment
+
+- Normalisasi `problem_packages` dan status internal 500 diuji di `webhook.test.mjs`.
+- HTTP test mengirim dua update problem dengan alasan berbeda dan memastikan keduanya tersimpan sebagai dua update.
+- Kesimpulan: **unit + HTTP handler test PASS** untuk pemrosesan payload problem. Callback problem yang benar-benar dikirim oleh Developer Simulator/provider tetap belum tersedia buktinya. Jangan membuat event palsu untuk menggantikan bukti provider.
+
+### Tindakan UAT tersisa (non Non-COD)
+
+1. Jika Developer Simulator menyediakan fitur resend/retry callback, lakukan redelivery atas event Sandbox yang sama dan simpan screenshot request + acknowledgement. Jika tidak tersedia, tandai provider redelivery sebagai tidak dapat diuji pada simulator; lampirkan hasil automated HTTP test sebagai bukti implementasi.
+2. Periksa menu/skenario problem shipment di Developer Simulator. Jika tidak tersedia, dokumentasikan sebagai keterbatasan simulator dan lampirkan automated tests.
+3. Konfirmasi ke KiriminAja arti status tracking 105 `Menunggu Pickup` untuk shipment yang dibuat dengan `drop:true`; status tersebut belum membuktikan paket sudah diserahkan ke agen.
+4. Kumpulkan bukti visual dan raw JSON yang benar-benar tersedia: health, master data, pricing, create COD, pickup number/AWB mock, label, tracking, callback registration, delivered, RTS, cancelled, dan callback acknowledgement.
+5. Minta template/form UAT resmi terbaru, lengkapi hasil PASS/BLOCKED/NOT AVAILABLE, lalu unggah ke portal Mitra API. Jangan meminta aktivasi Production sebelum review UAT disetujui.
+
+### Permintaan pemeriksaan Non-COD ke KiriminAja
+
+Create Non-COD tetap dicatat **BLOCKED / provider investigation required**, bukan dinyatakan gagal karena satu field payload tertentu. Eksperimen SPX Non-COD dan J&T EZ Non-COD ditolak pada tahap `request_pickup` dengan respons provider `status:false` / `FAILED` atau pesan kesalahan pembayaran. Pricing berhasil, sementara COD SPX Economy berhasil dibuat. Belum ada `payment_id` atau `qr_url` dari respons create yang gagal, sehingga endpoint `get_payment` belum dapat dipakai.
+
+Mohon tim KiriminAja memeriksa log request berdasarkan timestamp, order ID eksperimen, courier/service, dan akun Sandbox; mengonfirmasi apakah fitur Non-COD/payment gateway aktif untuk akun Sandbox; serta menjelaskan validasi atau field yang menyebabkan `request_pickup` ditolak. Mohon juga konfirmasi apakah ada prasyarat saldo/credit atau aktivasi merchant khusus untuk membuat transaksi Non-COD di Sandbox.
+
+Jangan kirim API key, Bearer token, nomor HP, atau alamat lengkap dalam tiket/email. Lampirkan hanya order ID eksperimen, waktu request, HTTP status, response provider, courier/service, metode pembayaran, serta diagnostik non-PII.
+
+**Status sign-off setelah audit:** automated callback retry/idempotensi dan pemrosesan problem payload telah memiliki automated HTTP/unit evidence. Redelivery provider langsung dan problem callback langsung masih bergantung pada dukungan Developer Simulator. Klarifikasi Drop Off dan upload/review dokumen UAT resmi masih terbuka. Non-COD tetap BLOCKED dan memerlukan investigasi KiriminAja.
