@@ -2,7 +2,7 @@ async function ftrsAdmin(request){const h=request.headers.get("Authorization")||
 const headers = {"Content-Type":"application/json; charset=utf-8","Access-Control-Allow-Origin":"https://fucktherules.my.id","Access-Control-Allow-Methods":"GET, POST, OPTIONS","Access-Control-Allow-Headers":"Content-Type, Authorization","Cache-Control":"no-store"};
 const reply=(data,status=200)=>new Response(JSON.stringify(data),{status,headers});
 const bodyOf=async req=>{try{return await req.json()}catch{return null}};
-export const REQUEST_PICKUP_PATH="/api/mitra/v6.1/request_pickup";
+export const REQUEST_PICKUP_PATH="/api/mitra/v6.2/request_pickup";
 export const SUPPORTED_PACKAGE_TYPE_ID=1;
 const PICKUP_PACKAGE_FIELDS=["order_id","destination_name","destination_phone","destination_address","destination_kecamatan_id","destination_kelurahan_id","destination_zipcode","weight","width","length","qty","height","item_value","shipping_cost","service","insurance_amount","service_type","cod","package_type_id","item_name","drop","note","items"];
 function sanitizePickupPackage(pkg) {
@@ -267,7 +267,7 @@ if(url.pathname==="/api/sandbox/create"&&request.method==="POST"){
   const schedule=String(chosen.clock).trim();
   const packageData={order_id:orderId,destination_name:String(recipient.name).trim().slice(0,50),destination_phone:String(recipient.phone).replace(/[^0-9]/g,""),destination_address:String(recipient.address).trim().slice(0,200),destination_kecamatan_id:destDistrict,destination_kelurahan_id:destVillage,destination_zipcode:String(recipient.zipcode),weight,width,height,length,qty,item_value:itemValue,shipping_cost:shippingCost,service:code,service_type:type,insurance_amount:insuranceAmount,cod,package_type_id:SUPPORTED_PACKAGE_TYPE_ID,item_name:String(pkg.item_name||"Paket Uji FTRS").trim().slice(0,255),drop:method==="dropoff",note:"FTRS Sandbox Experiment"};
   packageData.items=[{name:packageData.item_name,price:itemValue,qty,weight,width,height,length,metadata:{sku:"FTRS-SANDBOX",variant_label:"Test"}}];
-  const payload=buildSandboxRequestPickupPayload({sender:{...sender,kecamatan_id:senderDistrict,kelurahan_id:senderVillage},packageData,schedule,omitItems:code==="jnt",paymentMethod:payment==="non_cod"?"credit":"",paymentPin:payment==="non_cod"?env.KIRIMINAJA_SANDBOX_PAYMENT_PIN:""});
+  // Non-COD must create a payable billing first. Do not send payment_method=credit or PIN: those select automatic KA Credit deduction. The user explicitly pays later through get_payment.\n  const payload=buildSandboxRequestPickupPayload({sender:{...sender,kecamatan_id:senderDistrict,kelurahan_id:senderVillage},packageData,schedule,omitItems:code==="jnt"});
   const createResponse=await upstream(env,REQUEST_PICKUP_PATH,payload);
   const createCall=await parse(createResponse);
   if(!createCall.ok||createCall.data?.status===false){
