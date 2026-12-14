@@ -78,9 +78,9 @@ test("uses KiriminAja official express pickup endpoint and supported package typ
  assert.equal(SUPPORTED_PACKAGE_TYPE_ID,1);
 });
 
-test("applies provider-mandated insurance even when optional toggle is off",()=>{
+test("blocks a service that mandates insurance when the admin explicitly selected no insurance",()=>{
  const rate={force_insurance:true,use_insurance:true,insurance:300};
- assert.equal(resolveInsuranceAmount(rate,false),300);
+ assert.equal(resolveInsuranceAmount(rate,false),null);
  assert.equal(resolveInsuranceAmount(rate,true),300);
 });
 test("does not add optional insurance when it is not selected",()=>{
