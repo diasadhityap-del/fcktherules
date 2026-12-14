@@ -265,3 +265,44 @@ Mohon tim KiriminAja memeriksa log request berdasarkan timestamp, order ID ekspe
 Jangan kirim API key, Bearer token, nomor HP, atau alamat lengkap dalam tiket/email. Lampirkan hanya order ID eksperimen, waktu request, HTTP status, response provider, courier/service, metode pembayaran, serta diagnostik non-PII.
 
 **Status sign-off setelah audit:** automated callback retry/idempotensi dan pemrosesan problem payload telah memiliki automated HTTP/unit evidence. Redelivery provider langsung dan problem callback langsung masih bergantung pada dukungan Developer Simulator. Klarifikasi Drop Off dan upload/review dokumen UAT resmi masih terbuka. Non-COD tetap BLOCKED dan memerlukan investigasi KiriminAja.
+
+
+## N. Retest UAT dari Admin Sandbox — 15 Desember 2026
+
+Bukti screenshot terbaru dari Admin Sandbox dan Developer Simulator menambah hasil berikut. Data ini memperbarui status Non-COD generik dan COD; tidak menghapus temuan J&T EZ khusus pada bagian K.
+
+| ID | Skenario | Bukti aktual terbaru | Status |
+|---|---|---|---|
+| UAT-18 | Create Non-COD dengan KA Credit — SPX Standard / Pick Up | Order `FTRS-SBX-7267655570`; pickup number `EPR-4089594888`; AWB `MOCK-FTRS-SBX-7267655570`; SPX Standard / service type 1; berat 1.000 g; dimensi 30×30×30 cm; nilai barang Rp149.900; ongkir Rp35.000; asuransi Rp300; jadwal 15 Desember 2026 08:00 WIB. Panel Admin memeriksa pickup number sebagai referensi pembayaran dan menampilkan status `paid`. Status tracking yang terlihat: Created dan Processing; Shipped/Completed masih pending pada screenshot. | PASS — create + payment status Sandbox; lifecycle belum selesai |
+| UAT-19 | Create COD tanpa asuransi — SPX Standard / Pick Up | Order `FTRS-SBX-7267720752`; AWB `MOCK-FTRS-SBX-7267720752`; SPX Standard / service type 1; berat 1.000 g; dimensi 30×30×30 cm; nilai barang Rp149.900; ongkir Rp35.000; asuransi Rp0; estimasi COD Rp191.034. Tracking memperlihatkan Created dan Processing, kemudian AWB diterbitkan (kode 105). | PASS — create COD + AWB mock |
+| UAT-20 | Create COD dengan asuransi — SPX Standard / Pick Up | Order `FTRS-SBX-7267783204`; pickup number `EPR-9604851230`; AWB `MOCK-FTRS-SBX-7267783204`; SPX Standard / service type 1; berat 1.000 g; dimensi 30×30×30 cm; nilai barang Rp149.900; ongkir Rp35.000; asuransi Rp300; estimasi COD Rp191.344. | PASS — create COD + asuransi + AWB mock |
+| UAT-21 | Webhook event ingestion untuk order baru | Setelah tombol **Cek Event Webhook** dijalankan, order `FTRS-SBX-7267720752` menampilkan 1 event `processed_packages` / AWB diterbitkan, kode 105; otorisasi tercatat `COCOK · bearer`. Order `FTRS-SBX-7267783204` menampilkan event `processed_packages` (105), `shipped_packages` (200), dan `finished_packages` (300). | PASS — callback diterima dan dibaca setelah refresh manual |
+| UAT-22 | Tracking lifecycle delivered | Order `FTRS-SBX-7267783204` pada Developer Simulator menampilkan Created, Processing, Shipped, dan Completed; waktu delivered 15 Desember 2026 00:08:07 UTC pada screenshot; Admin menampilkan status Paket diterima penerima, kode 300, dengan riwayat 3 entri. | PASS — simulasi lifecycle Sandbox |
+| UAT-23 | Callback registration / webhook display | Admin menampilkan tombol pendaftaran callback Sandbox dan panel status. Bukti event baru menunjukkan bearer cocok. Teks panel menyatakan status pendaftaran callback akun tidak dibaca langsung dan konfirmasi pendaftaran muncul setelah aksi daftar dijalankan dari browser. | PASS untuk autentikasi event; status callback registration akun perlu bukti aksi pendaftaran terpisah |
+
+### Koreksi interpretasi hasil terbaru
+
+1. Non-COD dengan KA Credit untuk SPX Standard kini **terbukti diterima** oleh Sandbox dan pemeriksaan status pembayaran menampilkan `paid`. Ini menutup gap Non-COD generik yang sebelumnya pending, tetapi tidak otomatis menutup kasus **J&T EZ Non-COD Drop Off** (UAT-16); layanan dan metode itu tetap memerlukan retest khusus.
+2. Status `paid` pada order Non-COD adalah status pembayaran shipment yang ditampilkan panel setelah pemeriksaan pickup number. Jangan menyamakannya dengan status pembayaran COD dari penerima.
+3. Status Delivered / kode 300 pada order `FTRS-SBX-7267783204` berasal dari Developer Simulator. Itu membuktikan pemrosesan status dan webhook di Sandbox, bukan pengiriman fisik.
+4. AWB `MOCK-` seluruhnya adalah nomor simulasi. Tidak boleh ditempelkan pada paket pelanggan atau diklaim sebagai resi kurir aktif.
+5. Panel `Belum ada event webhook yang dibaca` sebelum tombol **Cek Event Webhook** ditekan bukan kegagalan callback. Tombol tersebut menjalankan pembacaan event yang sudah diterima Worker; setelah ditekan, event muncul di panel.
+6. Label PDF untuk order-order baru pada tabel ini belum disertai screenshot label pada bukti yang diterima di sesi ini. UAT Label untuk skenario baru jangan ditandai PASS hanya berdasarkan AWB; gunakan bukti label PDF dan checklist field di bagian 4 dokumen resmi.
+
+### Status UAT yang diperbarui
+
+- Authentication / akses Admin dan webhook Bearer: PASS.
+- Coverage / master data dan pricing: PASS (bukti sebelumnya).
+- Create Non-COD dengan KA Credit (SPX Standard): PASS — bukti baru UAT-18.
+- Create COD tanpa asuransi: PASS — bukti baru UAT-19.
+- Create COD dengan asuransi: PASS — bukti baru UAT-20.
+- AWB mock dan Tracking API: PASS untuk order yang ditampilkan; bukan AWB produksi.
+- Webhook processed/shipped/finished: PASS setelah event dibaca melalui tombol Cek Event Webhook.
+- Callback retry nyata oleh provider: belum terbukti; automated HTTP idempotency test tetap menjadi bukti terpisah.
+- Problem shipment callback langsung dari provider: belum terbukti; automated test handler PASS.
+- J&T EZ Non-COD Drop Off: masih BLOCKED / RETEST REQUIRED.
+- Label pengiriman: bukti PDF lama tercatat PASS; label untuk order retest terbaru belum diverifikasi.
+- Cancel / RTS: PASS berdasarkan bukti Sandbox sebelumnya.
+- Production: tetap tidak diaktifkan.
+
+**Keputusan:** CORE SANDBOX UAT kini memiliki bukti create Non-COD KA Credit, COD, COD + insurance, AWB mock, tracking, webhook ingestion, dan lifecycle delivered. UAT final untuk pengajuan MitraAPI belum boleh dinyatakan lengkap sampai evidence label terbaru dan dokumen UAT resmi dilengkapi, status callback registration akun dikonfirmasi, serta kasus J&T EZ Non-COD diberi hasil retest atau dinyatakan tidak tersedia/ditangani KiriminAja.
