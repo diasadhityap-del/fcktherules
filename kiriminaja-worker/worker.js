@@ -263,7 +263,8 @@ if(url.pathname==="/api/sandbox/create"&&request.method==="POST"){
     const balanceCall=await parse(balanceResponse);
     const balance=num(balanceCall.data?.results?.balance??balanceCall.data?.data?.balance??balanceCall.data?.balance);
     if(!balanceCall.ok||balanceCall.data?.status===false)return reply({ok:false,step:"credit_balance",error:"Gagal memeriksa saldo KA Credit; shipment tidak dibuat.",detail:balanceCall.data},502);
-    if(!Number.isFinite(balance)||balance<shippingCost)return reply({ok:false,step:"credit_balance",error:"Saldo KA Credit tidak cukup untuk ongkir. Shipment tidak dibuat.",detail:{balance:Number.isFinite(balance)?balance:null,required:shippingCost}},409);
+    const requiredCredit=shippingCost+insuranceAmount;
+    if(!Number.isFinite(balance)||balance<requiredCredit)return reply({ok:false,step:"credit_balance",error:"Saldo KA Credit tidak cukup untuk ongkir dan asuransi. Shipment tidak dibuat.",detail:{balance:Number.isFinite(balance)?balance:null,required:requiredCredit,shipping_cost:shippingCost,insurance_amount:insuranceAmount}},409);
   }
   const scheduleResponse=await upstream(env,"/api/mitra/v2/schedules");
   const scheduleCall=await parse(scheduleResponse);
