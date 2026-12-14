@@ -9,3 +9,6 @@ id = "ef4ce9082eca4fffb7374918b79c55f8"
 
 [vars]
 KIRIMINAJA_ENV = "sandbox"
+
+[observability]
+enabled = true
