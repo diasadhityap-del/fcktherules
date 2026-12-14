@@ -1,0 +1,22 @@
+name: Deploy KiriminAja Sandbox Worker
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "kiriminaja-worker/worker.js"
+      - "kiriminaja-worker/wrangler.toml"
+      - ".github/workflows/deploy-kiriminaja-worker.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy KiriminAja Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          workingDirectory: kiriminaja-worker
+          command: deploy --config wrangler.toml
