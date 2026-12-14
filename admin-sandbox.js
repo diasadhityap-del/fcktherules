@@ -180,8 +180,10 @@ export function initSandbox(deps = {}) {
   }
   function renderPaymentPanel(){
     const btn=$('[data-sbx="payment-check"]'),box=$('sbxPaymentResult'),x=state.lastExperiment||{};
-    const paymentId=String(x.paymentId||$('sbxFollowupPaymentRef')?.value||x.pickupNumber||'').trim();
-    if(btn)btn.disabled=!paymentId||x.paymentMode!=='non_cod'||x.createFailed===true;
+    const manualRef=String($('sbxFollowupPaymentRef')?.value||'').trim();
+    const paymentId=String(x.paymentId||manualRef||x.pickupNumber||'').trim();
+    if($('sbxFollowupPaymentRef')&&!$('sbxFollowupPaymentRef').value&&x.pickupNumber)$('sbxFollowupPaymentRef').value=x.pickupNumber;
+    if(btn)btn.disabled=!paymentId||(x.paymentMode!=='non_cod'&&!manualRef)||x.createFailed===true;
     if(!box)return;
     const lines=[];
     if(x.paymentId)lines.push('Payment ID: '+x.paymentId);
@@ -213,8 +215,8 @@ export function initSandbox(deps = {}) {
     }
   }
   async function checkPaymentStatus(){
-    const x=state.lastExperiment||{},paymentId=String(x.paymentId||$('sbxFollowupPaymentRef')?.value||x.pickupNumber||'').trim();
-    if(!paymentId||x.paymentMode!=='non_cod'||x.createFailed===true)return toast('Masukkan Pickup number atau Payment ID dari create Non-COD.',true);
+    const x=state.lastExperiment||{},manualRef=String($('sbxFollowupPaymentRef')?.value||'').trim(),paymentId=String(x.paymentId||manualRef||x.pickupNumber||'').trim();
+    if(!paymentId||(x.paymentMode!=='non_cod'&&!manualRef)||x.createFailed===true)return toast('Masukkan Pickup number atau Payment ID dari create Non-COD.',true);
     status('sbxPaymentResult','Memeriksa status pembayaran ke KiriminAja…');
     try{
       const response=await api('/api/sandbox/payment','POST',{payment_id:paymentId});
@@ -222,7 +224,7 @@ export function initSandbox(deps = {}) {
       const code=payment.status_code===undefined||payment.status_code===null?'':String(payment.status_code);
       const packages=Array.isArray(payment.packages)?payment.packages:[];
       const packageWithAwb=packages.find(p=>p&&p.awb)||null;
-      state.lastExperiment={...x,paymentId:x.paymentId||'',paymentLookupRef:paymentId,paymentStatus:String(payment.status||((code==='0')?'paid':(code==='9')?'unpaid':'')),paymentStatusCode:code,paymentAmount:payment.amount??null,paidAt:payment.paid_at||null,qrContent:payment.qr_content||x.qrContent||'',awb:String(packageWithAwb?.awb||x.awb||'').trim(),paymentCheckedAt:new Date().toISOString()};
+      state.lastExperiment={...x,paymentMode:'non_cod',paymentId:x.paymentId||'',pickupNumber:x.pickupNumber||(paymentId.startsWith('XID-')?paymentId:''),paymentLookupRef:paymentId,paymentStatus:String(payment.status||((code==='0')?'paid':(code==='9')?'unpaid':'')),paymentStatusCode:code,paymentAmount:payment.amount??null,paidAt:payment.paid_at||null,qrContent:payment.qr_content||x.qrContent||'',awb:String(packageWithAwb?.awb||x.awb||'').trim(),paymentCheckedAt:new Date().toISOString()};
       try{localStorage.setItem(experimentKey,JSON.stringify(state.lastExperiment));}catch{}
       if(state.lastExperiment.awb){$('sbxFollowupAwb').value=state.lastExperiment.awb;$('[data-sbx="print-awb"]').disabled=false;}
       renderPaymentPanel();
