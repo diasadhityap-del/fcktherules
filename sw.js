@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fvcktherules-v41';
+const CACHE_NAME = 'fvcktherules-v42';
 const ASSETS = [
   'index.html',
   'style.css',
@@ -6,6 +6,7 @@ const ASSETS = [
   'journal.js',
   'admin.html',
   'admin.js',
+  'admin-kirim.js',
   'admin-sandbox.js',
   'admin-kirim.js',
   'admin.css',
@@ -39,9 +40,11 @@ self.addEventListener('fetch', (e) => {
 
   if (isCoreFile) {
     e.respondWith(
-      fetch(e.request)
+      fetch(new Request(e.request, { cache: 'no-store' }))
         .then((res) => {
-          caches.open(CACHE_NAME).then((cache) => cache.put(e.request, res.clone()));
+          if (res && res.ok && res.type !== 'opaque') {
+            caches.open(CACHE_NAME).then((cache) => cache.put(e.request, res.clone()));
+          }
           return res;
         })
         .catch(() => caches.match(e.request))
