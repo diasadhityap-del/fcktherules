@@ -230,7 +230,7 @@ if(url.pathname==="/api/sandbox/create"&&request.method==="POST"){
   const width=Math.round(num(pkg.width)),length=Math.round(num(pkg.length)),height=Math.round(num(pkg.height));
   const qty=Math.max(1,Math.round(num(pkg.qty)||1));
   const insurance=Boolean(b?.insurance)?1:0;
-  if(payment==="non_cod"&&!env.KIRIMINAJA_SANDBOX_PAYMENT_PIN)return reply({ok:false,step:"payment_config",error:"PIN KA Credit Sandbox belum dikonfigurasi sebagai secret Worker."},503);
+  if(payment==="credit"&&(!/^\d{6}$/.test(String(env.KIRIMINAJA_SANDBOX_PAYMENT_PIN||""))))return reply({ok:false,step:"payment_config",error:"PIN KA Credit Sandbox harus berupa secret enam digit."},503);
   if(!/^FTRS-SBX-[A-Za-z0-9_-]{4,24}$/.test(orderId)||orderId.length>36)return reply({ok:false,error:"ID eksperimen tidak valid."},400);
   if(!/^[a-z0-9_-]{2,30}$/.test(code)||!type)return reply({ok:false,error:"Pilih kurir dan service_type dari hasil pricing."},400);
   if(!["pickup","dropoff"].includes(method)||!["cod","non_cod"].includes(payment))return reply({ok:false,error:"Metode pengiriman atau pembayaran tidak valid."},400);
@@ -258,6 +258,13 @@ if(url.pathname==="/api/sandbox/create"&&request.method==="POST"){
   const cod=payment==="cod"?itemValue+shippingCost+insuranceAmount+codFee:0;
   // KiriminAja request_pickup requires a top-level schedule for BOTH pickup
   // and drop-off shipments. The package-level drop flag controls drop-off mode.
+  if(payment==="credit"){
+    const balanceResponse=await upstream(env,"/api/mitra/v6.2/credit/balance",undefined,"GET");
+    const balanceCall=await parse(balanceResponse);
+    const balance=num(balanceCall.data?.results?.balance??balanceCall.data?.data?.balance??balanceCall.data?.balance);
+    if(!balanceCall.ok||balanceCall.data?.status===false)return reply({ok:false,step:"credit_balance",error:"Gagal memeriksa saldo KA Credit; shipment tidak dibuat.",detail:balanceCall.data},502);
+    if(!Number.isFinite(balance)||balance<shippingCost)return reply({ok:false,step:"credit_balance",error:"Saldo KA Credit tidak cukup untuk ongkir. Shipment tidak dibuat.",detail:{balance:Number.isFinite(balance)?balance:null,required:shippingCost}},409);
+  }
   const scheduleResponse=await upstream(env,"/api/mitra/v2/schedules");
   const scheduleCall=await parse(scheduleResponse);
   if(!scheduleCall.ok||scheduleCall.data?.status===false)return reply({ok:false,step:"schedule",error:"Gagal mengambil jadwal pengiriman dari KiriminAja.",detail:scheduleCall.data},502);
@@ -267,7 +274,7 @@ if(url.pathname==="/api/sandbox/create"&&request.method==="POST"){
   const schedule=String(chosen.clock).trim();
   const packageData={order_id:orderId,destination_name:String(recipient.name).trim().slice(0,50),destination_phone:String(recipient.phone).replace(/[^0-9]/g,""),destination_address:String(recipient.address).trim().slice(0,200),destination_kecamatan_id:destDistrict,destination_kelurahan_id:destVillage,destination_zipcode:String(recipient.zipcode),weight,width,height,length,qty,item_value:itemValue,shipping_cost:shippingCost,service:code,service_type:type,insurance_amount:insuranceAmount,cod,package_type_id:SUPPORTED_PACKAGE_TYPE_ID,item_name:String(pkg.item_name||"Paket Uji FTRS").trim().slice(0,255),drop:method==="dropoff",note:"FTRS Sandbox Experiment"};
   packageData.items=[{name:packageData.item_name,price:itemValue,qty,weight,width,height,length,metadata:{sku:"FTRS-SANDBOX",variant_label:"Test"}}];
-  // Non-COD must create a payable billing first. Do not send payment_method=credit or PIN: those select automatic KA Credit deduction. The user explicitly pays later through get_payment.\n  const payload=buildSandboxRequestPickupPayload({sender:{...sender,kecamatan_id:senderDistrict,kelurahan_id:senderVillage},packageData,schedule,omitItems:code==="jnt"});
+  // QRIS Non-COD tetap membuat billing; KA Credit hanya dipotong setelah admin menekan trigger create dan payload dikirim dengan payment_method=credit + PIN secret.\n  const payload=buildSandboxRequestPickupPayload({sender:{...sender,kecamatan_id:senderDistrict,kelurahan_id:senderVillage},packageData,schedule,omitItems:code==="jnt",paymentMethod:payment==="credit"?"credit":"",paymentPin:payment==="credit"?String(env.KIRIMINAJA_SANDBOX_PAYMENT_PIN):""});
   const createResponse=await upstream(env,REQUEST_PICKUP_PATH,payload);
   const createCall=await parse(createResponse);
   if(!createCall.ok||createCall.data?.status===false){
