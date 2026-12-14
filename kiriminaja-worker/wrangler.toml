@@ -1,0 +1,11 @@
+name = "fucktherules-kiriminaja"
+main = "worker.js"
+compatibility_date = "2026-12-14"
+workers_dev = true
+
+[[kv_namespaces]]
+binding = "EVENTS"
+id = "ef4ce9082eca4fffb7374918b79c55f8"
+
+[vars]
+KIRIMINAJA_ENV = "sandbox"
