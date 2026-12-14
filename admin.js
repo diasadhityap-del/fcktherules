@@ -1940,7 +1940,7 @@ window.tutupPo = async (pid, closed) => {
 // Memakai data allOrders/allProduk yang sama dengan tab ORDER. Penulisan: statusKirim (field baru, hanya admin lewat rules orders update)
 // dan resi lewat adminSimpanResi() yang sudah ada (order + Pantau/Cek Resi).
 // Dimuat dengan import() dinamis: bila file ini gagal dimuat, fitur admin lama tetap berjalan normal.
-import('./admin-kirim.js?v=20261212-multicarrier1').then(({ initRekapKirim }) => {
+import('./admin-kirim.js?v=20261214-cachefix1').then(({ initRekapKirim }) => {
     rk = initRekapKirim({
         getOrders: () => allOrders,
         getProduk: () => allProduk,
@@ -1958,7 +1958,7 @@ import('./admin-kirim.js?v=20261212-multicarrier1').then(({ initRekapKirim }) =>
 
 /* =================== SANDBOX LAB =================== */
 // Modul terpisah dari tab Kirim: tidak mengambil atau mengubah order pelanggan.
-import('./admin-sandbox.js?v=20261214-uat-presets3').then(({ initSandbox }) => {
+import('./admin-sandbox.js?v=20261214-cachefix1').then(({ initSandbox }) => {
     sandboxLab = initSandbox({
         getAdminToken: async () => {
             const user = adminAuth.currentUser;
