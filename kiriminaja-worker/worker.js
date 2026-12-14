@@ -19,7 +19,7 @@ function sanitizePickupPackage(pkg) {
   });
   return clean;
 }
-export function buildSandboxRequestPickupPayload({sender,packageData,schedule,omitItems=false}) {
+export function buildSandboxRequestPickupPayload({sender,packageData,schedule,omitItems=false,paymentMethod="",paymentPin=""}) {
   const payload={
     address:String(sender.address||"").trim().slice(0,200),
     phone:String(sender.phone||"").replace(/[^0-9]/g,""),
@@ -30,6 +30,8 @@ export function buildSandboxRequestPickupPayload({sender,packageData,schedule,om
     schedule:String(schedule||""),
     platform_name:"mitra"
   };
+  if(paymentMethod)payload.payment_method=String(paymentMethod);
+  if(paymentPin)payload.pin=String(paymentPin);
   if(omitItems)delete payload.packages[0].items;
   const senderKelurahan=Number(sender.kelurahan_id);
   if(Number.isInteger(senderKelurahan)&&senderKelurahan>0)payload.kelurahan_id=senderKelurahan;
@@ -228,6 +230,7 @@ if(url.pathname==="/api/sandbox/create"&&request.method==="POST"){
   const width=Math.round(num(pkg.width)),length=Math.round(num(pkg.length)),height=Math.round(num(pkg.height));
   const qty=Math.max(1,Math.round(num(pkg.qty)||1));
   const insurance=Boolean(b?.insurance)?1:0;
+  if(payment==="non_cod"&&!env.KIRIMINAJA_SANDBOX_PAYMENT_PIN)return reply({ok:false,step:"payment_config",error:"PIN KA Credit Sandbox belum dikonfigurasi sebagai secret Worker."},503);
   if(!/^FTRS-SBX-[A-Za-z0-9_-]{4,24}$/.test(orderId)||orderId.length>36)return reply({ok:false,error:"ID eksperimen tidak valid."},400);
   if(!/^[a-z0-9_-]{2,30}$/.test(code)||!type)return reply({ok:false,error:"Pilih kurir dan service_type dari hasil pricing."},400);
   if(!["pickup","dropoff"].includes(method)||!["cod","non_cod"].includes(payment))return reply({ok:false,error:"Metode pengiriman atau pembayaran tidak valid."},400);
@@ -264,7 +267,7 @@ if(url.pathname==="/api/sandbox/create"&&request.method==="POST"){
   const schedule=String(chosen.clock).trim();
   const packageData={order_id:orderId,destination_name:String(recipient.name).trim().slice(0,50),destination_phone:String(recipient.phone).replace(/[^0-9]/g,""),destination_address:String(recipient.address).trim().slice(0,200),destination_kecamatan_id:destDistrict,destination_kelurahan_id:destVillage,destination_zipcode:String(recipient.zipcode),weight,width,height,length,qty,item_value:itemValue,shipping_cost:shippingCost,service:code,service_type:type,insurance_amount:insuranceAmount,cod,package_type_id:SUPPORTED_PACKAGE_TYPE_ID,item_name:String(pkg.item_name||"Paket Uji FTRS").trim().slice(0,255),drop:method==="dropoff",note:"FTRS Sandbox Experiment"};
   packageData.items=[{name:packageData.item_name,price:itemValue,qty,weight,width,height,length,metadata:{sku:"FTRS-SANDBOX",variant_label:"Test"}}];
-  const payload=buildSandboxRequestPickupPayload({sender:{...sender,kecamatan_id:senderDistrict,kelurahan_id:senderVillage},packageData,schedule,omitItems:code==="jnt"});
+  const payload=buildSandboxRequestPickupPayload({sender:{...sender,kecamatan_id:senderDistrict,kelurahan_id:senderVillage},packageData,schedule,omitItems:code==="jnt",paymentMethod:payment==="non_cod"?"credit":"",paymentPin:payment==="non_cod"?env.KIRIMINAJA_SANDBOX_PAYMENT_PIN:""});
   const createResponse=await upstream(env,REQUEST_PICKUP_PATH,payload);
   const createCall=await parse(createResponse);
   if(!createCall.ok||createCall.data?.status===false){
