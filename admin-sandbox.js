@@ -213,9 +213,30 @@ export function initSandbox(deps = {}) {
       }catch{}
     }
     if(!looksPlaceholder(qrContent)&&(/^(000201|https:\/\/)/i.test(qrContent))){
+      const qrWrap=document.createElement('div');qrWrap.style.cssText='display:flex;flex-direction:column;align-items:flex-start;gap:8px;width:100%;padding:12px;border:1px solid #ddd;border-radius:12px;background:#fff;box-sizing:border-box';
+      const qrTitle=document.createElement('b');qrTitle.textContent='QRIS PEMBAYARAN';qrWrap.appendChild(qrTitle);
+      const qrTarget=document.createElement('div');qrTarget.style.cssText='width:240px;max-width:100%;min-height:240px;display:grid;place-items:center;background:#fff';qrWrap.appendChild(qrTarget);
+      const qrHint=document.createElement('div');qrHint.className='sbx-small';qrHint.textContent='Scan QR ini dari aplikasi pembayaran. Pastikan nominal sesuai sebelum konfirmasi.';qrWrap.appendChild(qrHint);
+      actions.appendChild(qrWrap);hasValidQr=true;
       const details=document.createElement('details');details.className='sbx-details';
-      const summary=document.createElement('summary');summary.textContent='Payload QR pembayaran';details.appendChild(summary);
-      const pre=document.createElement('pre');pre.textContent=qrContent;details.appendChild(pre);actions.appendChild(details);hasValidQr=true;
+      const summary=document.createElement('summary');summary.textContent='Lihat payload QR (cadangan)';details.appendChild(summary);
+      const pre=document.createElement('pre');pre.textContent=qrContent;details.appendChild(pre);actions.appendChild(details);
+      const renderQr=()=>{
+        if(typeof window.QRCode==='function'){
+          qrTarget.innerHTML='';
+          new window.QRCode(qrTarget,{text:qrContent,width:240,height:240,colorDark:'#111111',colorLight:'#ffffff',correctLevel:window.QRCode.CorrectLevel.M});
+        }else{
+          qrTarget.textContent='Generator QR belum termuat. Gunakan payload cadangan di bawah atau muat ulang lalu cek pembayaran lagi.';
+          qrTarget.style.cssText+=';font:12px/1.4 var(--font-ui);color:#666;text-align:center;padding:12px';
+        }
+      };
+      if(typeof window.QRCode==='function')renderQr();
+      else{
+        let loader=document.querySelector('script[data-ftrs-qrcode]');
+        if(!loader){loader=document.createElement('script');loader.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';loader.async=true;loader.dataset.ftrsQrcode='1';document.head.appendChild(loader);}
+        loader.addEventListener('load',renderQr,{once:true});
+        loader.addEventListener('error',renderQr,{once:true});
+      }
     }
     if(hasValidQr)box.appendChild(actions);
     else if(qrUrl||qrContent){
