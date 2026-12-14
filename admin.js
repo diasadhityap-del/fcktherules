@@ -1958,7 +1958,7 @@ import('./admin-kirim.js?v=20261212-multicarrier1').then(({ initRekapKirim }) =>
 
 /* =================== SANDBOX LAB =================== */
 // Modul terpisah dari tab Kirim: tidak mengambil atau mengubah order pelanggan.
-import('./admin-sandbox.js?v=20261214-payment-lookup1').then(({ initSandbox }) => {
+import('./admin-sandbox.js?v=20261214-payment-layout2').then(({ initSandbox }) => {
     sandboxLab = initSandbox({
         getAdminToken: async () => {
             const user = adminAuth.currentUser;
