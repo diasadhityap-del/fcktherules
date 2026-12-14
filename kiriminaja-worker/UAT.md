@@ -1,6 +1,6 @@
 # FTRS × KiriminAja — Sandbox UAT Record
 
-**Tanggal pembaruan:** 15 Desember 2026 (retet UAT Sandbox terbaru)  
+**Tanggal pembaruan:** 15 Desember 2026 (retest UAT Sandbox terbaru)  
 **Sistem:** Admin FuckTheRules → Shipping Sandbox Lab  
 **Environment:** KiriminAja Developer Sandbox (tdev.kiriminaja.com)  
 **Cloudflare Worker:** fucktherules-kiriminaja  
