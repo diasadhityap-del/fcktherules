@@ -122,10 +122,10 @@ test("adds KA Credit Sandbox payment fields only when explicitly supplied and ne
  const payload=buildSandboxRequestPickupPayload({
   sender:{address:"Jl. Uji nomor 1",phone:"081234567890",name:"FTRS Sandbox",zipcode:"55584",kecamatan_id:5789},
   packageData:{order_id:"FTRS-SBX-1234567890",cod:0,item_value:149900},
-  schedule:"2026-12-14 08:00:00",paymentMethod:"credit",paymentPin:"123456"
+  schedule:"2026-12-14 08:00:00",paymentMethod:"credit",paymentPin:"test-pin"
  });
  assert.equal(payload.payment_method,"credit");
- assert.equal(payload.pin,"123456");
+ assert.equal(payload.pin,"test-pin");
  assert.equal(payload.packages[0].cod,0);
  const noPayment=buildSandboxRequestPickupPayload({sender:{},packageData:{order_id:"FTRS-SBX-1234567890"},schedule:"2026-12-14 08:00:00"});
  assert.equal(Object.hasOwn(noPayment,"payment_method"),false);
