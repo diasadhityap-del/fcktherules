@@ -233,7 +233,7 @@ if(url.pathname==="/api/sandbox/create"&&request.method==="POST"){
   if(payment==="credit"&&(!/^\d{6}$/.test(String(env.KIRIMINAJA_SANDBOX_PAYMENT_PIN||""))))return reply({ok:false,step:"payment_config",error:"PIN KA Credit Sandbox harus berupa secret enam digit."},503);
   if(!/^FTRS-SBX-[A-Za-z0-9_-]{4,24}$/.test(orderId)||orderId.length>36)return reply({ok:false,error:"ID eksperimen tidak valid."},400);
   if(!/^[a-z0-9_-]{2,30}$/.test(code)||!type)return reply({ok:false,error:"Pilih kurir dan service_type dari hasil pricing."},400);
-  if(!["pickup","dropoff"].includes(method)||!["cod","non_cod"].includes(payment))return reply({ok:false,error:"Metode pengiriman atau pembayaran tidak valid."},400);
+  if(!["pickup","dropoff"].includes(method)||!["cod","non_cod","credit"].includes(payment))return reply({ok:false,error:"Metode pengiriman atau pembayaran tidak valid."},400);
   if(!sender.name||!sender.address||!requiredPhone(sender.phone)||!senderDistrict||!senderVillage||!String(sender.zipcode||"").match(/^\d{5}$/))return reply({ok:false,error:"Data pengirim belum lengkap atau nomor HP pengirim tidak valid."},400);
   if(!recipient.name||!recipient.address||!requiredPhone(recipient.phone)||!destDistrict||!destVillage||!String(recipient.zipcode||"").match(/^\d{5}$/))return reply({ok:false,error:"Data penerima belum lengkap atau nomor HP penerima tidak valid."},400);
   if(itemValue<1000||weight<1||width<1||length<1||height<1)return reply({ok:false,error:"Nilai barang, berat, dan dimensi harus lebih dari nol."},400);
