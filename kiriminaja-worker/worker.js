@@ -44,7 +44,9 @@ export function buildSandboxRequestPickupPayload({sender,packageData,schedule,om
 }
 export function resolveInsuranceAmount(rate, requested=false) {
   const forced=rate?.force_insurance===true||rate?.force_insurance===1||String(rate?.force_insurance).toLowerCase()==="true";
-  if(!requested&&!forced)return 0;
+  // Never silently override the admin's explicit opt-out. A mandatory-insurance
+  // service must be rejected unless the admin deliberately enables insurance.
+  if(!requested)return forced?null:0;
   const amount=Number(rate?.insurance);
   return Number.isFinite(amount)&&amount>0?Math.round(amount):null;
 }
@@ -252,7 +254,7 @@ if(url.pathname==="/api/sandbox/create"&&request.method==="POST"){
   if(method==="dropoff"&&!(rate.drop===true||rate.drop===1||String(rate.drop).toLowerCase()==="true"))return reply({ok:false,step:"dropoff",error:"Pricing tidak menandai layanan ini mendukung drop-off.",detail:rate},409);
   const shippingCost=Math.round(num(rate.cost));
   const insuranceAmount=resolveInsuranceAmount(rate,insurance===1);
-  if(insuranceAmount===null)return reply({ok:false,step:"insurance",error:"Layanan mewajibkan asuransi tetapi pricing tidak memberikan nominal asuransi yang valid. Shipment tidak dibuat.",detail:{force_insurance:rate.force_insurance,use_insurance:rate.use_insurance,insurance:rate.insurance,service:rate.service,service_type:rate.service_type}},409);
+  if(insuranceAmount===null)return reply({ok:false,step:"insurance",error:insurance===1?"Layanan meminta asuransi tetapi nominal dari pricing tidak valid. Shipment tidak dibuat.":"Layanan ini mewajibkan asuransi, sedangkan pilihan asuransi kamu Nonaktif. Pilih layanan lain atau aktifkan asuransi secara manual; shipment tidak dibuat dan tidak ada biaya asuransi yang ditambahkan.",detail:{requested_insurance:insurance===1,force_insurance:rate.force_insurance,use_insurance:rate.use_insurance,insurance:rate.insurance,service:rate.service,service_type:rate.service_type}},409);
   const codFee=payment==="cod"?Math.round(num(rate.setting?.cod_fee_amount??rate.cod_fee_amount)):0;
   if(payment==="cod"&&codFee<=0)return reply({ok:false,step:"cod",error:"Biaya COD tidak diberikan oleh response pricing. Shipment dibatalkan, nominal tidak ditebak.",detail:rate},409);
   const cod=payment==="cod"?itemValue+shippingCost+insuranceAmount+codFee:0;
