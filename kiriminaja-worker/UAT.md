@@ -1,6 +1,6 @@
 # FTRS × KiriminAja — Sandbox UAT Record
 
-**Tanggal pembaruan:** 12 Desember 2026 (revisi Non-COD payment flow)  
+**Tanggal pembaruan:** 15 Desember 2026 (retet UAT Sandbox terbaru)  
 **Sistem:** Admin FuckTheRules → Shipping Sandbox Lab  
 **Environment:** KiriminAja Developer Sandbox (tdev.kiriminaja.com)  
 **Cloudflare Worker:** fucktherules-kiriminaja  
@@ -137,7 +137,7 @@ Deploy Worker terakhir: 12 Desember 2026 11:45:04 UTC, deployment `ad61f82c-f2a8
 
 ## Sign-off
 
-**Status saat ini: CORE SANDBOX FLOW PASS / UAT FINAL PENDING. Automated tests: 27/27 PASS (GitHub Actions run 49100055139: success, 13 Desember 2026). Worker endpoint/payload request pickup telah diselaraskan dengan SDK resmi, `package_type_id` 1, `platform_name: mitra`, field payload yang sesuai model, dan aturan asuransi wajib telah diterapkan serta dideploy; create J&T EZ Non-COD masih menunggu retest provider. Callback acknowledgement langsung: delivered + RTS + cancelled PASS. Tracking + webhook merge: ketiga skenario PASS berdasarkan screenshot Admin.**
+**Status saat ini: CORE SANDBOX FLOW PASS / UAT FINAL PENDING.** Retest 15 Desember menambah bukti create Non-COD KA Credit untuk SPX Standard (payment status `paid`), COD tanpa asuransi, COD dengan asuransi, AWB mock, webhook, dan lifecycle delivered. Bukti lama delivered + RTS + cancelled, callback acknowledgement, tracking + webhook merge, dan automated callback tests tetap berlaku. J&T EZ Non-COD Drop Off masih perlu retest khusus; label untuk order terbaru dan kelengkapan dokumen UAT resmi belum selesai.
 
 Bukti langsung kini mencakup tiga skenario lifecycle: delivered, returned/RTS, dan cancelled, masing-masing dengan dua event webhook yang tampil pada Admin Sandbox. Ketiga screenshot Admin menampilkan ringkasan Tracking API dan timeline webhook bersama; acknowledgement callback `success: true` juga telah terlihat pada Developer Simulator untuk ketiganya. Koneksi/master data, pricing, create pickup, label PDF, tracking, dan callback registration memiliki bukti. UAT final masih menunggu pengujian retry callback nyata, problem shipment bila tersedia di simulator, dan upload template UAT resmi KiriminAja.
 
