@@ -118,6 +118,20 @@ test("omits optional package items for the J&T compatibility experiment",()=>{
  assert.equal(payload.packages[0].item_value,149900);
  assert.equal(Object.hasOwn(payload.packages[0],"items"),false);
 });
+test("adds KA Credit Sandbox payment fields only when explicitly supplied and never alters package data",()=>{
+ const payload=buildSandboxRequestPickupPayload({
+  sender:{address:"Jl. Uji nomor 1",phone:"081234567890",name:"FTRS Sandbox",zipcode:"55584",kecamatan_id:5789},
+  packageData:{order_id:"FTRS-SBX-1234567890",cod:0,item_value:149900},
+  schedule:"2026-12-14 08:00:00",paymentMethod:"credit",paymentPin:"123456"
+ });
+ assert.equal(payload.payment_method,"credit");
+ assert.equal(payload.pin,"123456");
+ assert.equal(payload.packages[0].cod,0);
+ const noPayment=buildSandboxRequestPickupPayload({sender:{},packageData:{order_id:"FTRS-SBX-1234567890"},schedule:"2026-12-14 08:00:00"});
+ assert.equal(Object.hasOwn(noPayment,"payment_method"),false);
+ assert.equal(Object.hasOwn(noPayment,"pin"),false);
+});
+
 test("includes sender coordinates only when both are real non-zero coordinates",()=>{
  const payload=buildSandboxRequestPickupPayload({
   sender:{address:"Jl. Uji nomor 1",phone:"081234567890",name:"FTRS Sandbox",zipcode:"55584",kecamatan_id:5789,kelurahan_id:31561,latitude:-7.68,longitude:110.44},
