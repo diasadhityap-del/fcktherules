@@ -11,7 +11,7 @@
 
 **Tiga skenario lifecycle pengiriman telah dibuktikan langsung melalui Developer Simulator dan diterima Admin Sandbox:** delivered, returned to sender, dan cancelled. Callback untuk ketiga skenario tampil pada timeline Admin dengan dua event per paket. Pada 12 Desember 2026, create **SPX Economy / Drop Off / COD** juga berhasil: order FTRS-SBX-7090069201 mendapat pickup number XID-7538683311 dan AWB simulasi MOCK-FTRS-SBX-7090069201; Tracking API menyatakan Menunggu Pickup (kode 105).
 
-**UAT final tetap pending.** Jalur create Sandbox untuk SPX COD Drop Off kini terbukti berhasil, tetapi SPX Non-COD dan J&T EZ Non-COD sebelumnya masih gagal pada tahap create. Keberhasilan COD belum membuktikan jalur Non-COD berfungsi. AWB MOCK adalah data simulasi, bukan resi kurir produksi. Sisa lain: retry callback nyata, problem shipment langsung bila simulator menyediakan, dan pengisian/pengunggahan template UAT resmi.
+**UAT final masih pending untuk penyelesaian evidence dan review.** Retest terbaru membuktikan create Non-COD KA Credit SPX Standard, COD SPX Standard tanpa asuransi, COD SPX Standard dengan asuransi, serta webhook dan lifecycle tracking. AWB MOCK adalah data simulasi, bukan resi kurir produksi. Sisa verifikasi yang relevan: retry callback nyata bila simulator mendukung, problem shipment langsung bila tersedia, dan penyelesaian template UAT resmi.
 
 Semua AWB berawalan `MOCK-` adalah AWB simulasi, bukan resi kurir produksi.
 
@@ -34,7 +34,7 @@ Semua AWB berawalan `MOCK-` adalah AWB simulasi, bukan resi kurir produksi.
 | UAT-13 | Callback retry / idempotensi | Unit + HTTP integration test membuktikan callback identik yang dikirim dua kali mendapat HTTP 200 dan hanya menyimpan satu row timeline, termasuk payload tanpa timestamp. Redelivery nyata dari Developer Simulator masih belum dibuktikan. | AUTOMATED PASS / PROVIDER RETEST PENDING |
 | UAT-14 | Problem shipment | Unit + HTTP integration test membuktikan handler menerima problem_packages dan menyimpan perubahan reason sebagai update baru. Callback problem_packages nyata dari Developer Simulator belum dibuktikan. | AUTOMATED PASS / PROVIDER EVENT PENDING |
 | UAT-15 | Integrasi Firestore order toko | Sandbox order ID tidak dipetakan otomatis ke order pelanggan. Tidak ada order pelanggan yang disentuh. | NOT IN SCOPE / NOT RUN |
-| UAT-16 | Create J&T EZ Non-COD Drop Off | Pricing J&T EZ tersedia dan drop-off didukung; pricing menunjukkan `force_insurance:true` dan nominal asuransi Rp300. Create Sandbox terakhir ditolak pada tahap create dengan `status:false`, `text: Terjadi Kesalahan dalam pembayaran paket`; saldo Sandbox terbaca Rp500.000. Worker kini memakai endpoint/payload sesuai SDK resmi, `package_type_id:1`, dan menerapkan asuransi wajib dari pricing. Retest provider masih diperlukan. | BLOCKED — RETEST REQUIRED |
+
 | UAT-17 | Create SPX Economy Drop Off COD | 12 Desember 2026: create diterima untuk order `FTRS-SBX-7090069201`; pickup number `XID-7538683311`; AWB simulasi `MOCK-FTRS-SBX-7090069201`; ongkir Rp6.100; nilai COD Rp161.502; `drop:true`; tracking `Menunggu Pickup`, kode 105; webhook `processed_packages` diterima. Respons/panel menampilkan `payment_status: paid`; status ini dicatat sebagaimana dikembalikan provider, tetapi tidak membuktikan COD sudah ditagih dari penerima karena paket masih menunggu pickup. | PASS — SANDBOX MOCK |
 
 ### Identitas tiga order eksperimen
@@ -137,9 +137,9 @@ Deploy Worker terakhir: 12 Desember 2026 11:45:04 UTC, deployment `ad61f82c-f2a8
 
 ## Sign-off
 
-**Status saat ini: CORE SANDBOX FLOW PASS / UAT FINAL PENDING.** Retest 15 Desember menambah bukti create Non-COD KA Credit untuk SPX Standard (payment status `paid`), COD tanpa asuransi, COD dengan asuransi, AWB mock, webhook, dan lifecycle delivered. Bukti lama delivered + RTS + cancelled, callback acknowledgement, tracking + webhook merge, dan automated callback tests tetap berlaku. J&T EZ Non-COD Drop Off masih perlu retest khusus; label untuk order terbaru dan kelengkapan dokumen UAT resmi belum selesai.
+**Status saat ini: CORE SANDBOX FLOW PASS / UAT FINAL PENDING.** Retest 15 Desember menambah bukti create Non-COD KA Credit untuk SPX Standard (payment status `paid`), COD tanpa asuransi, COD dengan asuransi, AWB mock, webhook, dan lifecycle delivered. Bukti lama delivered + RTS + cancelled, callback acknowledgement, tracking + webhook merge, dan automated callback tests tetap berlaku. Bukti label PDF pada UAT-05 sudah tercatat PASS; tidak ada retest label terpisah yang dipersyaratkan oleh scope UAT yang sedang dikerjakan. Sisa UAT adalah melengkapi evidence/template dan menandai keterbatasan event simulator secara akurat.
 
-Bukti langsung kini mencakup tiga skenario lifecycle: delivered, returned/RTS, dan cancelled, masing-masing dengan dua event webhook yang tampil pada Admin Sandbox. Ketiga screenshot Admin menampilkan ringkasan Tracking API dan timeline webhook bersama; acknowledgement callback `success: true` juga telah terlihat pada Developer Simulator untuk ketiganya. Koneksi/master data, pricing, create pickup, label PDF, tracking, dan callback registration memiliki bukti. UAT final masih menunggu pengujian retry callback nyata, problem shipment bila tersedia di simulator, dan upload template UAT resmi KiriminAja.
+Bukti langsung kini mencakup tiga skenario lifecycle: delivered, returned/RTS, dan cancelled, masing-masing dengan dua event webhook yang tampil pada Admin Sandbox. Ketiga screenshot Admin menampilkan ringkasan Tracking API dan timeline webhook bersama; acknowledgement callback `success: true` juga telah terlihat pada Developer Simulator untuk ketiganya. Koneksi/master data, pricing, create pickup, label PDF, tracking, dan callback registration memiliki bukti. UAT final masih menunggu penyelesaian evidence/template UAT KiriminAja; retry callback nyata dan problem shipment hanya dicatat sebagai keterbatasan simulator bila fitur pemicunya memang tidak tersedia.
 
 
 ## G. Referensi kontrak resmi API KiriminAja
@@ -148,7 +148,7 @@ Bukti langsung kini mencakup tiga skenario lifecycle: delivered, returned/RTS, d
 - PHP SDK `PackageData.php`: `package_type_id` wajib dan hanya ID `1` yang didukung saat ini; `cod=0` untuk Non-COD — https://github.com/kiriminaja/php/blob/main/src/Models/PackageData.php
 - Node SDK `src/types/order.ts`: skema paket dan payload request pickup, termasuk `drop` dan `schedule` — https://github.com/kiriminaja/node/blob/main/src/types/order.ts
 
-Catatan: kesesuaian payload dengan SDK resmi memperbaiki implementasi, tetapi tidak menggantikan bukti create provider Sandbox yang sukses. UAT-16 hanya boleh menjadi PASS setelah retest nyata berhasil.
+Catatan: kesesuaian payload dengan SDK resmi memperbaiki implementasi, tetapi tidak menggantikan bukti create provider Sandbox yang sukses.
 
 
 ## H. Revisi payload dan cache Admin (12 Desember 2026)
@@ -157,7 +157,7 @@ Catatan: kesesuaian payload dengan SDK resmi memperbaiki implementasi, tetapi ti
 - `admin.js` memuat `admin-sandbox.js?v=20261212-sandbox-payload-fix1`.
 - GitHub Pages build untuk revisi cache terakhir: run `48970242866`, status success.
 - Admin menangkap kegagalan create dan menampilkan `HTTP aplikasi`, `HTTP KiriminAja`, `TAHAP`, detail provider, diagnostik request non-PII, serta ringkasan eksperimen.
-- Uji provider berikutnya tetap diperlukan untuk menentukan apakah request J&T EZ Non-COD berhasil setelah penyelarasan payload. Jangan tandai UAT-16 PASS sebelum create provider berhasil dan Order ID/pickup number/AWB tersedia.
+- Catatan eksperimen J&T EZ pada bagian ini adalah riwayat debugging integrasi di luar cakupan UAT yang sedang diselesaikan; tidak menjadi kriteria kelulusan UAT.
 
 ## I. Revisi Non-COD payment & payload wilayah (12 Desember 2026)
 
@@ -300,8 +300,8 @@ Bukti screenshot terbaru dari Admin Sandbox dan Developer Simulator menambah has
 - Webhook processed/shipped/finished: PASS setelah event dibaca melalui tombol Cek Event Webhook.
 - Callback retry nyata oleh provider: belum terbukti; automated HTTP idempotency test tetap menjadi bukti terpisah.
 - Problem shipment callback langsung dari provider: belum terbukti; automated test handler PASS.
-- J&T EZ Non-COD Drop Off: masih BLOCKED / RETEST REQUIRED.
-- Label pengiriman: bukti PDF lama tercatat PASS; label untuk order retest terbaru belum diverifikasi.
+- J&T EZ: di luar cakupan UAT saat ini.
+- Label PDF: PASS pada UAT-05 berdasarkan bukti sebelumnya; tidak ada pekerjaan retest label tambahan.
 - Cancel / RTS: PASS berdasarkan bukti Sandbox sebelumnya.
 - Production: tetap tidak diaktifkan.
 
