@@ -97,7 +97,7 @@ Perintah lokal untuk mengulang test:
 - Menggabungkan timeline webhook ke respons Tracking API.
 - Memperbaiki request pickup agar menggunakan endpoint SDK resmi `POST /api/mitra/v6.1/request_pickup` (SDK PHP KiriminAja dan Node SDK).
 - Memperbaiki `package_type_id` menjadi `1`, sesuai model PackageData SDK PHP KiriminAja yang menyatakan hanya ID `1` didukung saat ini.
-- Mengikuti `force_insurance` dari hasil pricing; jika kurir mewajibkan asuransi, `insurance_amount` mengikuti nominal dari provider meskipun pilihan asuransi opsional di form tidak diaktifkan. Jika nominal wajib tidak tersedia, create dihentikan sebelum request.
+- Revisi perilaku asuransi: pilihan Nonaktif tidak boleh ditimpa diam-diam oleh `force_insurance`. Jika layanan mewajibkan asuransi sementara admin memilih Nonaktif, Worker menolak create dengan pesan yang jelas; admin harus memilih layanan lain atau mengaktifkan asuransi secara sadar. `insurance_amount` hanya diisi jika asuransi dipilih secara eksplisit. Sebelum revisi ini, Worker mengikuti `force_insurance` dari pricing dan dapat menambahkan asuransi walau toggle Nonaktif; perilaku lama tersebut merupakan bug persetujuan biaya.
 - Membatasi nama pengirim/penerima dan alamat sesuai panjang field SDK; diagnostik create tidak menampilkan nomor telepon atau alamat uji.
 - Menyusun payload request_pickup melalui helper teruji: `platform_name: mitra`, `schedule` top-level, koordinat opsional hanya pada sender, serta tidak mengirim destination latitude/longitude yang tidak didefinisikan pada model paket SDK.
 - Mengganti kotak error Admin agar menampilkan HTTP aplikasi, HTTP provider, tahap, detail provider, diagnostik request non-PII, dan ringkasan eksperimen dalam JSON terformat.
