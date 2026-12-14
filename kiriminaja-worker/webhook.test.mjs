@@ -74,7 +74,7 @@ test("chooses the earliest unexpired schedule and ignores holidays or expired sl
 });
 
 test("uses KiriminAja official express pickup endpoint and supported package type",()=>{
- assert.equal(REQUEST_PICKUP_PATH,"/api/mitra/v6.1/request_pickup");
+ assert.equal(REQUEST_PICKUP_PATH,"/api/mitra/v6.2/request_pickup");
  assert.equal(SUPPORTED_PACKAGE_TYPE_ID,1);
 });
 
@@ -106,6 +106,16 @@ test("builds request_pickup payload with sender and destination subdistrict IDs 
  assert.equal(payload.packages[0].destination_latitude,undefined);
  assert.equal(payload.packages[0].destination_longitude,undefined);
  assert.deepEqual(payload.packages[0],{order_id:"FTRS-SBX-1234567890",destination_kelurahan_id:31561,package_type_id:1,cod:0,drop:true});
+});
+test("leaves Non-COD payment selection to the manual get_payment trigger, never KA Credit",()=>{
+ const payload=buildSandboxRequestPickupPayload({
+  sender:{address:"Jl. Uji nomor 1",phone:"081234567890",name:"FTRS Sandbox",zipcode:"55584",kecamatan_id:5789},
+  packageData:{order_id:"FTRS-SBX-1234567890",cod:0,item_value:149900,shipping_cost:6000},
+  schedule:"2026-12-14 08:00:00"
+ });
+ assert.equal(payload.packages[0].cod,0);
+ assert.equal(payload.payment_method,undefined);
+ assert.equal(payload.pin,undefined);
 });
 test("omits optional package items for the J&T compatibility experiment",()=>{
  const payload=buildSandboxRequestPickupPayload({
