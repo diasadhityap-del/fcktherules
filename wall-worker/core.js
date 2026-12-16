@@ -1,15 +1,18 @@
 /* Inti logika Dinding (grafiti + stiker): validasi gambar, aturan, penyimpanan SQLite, pembatasan unggahan.
    Dipakai oleh Durable Object di worker.js. Tidak bergantung API Cloudflare, sehingga bisa diuji di Node. */
 
-// Semua tembok luar yang bisa dilukis (kecuali lapangan, rumah poster, kafe) + papan stiker. Ukuran = 170,67 px per meter tembok.
+// Semua tembok luar yang bisa dilukis (termasuk 3 tembok lapangan; kecuali rumah poster, kafe) + papan stiker. Ukuran = 170,67 px per meter tembok.
 // id hanya huruf kecil (rute /v1/walls/:wall). Harus sama dengan SURF/BOARDS di game (outdoor.js); ada uji yang membandingkan.
-const G = (W, H) => ({ W, H, kinds: ['graffiti'], maxW: 2048, maxH: H, maxPieces: 1500 }), S = { W: 1024, H: 1536, kinds: ['sticker'], maxW: 1024, maxH: 1536, maxPieces: 400 };
+const G = (W, H) => ({ W, H, kinds: ['graffiti', 'erase'], maxW: 2048, maxH: H, maxPieces: 1500 }), S = { W: 1024, H: 1536, kinds: ['sticker'], maxW: 1024, maxH: 1536, maxPieces: 400 };
 export const WALLS = {
   outdoor: G(4845, 785),   // tembok utara (belakang), 28,4 m
   east: G(4342, 785),      // tembok timur, 25,4 m
   south: G(2026, 785),     // tembok selatan di halaman timur, 11,9 m
   back: G(2733, 751),      // dinding belakang (utara) toko, 16 m
   side: G(2557, 751),      // dinding samping (timur) toko, 15 m
+  fieldw: G(2739, 785),    // tembok barat lapangan, 16 m
+  fields: G(1403, 785),    // tembok selatan lapangan, 8,2 m
+  fielde: G(2558, 751),    // tembok timur lapangan (sisi barat toko), 15 m
   sticker: { ...S },       // papan kaca di rumah poster
   stikera: { ...S }, stikerb: { ...S }, stikerc: { ...S }   // tiga area stiker di luar
 };
@@ -61,7 +64,7 @@ export function validateUpload(wallId, body, bytes) {
   if ([x, y, w, h, rot].some(Number.isNaN)) return err(400, 'Posisi atau ukuran tidak valid.');
   if (w < 4 || h < 4 || w > wall.maxW || h > wall.maxH) return err(400, 'Ukuran gambar di dinding di luar batas.');
   if (x < -0.5 || y < -0.5 || x + w > wall.W + 0.5 || y + h > wall.H + 0.5) return err(400, 'Gambar harus berada di dalam dinding.');
-  if (body.kind === 'graffiti' ? rot !== 0 : (rot < -180 || rot > 180)) return err(400, 'Rotasi tidak valid.');
+  if (body.kind !== 'sticker' ? rot !== 0 : (rot < -180 || rot > 180)) return err(400, 'Rotasi tidak valid.');
   if (!bytes) return err(400, 'Gambar tidak terbaca.');
   if (bytes.length > LIMITS.maxBytes) return err(413, 'Ukuran file terlalu besar.');
   const img = parseImage(bytes);
@@ -147,7 +150,7 @@ export class WallStore {
   adminList({ wall, kind, status, limit = 60, before } = {}) {
     const w = [], b = [];
     if (wall && WALLS[wall]) { w.push('wall=?'); b.push(wall); }
-    if (kind && ['graffiti', 'sticker'].includes(kind)) { w.push('kind=?'); b.push(kind); }               // semua tembok sekaligus (tab admin)
+    if (kind && ['graffiti', 'sticker'].includes(kind)) { if (kind === 'graffiti') w.push("kind IN ('graffiti','erase')"); else { w.push('kind=?'); b.push(kind); } }               // semua tembok sekaligus (tab admin)
     if (status && ['visible', 'pending', 'deleted'].includes(status)) { w.push('status=?'); b.push(status); }
     if (before) { w.push('seq<?'); b.push(Number(before)); }
     const lim = Math.max(1, Math.min(200, Number(limit) || 60));
