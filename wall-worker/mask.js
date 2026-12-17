@@ -1,19 +1,8 @@
-/* mask.js - peta transparansi (alpha) tiap lapisan dan uji "tertutup total". Murni (tanpa API Cloudflare), bisa diuji di Node.
-   Cara kerja:
-   - Tiap lapisan yang diunggah dibaca piksel alpha-nya di server (bukan klaim klien), lalu diringkas jadi dua peta bit per blok B x B satuan dinding:
-       am ("ada")  = ada piksel yang terlihat (alpha >= A_SEE) di blok itu      -> blok yang masih harus ditutup
-       fm ("penuh") = SEMUA piksel di blok itu pekat (alpha >= A_FULL)           -> blok yang bisa menutup lapisan di bawahnya
-   - Lapisan P dianggap tertutup total bila setiap blok "ada" miliknya (5 titik uji per blok) jatuh di blok "penuh" lapisan yang lebih baru.
-   - Selalu condong ke AMAN: bila ragu (format tak terbaca, WEBP, PNG aneh) lapisan itu dianggap "tidak menutup apa pun" dan "terlihat di seluruh kotaknya",
-     jadi tidak pernah ikut menghapus lapisan lain dan hanya terhapus bila kotaknya tertutup seluruhnya oleh lapisan yang terbaca. */
-export const B = 4;          // sisi blok (satuan dinding; 1 satuan = sekitar 0,6 cm)
-export const A_SEE = 8;      // alpha >= 8/255 dianggap terlihat
-export const A_FULL = 250;   // alpha >= 250/255 dianggap menutup penuh
-const SAMPLE = [[.5, .5], [.06, .06], [.94, .06], [.06, .94], [.94, .94]];   // titik uji di dalam blok (pecahan lebar/tinggi blok)
-
-export const getBit = (a, k) => (a[k >> 3] >> (k & 7)) & 1;
-const setBit = (a, k) => { a[k >> 3] |= 1 << (k & 7); };
-export const gridOf = p => ({ cols: Math.max(1, Math.ceil(p.w / B)), rows: Math.max(1, Math.ceil(p.h / B)) });
+/* mask.js - baca transparansi (alpha) PNG dan uji "tertutup 100%" PER PIKSEL. Murni (tanpa API Cloudflare), bisa diuji di Node.
+   - Tiap piksel lapisan lama dicek: sisa yang masih terlihat = alpha-nya x (1 - alpha) semua lapisan di atasnya (termasuk penghapus).
+     Sisa >= A_SEE di SATU piksel saja = masih terlihat = TIDAK dihapus.
+   - Format tak terbaca (WEBP, PNG aneh): tidak menutup apa pun, dan dianggap pekat di seluruh kotaknya (condong ke aman). */
+export const A_SEE = 8;      // sisa < 8/255 (+-3%) tidak terlihat mata
 
 /* ---------- baca alpha PNG ---------- */
 const u32 = (b, i) => ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
@@ -72,70 +61,50 @@ export async function decodePngAlpha(b) {
   } catch { return null; }
 }
 
-/* alpha gambar (iw x ih) yang dipasang di kotak lapisan (pw x ph satuan dinding) -> peta bit per blok */
-export function buildMask(alpha, iw, ih, pw, ph) {
-  const { cols, rows } = gridOf({ w: pw, h: ph }), n = cols * rows, am = new Uint8Array((n + 7) >> 3), fm = new Uint8Array((n + 7) >> 3);
-  let nSee = 0, nFull = 0;
-  for (let j = 0; j < rows; j++) {
-    const py0 = Math.min(ih - 1, Math.floor(j * B / ph * ih)), py1 = Math.min(ih, Math.max(py0 + 1, Math.ceil(Math.min(ph, (j + 1) * B) / ph * ih)));
-    for (let i = 0; i < cols; i++) {
-      const px0 = Math.min(iw - 1, Math.floor(i * B / pw * iw)), px1 = Math.min(iw, Math.max(px0 + 1, Math.ceil(Math.min(pw, (i + 1) * B) / pw * iw)));
-      let see = false, full = true;
-      for (let y = py0; y < py1 && (!see || full); y++) { const r = y * iw; for (let x = px0; x < px1; x++) { const a = alpha[r + x]; if (a >= A_SEE) see = true; if (a < A_FULL) full = false; } }
-      const k = j * cols + i; if (see) { setBit(am, k); nSee++; } if (full) { setBit(fm, k); nFull++; }
-    }
-  }
-  // gambar yang tampak kosong sama sekali dianggap "tak terbaca" (jangan sampai salah baca menghapus karya): am = null = terlihat di semua blok
-  return { am: nSee === 0 || nSee === n ? null : am, fm: nFull === 0 ? null : fm };
-}
-
-/* Analisis satu unggahan. p = { w, h } ukuran kotaknya di dinding. Hasil { mk:1, am, fm } (am/fm bisa null = tak diketahui, aman). */
-export async function analyzeImage(bytes, p) {
-  const img = bytes && bytes[0] === 0x89 ? await decodePngAlpha(bytes) : null;
-  if (!img || !(p.w > 0) || !(p.h > 0)) return { mk: 1, am: null, fm: null };
-  return { mk: 1, ...buildMask(img.alpha, img.w, img.h, p.w, p.h) };
-}
-
 /* ---------- geometri lapisan ---------- */
 const rad = d => d * Math.PI / 180;
 export function prep(r) {                           // tambahkan kosinus/sinus + kotak luar (lingkaran luar bila diputar)
   const o = { ...r }; o.rot = r.rot || 0; o.c = Math.cos(rad(o.rot)); o.s = Math.sin(rad(o.rot));
   if (o.rot) { const d = Math.hypot(o.w, o.h), cx = o.x + o.w / 2, cy = o.y + o.h / 2; o.b = [cx - d / 2, cy - d / 2, cx + d / 2, cy + d / 2]; } else o.b = [o.x, o.y, o.x + o.w, o.y + o.h];
-  o.cols = Math.max(1, Math.ceil(o.w / B)); return o;
+  return o;
 }
 export const overlaps = (a, b) => a.b[0] < b.b[2] && a.b[2] > b.b[0] && a.b[1] < b.b[3] && a.b[3] > b.b[1];
-function toWall(p, lx, ly) { const dx = lx - p.w / 2, dy = ly - p.h / 2; return [p.x + p.w / 2 + dx * p.c - dy * p.s, p.y + p.h / 2 + dx * p.s + dy * p.c]; }
-function toLocal(p, wx, wy) { const dx = wx - p.x - p.w / 2, dy = wy - p.y - p.h / 2; return [dx * p.c + dy * p.s + p.w / 2, -dx * p.s + dy * p.c + p.h / 2]; }
-function at(q, bits, wx, wy, dflt) {                // titik dinding (wx, wy) jatuh di blok bernilai 1 pada peta bits milik lapisan q?
-  const [lx, ly] = toLocal(q, wx, wy); if (lx < 0 || ly < 0 || lx >= q.w || ly >= q.h) return false;
-  return bits ? getBit(bits, Math.floor(ly / B) * q.cols + Math.floor(lx / B)) === 1 : dflt;
-}
-const blockPoints = (P, i, j) => { const x0 = i * B, x1 = Math.min(P.w, x0 + B), y0 = j * B, y1 = Math.min(P.h, y0 + B); return SAMPLE.map(([fx, fy]) => toWall(P, x0 + (x1 - x0) * fx, y0 + (y1 - y0) * fy)); };
 
-/* Apakah lapisan P (bukan penghapus) sudah tertutup total oleh lapisan yang lebih baru di `alive`? ml(piece) -> { am, fm } (bit atau null). */
-export function isHidden(P, alive, ml) {
-  const pm = ml(P), { cols, rows } = gridOf(P);
-  const cand = []; for (const q of alive) if (q.seq > P.seq && overlaps(P, q)) { const m = ml(q); if (m.fm) cand.push([q, m.fm]); }
-  for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-    if (pm.am && !getBit(pm.am, j * cols + i)) continue;
-    if (!cand.length) return false;
-    for (const [wx, wy] of blockPoints(P, i, j)) if (!cand.some(([q, f]) => at(q, f, wx, wy, false))) return false;
+/* alpha lapisan q di titik dinding (wx, wy), 0..255. img null = tak terbaca -> nilai `unknown` di dalam kotaknya */
+function alphaAt(q, img, wx, wy, unknown) {
+  const dx = wx - q.x - q.w / 2, dy = wy - q.y - q.h / 2, lx = dx * q.c + dy * q.s + q.w / 2, ly = -dx * q.s + dy * q.c + q.h / 2;
+  if (lx < 0 || ly < 0 || lx >= q.w || ly >= q.h) return 0;
+  return img ? img.alpha[Math.floor(ly / q.h * img.h) * img.w + Math.floor(lx / q.w * img.w)] : unknown;
+}
+/* Adakah titik di P yang sisa terlihatnya (setelah ditutup `above`) lolos uji `hit(sisa, wx, wy)`? get(lapisan) -> Promise<img|null> */
+async function anyPoint(P, above, get, hit) {
+  const pi = await get(P), covers = [];
+  for (const q of above) if (overlaps(P, q)) { const img = await get(q); if (img) covers.push([q, img]); }
+  const iw = pi ? pi.w : Math.ceil(P.w), ih = pi ? pi.h : Math.ceil(P.h);
+  // bila penutup beresolusi lebih rapat dari P, tiap piksel P diuji di beberapa titik agar celah halus tidak terlewat
+  const dens = Math.max(iw / P.w, ...covers.map(([q, m]) => m.w / q.w)), n = Math.min(3, Math.max(1, Math.ceil(dens / (iw / P.w) - 0.01)));
+  for (let y = 0; y < ih * n; y++) for (let x = 0; x < iw * n; x++) {
+    let left = pi ? pi.alpha[Math.floor(y / n) * iw + Math.floor(x / n)] : 255;
+    if (left < A_SEE) continue;
+    const dx = (x + .5) / (iw * n) * P.w - P.w / 2, dy = (y + .5) / (ih * n) * P.h - P.h / 2;
+    const wx = P.x + P.w / 2 + dx * P.c - dy * P.s, wy = P.y + P.h / 2 + dx * P.s + dy * P.c;
+    for (const [q, m] of covers) { left *= 1 - alphaAt(q, m, wx, wy, 0) / 255; if (left < A_SEE) break; }
+    if (left >= A_SEE && hit(left, wx, wy)) return true;
   }
-  return true;
+  return false;
 }
-
-/* Apakah penghapus E (kind 'erase') masih berguna? Berguna bila ada bagian lapisan lama yang terlihat lalu dihapus olehnya
-   (titik itu tidak sudah tertutup lapisan lain yang lebih baru dari lapisan lama tersebut). */
-export function eraseNeeded(E, alive, ml) {
-  const em = ml(E);
+/* Apakah lapisan P sudah tertutup 100% oleh lapisan yang lebih baru di `alive`? */
+export async function isHidden(P, alive, get) {
+  const above = alive.filter(q => q.seq > P.seq && overlaps(P, q));
+  return above.length > 0 && !(await anyPoint(P, above, get, () => true));
+}
+/* Apakah penghapus E masih berguna (masih menghapus sesuatu yang kalau tidak, akan terlihat)? */
+export async function eraseNeeded(E, alive, get) {
+  const em = await get(E);
   for (const P of alive) {
     if (P === E || P.kind === 'erase' || P.seq >= E.seq || !overlaps(P, E)) continue;
-    const pm = ml(P), { cols, rows } = gridOf(P), cand = [];
-    for (const q of alive) if (q !== E && q.seq > P.seq && overlaps(P, q)) { const m = ml(q); if (m.fm) cand.push([q, m.fm]); }
-    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-      if (pm.am && !getBit(pm.am, j * cols + i)) continue;
-      for (const [wx, wy] of blockPoints(P, i, j)) if (at(E, em.am, wx, wy, true) && !cand.some(([q, f]) => at(q, f, wx, wy, false))) return true;
-    }
+    const above = alive.filter(q => q !== E && q.seq > P.seq);
+    if (await anyPoint(P, above, get, (left, wx, wy) => left * alphaAt(E, em, wx, wy, 255) / 255 >= A_SEE)) return true;
   }
   return false;
 }

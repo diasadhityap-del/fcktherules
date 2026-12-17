@@ -10,31 +10,28 @@
         (lihat mask.js). Salinan gambar di cache tepi Cloudflare ikut dihapus (id yang dibuang dikembalikan oleh Durable Object). */
 import { DurableObject } from 'cloudflare:workers';
 import { WallStore, WALLS, b64ToBytes, shortHash } from './core.js';
-import { analyzeImage } from './mask.js';
 
 export class WallDO extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env); this.ctx = ctx; this.s = new WallStore(ctx.storage.sql);
-    if (this.s.needMaskCount() > 0) ctx.storage.setAlarm(Date.now() + 200).catch(() => { });   // lapisan lama dianalisis bertahap di latar belakang
+    this.queue = Promise.resolve();
+    if (this.s.kvGet('pruneVer') !== '2') ctx.storage.setAlarm(Date.now() + 200).catch(() => { });   // sekali: sapu ulang dengan cek per piksel
   }
-  /* Alarm: analisis 8 lapisan lama per putaran; bila sudah habis, sapu semua dinding sekali (buang yang sudah tertutup total). */
-  async alarm() {
-    const rows = this.s.needMask(8);
-    for (const r of rows) { const d = this.s.rawData(r.id); this.s.setMask(r.id, d ? await analyzeImage(d, r) : { mk: 1, am: null, fm: null }); }
-    if (rows.length === 8 && this.s.needMaskCount() > 0) await this.ctx.storage.setAlarm(Date.now() + 500); else this.s.sweepAll();
-  }
+  /* semua perubahan dinding diantre satu per satu, supaya pemeriksaan tidak berbarengan dengan penghapusan lain */
+  run(fn) { const r = this.queue.then(fn); this.queue = r.catch(() => { }); return r; }
+  alarm() { return this.run(async () => { this.s.kvSet('pruneVer', '2'); if (this.s.settings().autoPrune) await this.s.sweepAll(); }); }
   manifest(wall, rev) { return this.s.manifest(wall, rev); }
   image(id) { return this.s.image(id); }
   adminImage(id) { return this.s.adminImage(id); }
   async add(wall, body, bytes, who) {
     const g = this.s.gate(wall, body, bytes, who); if (!g.ok) return g;       // tolak dulu yang tak sah sebelum menghabiskan CPU untuk membaca piksel
-    return this.s.insert(wall, g, bytes, who, await analyzeImage(bytes, g.v.piece));
+    return this.run(() => this.s.insert(wall, g, bytes, who));
   }
   adminList(o) { return this.s.adminList(o); }
-  remove(id) { return this.s.remove(id); }
-  approve(id) { return this.s.approve(id); }
-  removeByAuthor(by) { return this.s.removeByAuthor(by); }
-  sweep() { return { ok: true, gone: this.s.sweepAll() }; }
+  remove(id) { return this.run(() => this.s.remove(id)); }
+  approve(id) { return this.run(() => this.s.approve(id)); }
+  removeByAuthor(by) { return this.run(() => this.s.removeByAuthor(by)); }
+  sweep(dry) { return this.run(async () => ({ ok: true, gone: await this.s.sweepAll(dry) })); }
   ban(by, why) { this.s.ban(by, why); return { ok: true }; }
   unban(by) { this.s.unban(by); return { ok: true }; }
   bans() { return this.s.bans(); }
@@ -106,7 +103,7 @@ export default {
       if (req.method === 'DELETE' && (m = /^\/v1\/admin\/pieces\/([a-f0-9]{16})$/.exec(path))) { const r = await stub.remove(m[1]); if (r.ok) purge(r.gone); return r.ok ? json({ ok: true }) : fail(r.status, r.message); }
       if (req.method === 'POST' && (m = /^\/v1\/admin\/pieces\/([a-f0-9]{16})\/approve$/.exec(path))) { const r = await stub.approve(m[1]); if (r.ok) purge(r.gone); return r.ok ? json({ ok: true }) : fail(r.status, r.message); }
       if (req.method === 'POST' && (m = /^\/v1\/admin\/authors\/([a-f0-9]{12})\/remove$/.exec(path))) { const r = await stub.removeByAuthor(m[1]); purge(r.gone); return json({ ok: true, removed: r.removed }); }
-      if (req.method === 'POST' && path === '/v1/admin/sweep') { const r = await stub.sweep(); purge(r.gone); return json({ ok: true, removed: r.gone.length }); }
+      if (req.method === 'POST' && path === '/v1/admin/sweep') { const dry = url.searchParams.get('dry') === '1', r = await stub.sweep(dry); if (!dry) purge(r.gone); return json({ ok: true, dry, removed: r.gone.length }); }
       if (req.method === 'POST' && (m = /^\/v1\/admin\/authors\/([a-f0-9]{12})\/ban$/.exec(path))) return json(await stub.ban(m[1], url.searchParams.get('why') || ''));
       if (req.method === 'DELETE' && (m = /^\/v1\/admin\/authors\/([a-f0-9]{12})\/ban$/.exec(path))) return json(await stub.unban(m[1]));
       if (req.method === 'GET' && path === '/v1/admin/bans') return json({ bans: await stub.bans() });
