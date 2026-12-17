@@ -2,7 +2,7 @@
    Dipakai oleh Durable Object di worker.js. Tidak bergantung API Cloudflare, sehingga bisa diuji di Node.
    v39: hapus = hapus PERMANEN (baris dibuang, tanpa status "deleted"); lapisan yang tertutup total otomatis dibuang (mask.js);
         luas satu stiker maksimal 50% luas papan. */
-import { prep, overlaps, isHidden, eraseNeeded, decodePngAlpha } from './mask.js';
+import { prep, overlaps, isHidden, eraseNeeded } from './mask.js';
 
 // Semua tembok luar yang bisa dilukis (termasuk 3 tembok lapangan; kecuali rumah poster, kafe) + papan stiker. Ukuran = 170,67 px per meter tembok.
 // id hanya huruf kecil (rute /v1/walls/:wall). Harus sama dengan SURF/BOARDS di game (outdoor.js); ada uji yang membandingkan.
@@ -147,52 +147,56 @@ export class WallStore {
     if (cnt >= WALLS[wallId].maxPieces) return err(409, 'Dinding sudah penuh. Hubungi admin.');
     return { ok: true, v, st };
   }
-  /* Simpan unggahan yang sudah lolos gate(). */
-  async insert(wallId, g, bytes, who) {
+  /* Simpan unggahan yang sudah lolos gate(). mask = hasil analyzeImage (mask.js); tanpa mask = tak diketahui (aman: tidak menutup apa pun). */
+  insert(wallId, g, bytes, who, mask) {
     const id = crypto.randomUUID().replace(/-/g, '').slice(0, 16), status = g.st.approval ? 'pending' : 'visible';
     const buf = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer : bytes.slice().buffer;
-    const p = g.v.piece;
-    this.q('INSERT INTO pieces(id,wall,kind,x,y,w,h,rot,mime,bytes,status,t,by,ip,data) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      id, wallId, p.kind, p.x, p.y, p.w, p.h, p.rot, g.v.img.mime, bytes.length, status, this.now(), who.dev, who.ip, buf);
+    const ab = u => u ? u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) : null;
+    const p = g.v.piece, m = mask || {};
+    this.q('INSERT INTO pieces(id,wall,kind,x,y,w,h,rot,mime,bytes,status,t,by,ip,data,mk,am,fm) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      id, wallId, p.kind, p.x, p.y, p.w, p.h, p.rot, g.v.img.mime, bytes.length, status, this.now(), who.dev, who.ip, buf, mask ? 1 : null, ab(m.am), ab(m.fm));
     this.rateHit(who.ip, who.dev);
     if (status === 'visible') this.bump(wallId);
     const seq = this.q('SELECT seq FROM pieces WHERE id=?', id)[0].seq;
-    const gone = status === 'visible' && this.settings().autoPrune ? await this.prune(wallId, id) : [];
+    const gone = status === 'visible' && this.settings().autoPrune ? this.prune(wallId, id) : [];           // yang kini tertutup total langsung dibuang permanen
     return { ok: true, id, seq, status, gone };
   }
-  async add(wallId, body, bytes, who) {
+  add(wallId, body, bytes, who, mask) {
     const g = this.gate(wallId, body, bytes, who);
-    return g.ok ? this.insert(wallId, g, bytes, who) : g;
+    return g.ok ? this.insert(wallId, g, bytes, who, mask) : g;
   }
 
-  /* ---- lapisan yang tertutup 100% dibuang PERMANEN (baris + gambar), tanpa jejak ---- */
-  /* seedId = lapisan yang baru tampil: hanya lapisan di bawahnya yang beririsan diperiksa. Kosong = periksa seluruh dinding.
-     dry = hanya menghitung, tidak menghapus. Mengembalikan daftar id. */
-  async prune(wallId, seedId, dry = false) {
+  /* ---- pembersihan otomatis: lapisan yang sudah tertutup total dibuang PERMANEN (baris + gambar + peta), tanpa jejak ---- */
+  maskOf(id) {
+    const r = this.q('SELECT mk,am,fm FROM pieces WHERE id=?', String(id))[0] || {};
+    const u = v => v ? new Uint8Array(v) : null;
+    return r.mk ? { am: u(r.am), fm: u(r.fm) } : { am: null, fm: null };   // belum dianalisis = tak diketahui (aman)
+  }
+  /* seedId = lapisan yang baru tampil (baru diunggah / baru disetujui): hanya lapisan di bawahnya yang beririsan diperiksa.
+     seedId kosong = sapu seluruh dinding. Mengembalikan daftar id yang dibuang. */
+  prune(wallId, seedId, dry = false) {
     const rows = this.q('SELECT seq,id,kind,x,y,w,h,rot FROM pieces WHERE wall=? AND status=? ORDER BY seq', wallId, 'visible').map(prep);
     const seed = seedId ? rows.find(r => r.id === seedId) : null;
     if (!rows.length || (seedId && !seed)) return [];
     const alive = rows.slice(), gone = [], cache = new Map();
-    let px = 0;
-    const get = async r => {                               // alpha dibaca dari gambar asli; cache dibatasi agar hemat memori
-      if (cache.has(r.id)) return cache.get(r.id);
-      const d = this.rawData(r.id), img = d && d[0] === 0x89 ? await decodePngAlpha(d) : null;
-      if (img) { px += img.alpha.length; for (const [k, v] of cache) { if (px <= 24e6) break; cache.delete(k); if (v) px -= v.alpha.length; } }
-      cache.set(r.id, img); return img;
-    };
+    const ml = r => { let m = cache.get(r.id); if (!m) { m = this.maskOf(r.id); cache.set(r.id, m); } return m; };
     const kill = r => { alive.splice(alive.indexOf(r), 1); gone.push(r); };
-    // 1) grafiti / stiker yang tertutup 100% (terbaru diperiksa dulu)
+    // 1) grafiti / stiker yang tertutup total oleh lapisan yang lebih baru (terbaru diperiksa dulu)
     const cands = alive.filter(r => r.kind !== 'erase' && (!seed || (r.seq <= seed.seq && overlaps(r, seed)))).sort((a, b) => b.seq - a.seq);
-    for (const r of cands) if (await isHidden(r, alive, get)) kill(r);
+    for (const r of cands) if (isHidden(r, alive, ml)) kill(r);
     // 2) penghapus (erase) yang sudah tidak menghapus apa pun
     const area = seed ? [seed, ...gone] : null;
     const ers = alive.filter(r => r.kind === 'erase' && (!area || area.some(z => overlaps(z, r)))).sort((a, b) => b.seq - a.seq);
-    for (const e of ers) if (!(await eraseNeeded(e, alive, get))) kill(e);
+    for (const e of ers) if (!eraseNeeded(e, alive, ml)) kill(e);
     if (gone.length && !dry) { gone.forEach(r => this.q('DELETE FROM pieces WHERE id=?', r.id)); this.bump(wallId); }
     return gone.map(r => r.id);
   }
-  async sweepAll(dry = false) { const gone = []; for (const w of Object.keys(WALLS)) gone.push(...await this.prune(w, null, dry)); return gone; }
+  sweepAll(dry = false) { const gone = []; for (const w of Object.keys(WALLS)) gone.push(...this.prune(w, null, dry)); return gone; }
+  /* lapisan lama (dari versi sebelum v39) belum punya peta: dianalisis bertahap oleh Worker */
+  needMask(limit = 10) { return this.q('SELECT id,wall,w,h FROM pieces WHERE mk IS NULL LIMIT ?', limit); }
+  needMaskCount() { return this.q('SELECT COUNT(*) AS n FROM pieces WHERE mk IS NULL')[0].n; }
   rawData(id) { const r = this.q('SELECT data FROM pieces WHERE id=?', String(id)); return r.length && r[0].data ? new Uint8Array(r[0].data) : null; }
+  setMask(id, m) { const ab = u => u ? u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) : null; this.q('UPDATE pieces SET mk=1, am=?, fm=? WHERE id=?', ab(m.am), ab(m.fm), String(id)); }
 
   adminList({ wall, kind, status, limit = 60, before } = {}) {
     const w = [], b = [];
@@ -214,11 +218,11 @@ export class WallStore {
     if (r[0].status === 'visible') this.bump(r[0].wall);
     return { ok: true, gone: [String(id)] };
   }
-  async approve(id) {
+  approve(id) {
     const r = this.q('SELECT wall,status FROM pieces WHERE id=?', String(id));
     if (!r.length || r[0].status !== 'pending') return { ok: false, status: 404, message: 'Tidak ada yang menunggu persetujuan.' };
     this.q('UPDATE pieces SET status=? WHERE id=?', 'visible', String(id)); this.bump(r[0].wall);
-    return { ok: true, gone: this.settings().autoPrune ? await this.prune(r[0].wall, String(id)) : [] };
+    return { ok: true, gone: this.settings().autoPrune ? this.prune(r[0].wall, String(id)) : [] };
   }
   removeByAuthor(devH) {
     const rows = this.q('SELECT id,wall,status FROM pieces WHERE by=?', devH);
