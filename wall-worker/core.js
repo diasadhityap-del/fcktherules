@@ -1,5 +1,8 @@
 /* Inti logika Dinding (grafiti + stiker): validasi gambar, aturan, penyimpanan SQLite, pembatasan unggahan.
-   Dipakai oleh Durable Object di worker.js. Tidak bergantung API Cloudflare, sehingga bisa diuji di Node. */
+   Dipakai oleh Durable Object di worker.js. Tidak bergantung API Cloudflare, sehingga bisa diuji di Node.
+   v39: hapus = hapus PERMANEN (baris dibuang, tanpa status "deleted"); lapisan yang tertutup total otomatis dibuang (mask.js);
+        luas satu stiker maksimal 50% luas papan. */
+import { prep, overlaps, isHidden, eraseNeeded } from './mask.js';
 
 // Semua tembok luar yang bisa dilukis (termasuk 3 tembok lapangan; kecuali rumah poster, kafe) + papan stiker. Ukuran = 170,67 px per meter tembok.
 // id hanya huruf kecil (rute /v1/walls/:wall). Harus sama dengan SURF/BOARDS di game (outdoor.js); ada uji yang membandingkan.
@@ -16,6 +19,7 @@ export const WALLS = {
   sticker: { ...S },       // papan kaca di rumah poster
   stikera: { ...S }, stikerb: { ...S }, stikerc: { ...S }   // tiga area stiker di luar
 };
+export const STICKER_MAX = 0.5;   // luas satu stiker maksimal 50% luas papan (harus sama dengan sticker.js di game)
 export const LIMITS = { maxBytes: 350000, maxDim: 2048, maxArea: 2048 * 1024, minDim: 2 };
 // aturan unggahan: [kunci, jendela (ms), maksimal]
 export const RATE = {
@@ -63,6 +67,7 @@ export function validateUpload(wallId, body, bytes) {
   const x = num(body.x), y = num(body.y), w = num(body.w), h = num(body.h), rot = body.rot == null ? 0 : num(body.rot);
   if ([x, y, w, h, rot].some(Number.isNaN)) return err(400, 'Posisi atau ukuran tidak valid.');
   if (w < 4 || h < 4 || w > wall.maxW || h > wall.maxH) return err(400, 'Ukuran gambar di dinding di luar batas.');
+  if (body.kind === 'sticker' && w * h > wall.W * wall.H * STICKER_MAX + 1e-6) return err(400, 'Stiker terlalu besar: maksimal 50% luas papan.');
   if (x < -0.5 || y < -0.5 || x + w > wall.W + 0.5 || y + h > wall.H + 0.5) return err(400, 'Gambar harus berada di dalam dinding.');
   if (body.kind !== 'sticker' ? rot !== 0 : (rot < -180 || rot > 180)) return err(400, 'Rotasi tidak valid.');
   if (!bytes) return err(400, 'Gambar tidak terbaca.');
@@ -77,7 +82,9 @@ export class WallStore {
   constructor(sql, now = () => Date.now()) { this.sql = sql; this.now = now; this.init(); }
   q(text, ...b) { return this.sql.exec(text, ...b).toArray(); }
   init() {
-    this.q(`CREATE TABLE IF NOT EXISTS pieces(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, wall TEXT, kind TEXT, x REAL, y REAL, w REAL, h REAL, rot REAL, mime TEXT, bytes INTEGER, status TEXT, t INTEGER, by TEXT, ip TEXT, data BLOB)`);
+    this.q(`CREATE TABLE IF NOT EXISTS pieces(seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT UNIQUE, wall TEXT, kind TEXT, x REAL, y REAL, w REAL, h REAL, rot REAL, mime TEXT, bytes INTEGER, status TEXT, t INTEGER, by TEXT, ip TEXT, data BLOB, mk INTEGER, am BLOB, fm BLOB)`);
+    for (const c of ['mk INTEGER', 'am BLOB', 'fm BLOB']) { try { this.q(`ALTER TABLE pieces ADD COLUMN ${c}`); } catch { /* kolom sudah ada */ } }   // basis data lama
+    this.q(`DELETE FROM pieces WHERE status=?`, 'deleted');            // sisa hapus-lunak versi lama: dibuang total
     this.q(`CREATE INDEX IF NOT EXISTS pieces_wall ON pieces(wall, status, seq)`);
     this.q(`CREATE INDEX IF NOT EXISTS pieces_by ON pieces(by)`);
     this.q(`CREATE TABLE IF NOT EXISTS kv(k TEXT PRIMARY KEY, v TEXT)`);
@@ -126,7 +133,8 @@ export class WallStore {
   unban(devH) { this.q('DELETE FROM bans WHERE by=?', devH); }
   bans() { return this.q('SELECT by,t,why FROM bans ORDER BY t DESC LIMIT 200'); }
 
-  add(wallId, body, bytes, who) {
+  /* Pemeriksaan sebelum unggahan diproses (murah): bentuk gambar, kunci, blokir, batas unggah, dinding penuh. */
+  gate(wallId, body, bytes, who) {
     const v = validateUpload(wallId, body, bytes);
     if (!v.ok) return v;
     const st = this.settings();
@@ -136,49 +144,92 @@ export class WallStore {
     if (!rc.ok) return { ok: false, status: 429, message: 'Terlalu banyak unggahan. Tunggu sebentar lalu coba lagi.', retryMs: rc.retryMs };
     const cnt = this.q('SELECT COUNT(*) AS n FROM pieces WHERE wall=? AND status IN (?,?)', wallId, 'visible', 'pending')[0].n;
     if (cnt >= WALLS[wallId].maxPieces) return err(409, 'Dinding sudah penuh. Hubungi admin.');
-    const id = crypto.randomUUID().replace(/-/g, '').slice(0, 16), status = st.approval ? 'pending' : 'visible';
+    return { ok: true, v, st };
+  }
+  /* Simpan unggahan yang sudah lolos gate(). mask = hasil analyzeImage (mask.js); tanpa mask = tak diketahui (aman: tidak menutup apa pun). */
+  insert(wallId, g, bytes, who, mask) {
+    const id = crypto.randomUUID().replace(/-/g, '').slice(0, 16), status = g.st.approval ? 'pending' : 'visible';
     const buf = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer : bytes.slice().buffer;
-    const p = v.piece;
-    this.q('INSERT INTO pieces(id,wall,kind,x,y,w,h,rot,mime,bytes,status,t,by,ip,data) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      id, wallId, p.kind, p.x, p.y, p.w, p.h, p.rot, v.img.mime, bytes.length, status, this.now(), who.dev, who.ip, buf);
+    const ab = u => u ? u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) : null;
+    const p = g.v.piece, m = mask || {};
+    this.q('INSERT INTO pieces(id,wall,kind,x,y,w,h,rot,mime,bytes,status,t,by,ip,data,mk,am,fm) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      id, wallId, p.kind, p.x, p.y, p.w, p.h, p.rot, g.v.img.mime, bytes.length, status, this.now(), who.dev, who.ip, buf, mask ? 1 : null, ab(m.am), ab(m.fm));
     this.rateHit(who.ip, who.dev);
     if (status === 'visible') this.bump(wallId);
     const seq = this.q('SELECT seq FROM pieces WHERE id=?', id)[0].seq;
-    return { ok: true, id, seq, status };
+    const gone = status === 'visible' ? this.prune(wallId, id) : [];           // yang kini tertutup total langsung dibuang permanen
+    return { ok: true, id, seq, status, gone };
   }
+  add(wallId, body, bytes, who, mask) {
+    const g = this.gate(wallId, body, bytes, who);
+    return g.ok ? this.insert(wallId, g, bytes, who, mask) : g;
+  }
+
+  /* ---- pembersihan otomatis: lapisan yang sudah tertutup total dibuang PERMANEN (baris + gambar + peta), tanpa jejak ---- */
+  maskOf(id) {
+    const r = this.q('SELECT mk,am,fm FROM pieces WHERE id=?', String(id))[0] || {};
+    const u = v => v ? new Uint8Array(v) : null;
+    return r.mk ? { am: u(r.am), fm: u(r.fm) } : { am: null, fm: null };   // belum dianalisis = tak diketahui (aman)
+  }
+  /* seedId = lapisan yang baru tampil (baru diunggah / baru disetujui): hanya lapisan di bawahnya yang beririsan diperiksa.
+     seedId kosong = sapu seluruh dinding. Mengembalikan daftar id yang dibuang. */
+  prune(wallId, seedId) {
+    const rows = this.q('SELECT seq,id,kind,x,y,w,h,rot FROM pieces WHERE wall=? AND status=? ORDER BY seq', wallId, 'visible').map(prep);
+    const seed = seedId ? rows.find(r => r.id === seedId) : null;
+    if (!rows.length || (seedId && !seed)) return [];
+    const alive = rows.slice(), gone = [], cache = new Map();
+    const ml = r => { let m = cache.get(r.id); if (!m) { m = this.maskOf(r.id); cache.set(r.id, m); } return m; };
+    const kill = r => { alive.splice(alive.indexOf(r), 1); gone.push(r); };
+    // 1) grafiti / stiker yang tertutup total oleh lapisan yang lebih baru (terbaru diperiksa dulu)
+    const cands = alive.filter(r => r.kind !== 'erase' && (!seed || (r.seq <= seed.seq && overlaps(r, seed)))).sort((a, b) => b.seq - a.seq);
+    for (const r of cands) if (isHidden(r, alive, ml)) kill(r);
+    // 2) penghapus (erase) yang sudah tidak menghapus apa pun
+    const area = seed ? [seed, ...gone] : null;
+    const ers = alive.filter(r => r.kind === 'erase' && (!area || area.some(z => overlaps(z, r)))).sort((a, b) => b.seq - a.seq);
+    for (const e of ers) if (!eraseNeeded(e, alive, ml)) kill(e);
+    if (gone.length) { gone.forEach(r => this.q('DELETE FROM pieces WHERE id=?', r.id)); this.bump(wallId); }
+    return gone.map(r => r.id);
+  }
+  sweepAll() { const gone = []; for (const w of Object.keys(WALLS)) gone.push(...this.prune(w, null)); return gone; }
+  /* lapisan lama (dari versi sebelum v39) belum punya peta: dianalisis bertahap oleh Worker */
+  needMask(limit = 10) { return this.q('SELECT id,wall,w,h FROM pieces WHERE mk IS NULL LIMIT ?', limit); }
+  needMaskCount() { return this.q('SELECT COUNT(*) AS n FROM pieces WHERE mk IS NULL')[0].n; }
+  rawData(id) { const r = this.q('SELECT data FROM pieces WHERE id=?', String(id)); return r.length && r[0].data ? new Uint8Array(r[0].data) : null; }
+  setMask(id, m) { const ab = u => u ? u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) : null; this.q('UPDATE pieces SET mk=1, am=?, fm=? WHERE id=?', ab(m.am), ab(m.fm), String(id)); }
 
   adminList({ wall, kind, status, limit = 60, before } = {}) {
     const w = [], b = [];
     if (wall && WALLS[wall]) { w.push('wall=?'); b.push(wall); }
     if (kind && ['graffiti', 'sticker'].includes(kind)) { if (kind === 'graffiti') w.push("kind IN ('graffiti','erase')"); else { w.push('kind=?'); b.push(kind); } }               // semua tembok sekaligus (tab admin)
-    if (status && ['visible', 'pending', 'deleted'].includes(status)) { w.push('status=?'); b.push(status); }
+    if (status && ['visible', 'pending'].includes(status)) { w.push('status=?'); b.push(status); }
     if (before) { w.push('seq<?'); b.push(Number(before)); }
     const lim = Math.max(1, Math.min(200, Number(limit) || 60));
     const rows = this.q(`SELECT seq,id,wall,kind,x,y,w,h,rot,mime,bytes,status,t,by FROM pieces ${w.length ? 'WHERE ' + w.join(' AND ') : ''} ORDER BY seq DESC LIMIT ${lim}`, ...b);
     const count = s => this.q('SELECT COUNT(*) AS n FROM pieces WHERE status=?', s)[0].n;
-    return { pieces: rows, counts: { visible: count('visible'), pending: count('pending'), deleted: count('deleted') }, settings: this.settings() };
+    return { pieces: rows, counts: { visible: count('visible'), pending: count('pending') }, settings: this.settings() };
   }
-  adminImage(id) { const r = this.q('SELECT mime,data FROM pieces WHERE id=? AND status<>?', String(id), 'deleted'); return r.length && r[0].data ? { mime: r[0].mime, data: r[0].data } : null; }
+  adminImage(id) { const r = this.q('SELECT mime,data FROM pieces WHERE id=?', String(id)); return r.length && r[0].data ? { mime: r[0].mime, data: r[0].data } : null; }
+  /* hapus PERMANEN: baris, gambar, dan petanya dibuang; tidak ada status "dihapus" yang tersisa */
   remove(id) {
     const r = this.q('SELECT wall,status FROM pieces WHERE id=?', String(id));
-    if (!r.length || r[0].status === 'deleted') return { ok: false, status: 404, message: 'Tidak ditemukan.' };
-    this.q('UPDATE pieces SET status=?, data=NULL WHERE id=?', 'deleted', String(id));
+    if (!r.length) return { ok: false, status: 404, message: 'Tidak ditemukan.' };
+    this.q('DELETE FROM pieces WHERE id=?', String(id));
     if (r[0].status === 'visible') this.bump(r[0].wall);
-    return { ok: true };
+    return { ok: true, gone: [String(id)] };
   }
   approve(id) {
     const r = this.q('SELECT wall,status FROM pieces WHERE id=?', String(id));
     if (!r.length || r[0].status !== 'pending') return { ok: false, status: 404, message: 'Tidak ada yang menunggu persetujuan.' };
     this.q('UPDATE pieces SET status=? WHERE id=?', 'visible', String(id)); this.bump(r[0].wall);
-    return { ok: true };
+    return { ok: true, gone: this.prune(r[0].wall, String(id)) };
   }
   removeByAuthor(devH) {
-    const rows = this.q('SELECT id,wall,status FROM pieces WHERE by=? AND status<>?', devH, 'deleted');
+    const rows = this.q('SELECT id,wall,status FROM pieces WHERE by=?', devH);
     const walls = new Set();
     rows.forEach(r => { if (r.status === 'visible') walls.add(r.wall); });
-    this.q('UPDATE pieces SET status=?, data=NULL WHERE by=? AND status<>?', 'deleted', devH, 'deleted');
+    this.q('DELETE FROM pieces WHERE by=?', devH);
     walls.forEach(w => this.bump(w));
-    return { ok: true, removed: rows.length };
+    return { ok: true, removed: rows.length, gone: rows.map(r => r.id) };
   }
 }
 

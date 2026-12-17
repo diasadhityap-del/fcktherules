@@ -4,20 +4,37 @@
                  POST /v1/walls/:wall/pieces            unggah satu lapisan (JSON, header X-Device)
    Rute admin  : header Authorization: Bearer <Firebase ID token>, email harus ada di ADMIN_EMAILS
                  GET /v1/admin/pieces, GET /v1/admin/img/:id, DELETE /v1/admin/pieces/:id, POST /v1/admin/pieces/:id/approve,
-                 POST /v1/admin/authors/:by/remove, POST|DELETE /v1/admin/authors/:by/ban, GET /v1/admin/bans, GET|PUT /v1/admin/settings */
+                 POST /v1/admin/authors/:by/remove, POST|DELETE /v1/admin/authors/:by/ban, GET /v1/admin/bans, GET|PUT /v1/admin/settings,
+                 POST /v1/admin/sweep (periksa ulang semua dinding dan buang yang tertutup total)
+   v39: semua penghapusan PERMANEN (tidak ada data tersisa, juga di admin). Lapisan yang tertutup total oleh lapisan lain dibuang otomatis
+        (lihat mask.js). Salinan gambar di cache tepi Cloudflare ikut dihapus (id yang dibuang dikembalikan oleh Durable Object). */
 import { DurableObject } from 'cloudflare:workers';
 import { WallStore, WALLS, b64ToBytes, shortHash } from './core.js';
+import { analyzeImage } from './mask.js';
 
 export class WallDO extends DurableObject {
-  constructor(ctx, env) { super(ctx, env); this.s = new WallStore(ctx.storage.sql); }
+  constructor(ctx, env) {
+    super(ctx, env); this.ctx = ctx; this.s = new WallStore(ctx.storage.sql);
+    if (this.s.needMaskCount() > 0) ctx.storage.setAlarm(Date.now() + 200).catch(() => { });   // lapisan lama dianalisis bertahap di latar belakang
+  }
+  /* Alarm: analisis 8 lapisan lama per putaran; bila sudah habis, sapu semua dinding sekali (buang yang sudah tertutup total). */
+  async alarm() {
+    const rows = this.s.needMask(8);
+    for (const r of rows) { const d = this.s.rawData(r.id); this.s.setMask(r.id, d ? await analyzeImage(d, r) : { mk: 1, am: null, fm: null }); }
+    if (rows.length === 8 && this.s.needMaskCount() > 0) await this.ctx.storage.setAlarm(Date.now() + 500); else this.s.sweepAll();
+  }
   manifest(wall, rev) { return this.s.manifest(wall, rev); }
   image(id) { return this.s.image(id); }
   adminImage(id) { return this.s.adminImage(id); }
-  add(wall, body, bytes, who) { return this.s.add(wall, body, bytes, who); }
+  async add(wall, body, bytes, who) {
+    const g = this.s.gate(wall, body, bytes, who); if (!g.ok) return g;       // tolak dulu yang tak sah sebelum menghabiskan CPU untuk membaca piksel
+    return this.s.insert(wall, g, bytes, who, await analyzeImage(bytes, g.v.piece));
+  }
   adminList(o) { return this.s.adminList(o); }
   remove(id) { return this.s.remove(id); }
   approve(id) { return this.s.approve(id); }
   removeByAuthor(by) { return this.s.removeByAuthor(by); }
+  sweep() { return { ok: true, gone: this.s.sweepAll() }; }
   ban(by, why) { this.s.ban(by, why); return { ok: true }; }
   unban(by) { this.s.unban(by); return { ok: true }; }
   bans() { return this.s.bans(); }
@@ -50,6 +67,7 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors() });
     const path = url.pathname.replace(/\/+$/, '') || '/', stub = env.WALL.get(env.WALL.idFromName('main'));
     let m;
+    const purge = ids => { if (ids && ids.length) ctx.waitUntil(Promise.all(ids.map(id => caches.default.delete(new Request(`${url.origin}/v1/img/${id}`)).catch(() => false)))); };   // salinan gambar di cache tepi ikut dibuang
 
     if (path === '/health') return json({ ok: true, walls: Object.keys(WALLS) });
 
@@ -76,7 +94,8 @@ export default {
       const bytes = b64ToBytes(body && body.png);
       const salt = env.SALT || 'fvck-wall', who = { ip: await shortHash(req.headers.get('CF-Connecting-IP') || 'x', salt), dev: await shortHash(dev, salt) };
       const r = await stub.add(m[1], body, bytes, who);
-      return r.ok ? json({ id: r.id, seq: r.seq, status: r.status }, 201) : fail(r.status, r.message, r.retryMs ? { retryMs: r.retryMs } : {});
+      if (r.ok) purge(r.gone);
+      return r.ok ? json({ id: r.id, seq: r.seq, status: r.status, ...(r.gone && r.gone.includes(r.id) ? { gone: true } : {}) }, 201) : fail(r.status, r.message, r.retryMs ? { retryMs: r.retryMs } : {});
     }
 
     /* ---------- admin ---------- */
@@ -84,9 +103,10 @@ export default {
       if (!(await adminEmail(req, env))) return fail(401, 'Khusus admin.');
       if (req.method === 'GET' && path === '/v1/admin/pieces') return json(await stub.adminList({ wall: url.searchParams.get('wall') || '', kind: url.searchParams.get('kind') || '', status: url.searchParams.get('status') || '', limit: url.searchParams.get('limit'), before: url.searchParams.get('before') }));
       if (req.method === 'GET' && (m = /^\/v1\/admin\/img\/([a-f0-9]{16})$/.exec(path))) { const img = await stub.adminImage(m[1]); return img ? new Response(img.data, { headers: { 'content-type': img.mime, 'cache-control': 'private, max-age=300', ...cors() } }) : fail(404, 'Tidak ditemukan.'); }
-      if (req.method === 'DELETE' && (m = /^\/v1\/admin\/pieces\/([a-f0-9]{16})$/.exec(path))) { const r = await stub.remove(m[1]); return r.ok ? json({ ok: true }) : fail(r.status, r.message); }
-      if (req.method === 'POST' && (m = /^\/v1\/admin\/pieces\/([a-f0-9]{16})\/approve$/.exec(path))) { const r = await stub.approve(m[1]); return r.ok ? json({ ok: true }) : fail(r.status, r.message); }
-      if (req.method === 'POST' && (m = /^\/v1\/admin\/authors\/([a-f0-9]{12})\/remove$/.exec(path))) return json(await stub.removeByAuthor(m[1]));
+      if (req.method === 'DELETE' && (m = /^\/v1\/admin\/pieces\/([a-f0-9]{16})$/.exec(path))) { const r = await stub.remove(m[1]); if (r.ok) purge(r.gone); return r.ok ? json({ ok: true }) : fail(r.status, r.message); }
+      if (req.method === 'POST' && (m = /^\/v1\/admin\/pieces\/([a-f0-9]{16})\/approve$/.exec(path))) { const r = await stub.approve(m[1]); if (r.ok) purge(r.gone); return r.ok ? json({ ok: true }) : fail(r.status, r.message); }
+      if (req.method === 'POST' && (m = /^\/v1\/admin\/authors\/([a-f0-9]{12})\/remove$/.exec(path))) { const r = await stub.removeByAuthor(m[1]); purge(r.gone); return json({ ok: true, removed: r.removed }); }
+      if (req.method === 'POST' && path === '/v1/admin/sweep') { const r = await stub.sweep(); purge(r.gone); return json({ ok: true, removed: r.gone.length }); }
       if (req.method === 'POST' && (m = /^\/v1\/admin\/authors\/([a-f0-9]{12})\/ban$/.exec(path))) return json(await stub.ban(m[1], url.searchParams.get('why') || ''));
       if (req.method === 'DELETE' && (m = /^\/v1\/admin\/authors\/([a-f0-9]{12})\/ban$/.exec(path))) return json(await stub.unban(m[1]));
       if (req.method === 'GET' && path === '/v1/admin/bans') return json({ bans: await stub.bans() });
