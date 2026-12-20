@@ -6,10 +6,11 @@
                  GET /v1/admin/pieces, GET /v1/admin/img/:id, DELETE /v1/admin/pieces/:id, POST /v1/admin/pieces/:id/approve,
                  POST /v1/admin/authors/:by/remove, POST|DELETE /v1/admin/authors/:by/ban, GET /v1/admin/bans, GET|PUT /v1/admin/settings,
                  POST /v1/admin/sweep (periksa ulang semua dinding dan buang yang tertutup total)
+   v40: dinding kota (id "k-...", lihat core.js) ikut disimpan di sini; admin bisa memfilter ?zone=kota|game.
    v39: semua penghapusan PERMANEN (tidak ada data tersisa, juga di admin). Lapisan yang tertutup total oleh lapisan lain dibuang otomatis
         (lihat mask.js). Salinan gambar di cache tepi Cloudflare ikut dihapus (id yang dibuang dikembalikan oleh Durable Object). */
 import { DurableObject } from 'cloudflare:workers';
-import { WallStore, WALLS, b64ToBytes, shortHash } from './core.js';
+import { WallStore, WALLS, wallOf, b64ToBytes, shortHash } from './core.js';
 import { analyzeImage } from './mask.js';
 
 export class WallDO extends DurableObject {
@@ -72,8 +73,8 @@ export default {
     if (path === '/health') return json({ ok: true, walls: Object.keys(WALLS) });
 
     /* ---------- publik ---------- */
-    if (req.method === 'GET' && (m = /^\/v1\/walls\/([a-z]+)\/manifest$/.exec(path))) {
-      if (!WALLS[m[1]]) return fail(404, 'Dinding tidak dikenal.');
+    if (req.method === 'GET' && (m = /^\/v1\/walls\/([a-z0-9_-]{1,64})\/manifest$/.exec(path))) {
+      if (!wallOf(m[1])) return fail(404, 'Dinding tidak dikenal.');
       const cache = caches.default, hit = await cache.match(req); if (hit) return hit;
       const r = await stub.manifest(m[1], url.searchParams.get('rev'));
       const res = new Response(JSON.stringify(r), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=5', ...cors(true) } });
@@ -85,8 +86,8 @@ export default {
       const res = new Response(img.data, { headers: { 'content-type': img.mime, 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff', ...cors(true) } });
       ctx.waitUntil(cache.put(req, res.clone())); return res;
     }
-    if (req.method === 'POST' && (m = /^\/v1\/walls\/([a-z]+)\/pieces$/.exec(path))) {
-      if (!WALLS[m[1]]) return fail(404, 'Dinding tidak dikenal.');
+    if (req.method === 'POST' && (m = /^\/v1\/walls\/([a-z0-9_-]{1,64})\/pieces$/.exec(path))) {
+      if (!wallOf(m[1])) return fail(404, 'Dinding tidak dikenal.');
       if (origin && !allowed.includes(origin)) return fail(403, 'Asal permintaan tidak diizinkan.');
       const dev = req.headers.get('X-Device') || ''; if (!/^[a-zA-Z0-9-]{8,48}$/.test(dev)) return fail(400, 'Perangkat tidak dikenali.');
       if (Number(req.headers.get('content-length') || 0) > 600000) return fail(413, 'Permintaan terlalu besar.');
@@ -101,7 +102,7 @@ export default {
     /* ---------- admin ---------- */
     if (path.startsWith('/v1/admin/')) {
       if (!(await adminEmail(req, env))) return fail(401, 'Khusus admin.');
-      if (req.method === 'GET' && path === '/v1/admin/pieces') return json(await stub.adminList({ wall: url.searchParams.get('wall') || '', kind: url.searchParams.get('kind') || '', status: url.searchParams.get('status') || '', limit: url.searchParams.get('limit'), before: url.searchParams.get('before') }));
+      if (req.method === 'GET' && path === '/v1/admin/pieces') return json(await stub.adminList({ wall: url.searchParams.get('wall') || '', kind: url.searchParams.get('kind') || '', zone: url.searchParams.get('zone') || '', status: url.searchParams.get('status') || '', limit: url.searchParams.get('limit'), before: url.searchParams.get('before') }));
       if (req.method === 'GET' && (m = /^\/v1\/admin\/img\/([a-f0-9]{16})$/.exec(path))) { const img = await stub.adminImage(m[1]); return img ? new Response(img.data, { headers: { 'content-type': img.mime, 'cache-control': 'private, max-age=300', ...cors() } }) : fail(404, 'Tidak ditemukan.'); }
       if (req.method === 'DELETE' && (m = /^\/v1\/admin\/pieces\/([a-f0-9]{16})$/.exec(path))) { const r = await stub.remove(m[1]); if (r.ok) purge(r.gone); return r.ok ? json({ ok: true }) : fail(r.status, r.message); }
       if (req.method === 'POST' && (m = /^\/v1\/admin\/pieces\/([a-f0-9]{16})\/approve$/.exec(path))) { const r = await stub.approve(m[1]); if (r.ok) purge(r.gone); return r.ok ? json({ ok: true }) : fail(r.status, r.message); }
