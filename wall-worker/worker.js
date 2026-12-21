@@ -58,6 +58,29 @@ async function adminEmail(req, env) {
   } catch { return ''; }
 }
 
+/* Studio Grafiti (dinding "k-gstudio-*" di game): hanya akun toko yang punya pesanan berstatus dp / lunas.
+   Token = Firebase ID token akun toko (header Authorization). Pesanan dibaca lewat Firestore REST memakai token pemain sendiri,
+   jadi aturan Firestore toko tetap berlaku (tanpa kunci admin). Email hanya dipakai bila sudah terverifikasi. */
+export const STUDIO_RE = /^k-gstudio/;
+const buyerOk = new Map();   // uid -> kedaluwarsa (cache 10 menit, hanya hasil positif)
+async function studioBuyer(req, env) {
+  const m = /^Bearer (.+)$/.exec(req.headers.get('Authorization') || ''); if (!m) return false;
+  try {
+    const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${env.FIREBASE_API_KEY}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idToken: m[1] }) });
+    if (!r.ok) return false;
+    const u = ((await r.json()).users || [])[0]; if (!u || !u.localId) return false;
+    const hit = buyerOk.get(u.localId); if (hit && hit > Date.now()) return true;
+    const proj = env.FIREBASE_PROJECT || 'fvcktherules-store', url = `https://firestore.googleapis.com/v1/projects/${proj}/databases/(default)/documents:runQuery`;
+    const q = (field, v) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + m[1] },
+      body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'orders' }], where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: v } } }, limit: 100 } }) })
+      .then(x => x.ok ? x.json() : []).catch(() => []);
+    const lists = await Promise.all([q('customerUid', u.localId), ...(u.email && u.emailVerified ? [q('email', u.email)] : [])]);
+    const paid = lists.flat().some(x => x && x.document && x.document.fields && /^(dp|lunas)$/i.test((x.document.fields.status || {}).stringValue || ''));
+    if (paid) { if (buyerOk.size > 500) buyerOk.clear(); buyerOk.set(u.localId, Date.now() + 10 * 60e3); }
+    return paid;
+  } catch { return false; }
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), origin = req.headers.get('Origin') || '';
@@ -89,6 +112,7 @@ export default {
     if (req.method === 'POST' && (m = /^\/v1\/walls\/([a-z0-9_-]{1,64})\/pieces$/.exec(path))) {
       if (!wallOf(m[1])) return fail(404, 'Dinding tidak dikenal.');
       if (origin && !allowed.includes(origin)) return fail(403, 'Asal permintaan tidak diizinkan.');
+      if (STUDIO_RE.test(m[1]) && !(await studioBuyer(req, env))) return fail(403, 'Studio Grafiti khusus pembeli (minimal DP). Masuk lewat PROFIL dulu.');
       const dev = req.headers.get('X-Device') || ''; if (!/^[a-zA-Z0-9-]{8,48}$/.test(dev)) return fail(400, 'Perangkat tidak dikenali.');
       if (Number(req.headers.get('content-length') || 0) > 600000) return fail(413, 'Permintaan terlalu besar.');
       let body; try { body = await req.json(); } catch { return fail(400, 'Permintaan tidak valid.'); }
