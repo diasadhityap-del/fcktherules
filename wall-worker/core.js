@@ -231,6 +231,24 @@ export class WallStore {
     this.q('UPDATE pieces SET status=? WHERE id=?', 'visible', String(id)); this.bump(r[0].wall);
     return { ok: true, gone: this.settings().autoPrune ? this.prune(r[0].wall, String(id)) : [] };
   }
+  /* v41: SALIN lapisan dari satu dinding ke dinding lain (admin). Urutan lapisan (seq) dipertahankan; posisi digeser dx,dy (px dinding).
+     bys = awalan kode perangkat (mis. 8 huruf dari admin). dry = hanya hitung. Lapisan asli TIDAK dihapus. */
+  copyPieces({ from, to, bys = [], dx = 0, dy = 0, dry = false, dstW = 0 } = {}) {
+    const src = wallOf(from), dst = wallOf(to); if (!src || !dst) return { ok: false, status: 400, message: 'Dinding tidak dikenal.' };
+    const pre = bys.map(b => String(b).toLowerCase().replace(/[^0-9a-f]/g, '')).filter(b => b.length >= 4); if (!pre.length) return { ok: false, status: 400, message: 'Kode pemain kosong.' };
+    const rows = this.q(`SELECT seq,id,kind,x,y,w,h,rot,mime,bytes,t,by,ip,data,mk,am,fm FROM pieces WHERE wall=? AND status=? AND (${pre.map(() => 'by LIKE ?').join(' OR ')}) ORDER BY seq`, from, 'visible', ...pre.map(b => b + '%'));
+    const out = rows.map(r => ({ seq: r.seq, id: r.id, by: r.by, kind: r.kind, x: r.x + dx, y: r.y + dy, w: r.w, h: r.h }));
+    const outside = out.filter(r => r.x < 0 || r.y < 0 || r.x + r.w > (Number(dstW) || dst.W) || r.y + r.h > dst.H).length;
+    if (dry) return { ok: true, dry: true, count: rows.length, outside, dst: { W: dst.W, H: dst.H }, src: { W: src.W, H: src.H }, pieces: out.slice(0, 80) };
+    const made = [];
+    for (const r of rows) {
+      const id = crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+      this.q('INSERT INTO pieces(id,wall,kind,x,y,w,h,rot,mime,bytes,status,t,by,ip,data,mk,am,fm) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+        id, to, r.kind, r.x + dx, r.y + dy, r.w, r.h, r.rot, r.mime, r.bytes, 'visible', this.now(), r.by, r.ip, r.data, r.mk, r.am, r.fm);
+      made.push(id); }
+    if (made.length) this.bump(to);
+    return { ok: true, count: made.length, ids: made };
+  }
   removeByAuthor(devH) {
     const rows = this.q('SELECT id,wall,status FROM pieces WHERE by=?', devH);
     const walls = new Set();
