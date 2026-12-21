@@ -205,7 +205,7 @@ export class WallStore {
 
   /* zone: 'kota' = dinding kota (id "k-..."), 'game' = dinding game; kosong = semua */
   adminList({ wall, kind, status, zone, limit = 60, before } = {}) {
-    const w = [], b = [], zw = zone === 'kota' ? "wall LIKE 'k-%'" : zone === 'game' ? "wall NOT LIKE 'k-%'" : '';
+    const w = [], b = [], zw = zone === 'kota' ? "(wall LIKE 'k-%' AND wall NOT LIKE 'k-gstudio%')" : zone === 'game' ? "(wall NOT LIKE 'k-%' OR wall LIKE 'k-gstudio%')" : '';   // v42: tembok VIP game (k-gstudio-*) masuk menu Game
     if (wall && wallOf(wall)) { w.push('wall=?'); b.push(wall); }
     if (zw) w.push(zw);
     if (kind && ['graffiti', 'sticker'].includes(kind)) { if (kind === 'graffiti') w.push("kind IN ('graffiti','erase')"); else { w.push('kind=?'); b.push(kind); } }               // semua tembok sekaligus (tab admin)
