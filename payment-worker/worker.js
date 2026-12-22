@@ -6,6 +6,8 @@
      POST /snap     -> {kode, tahap:'F'|'P'}  buat transaksi Snap, balas token
                        F = pembayaran awal (lunas / DP), P = pelunasan sisa DP
      POST /sync     -> {kode, tahap}  tanya status ke Midtrans lalu update order
+     POST /voucher  -> {kode}  cek 1 kode voucher (daftar voucher tidak pernah dikirim ke browser)
+     POST /voucher/pakai -> {kode: ID pesanan}  potong kuota voucher milik pesanan itu (sekali per pesanan)
      POST /notify   -> webhook dari Midtrans (diverifikasi signature + dicek ulang ke API Midtrans)
 
    Secret (dari GitHub Secrets, TIDAK ada di kode):
@@ -164,7 +166,7 @@ async function hargaResmi(env) {
       if (!p.nama) return;
       const add = {};
       (Array.isArray(p.tambahan) ? p.tambahan : []).forEach(a => { if (a && a.nama) add[String(a.nama)] = Number(a.harga) || 0; });
-      out[p.nama] = { harga: Number(String(p.harga || '').replace(/\D/g, '')) || 0, add, dpAllowed: p.dpAllowed || 'yes', dpMode: p.dpMode || '', dpValue: Number(p.dpValue) || 0 };
+      out[p.nama] = { harga: Number(String(p.harga || '').replace(/\D/g, '')) || 0, add, dpAllowed: p.dpAllowed || 'yes', dpMode: p.dpMode || '', dpValue: Number(p.dpValue) || 0, aksesoris: col === 'aksesoris' };
     });
   }
   return out;
@@ -172,13 +174,14 @@ async function hargaResmi(env) {
 async function validasiHarga(env, o) {
   const kat = await hargaResmi(env);
   const items = Array.isArray(o.produk) ? o.produk : [{ nama: o.produk, tambahan: o.tambahan }];
-  let minKaos = 0, dpOk = true;
+  let minKaos = 0, jumlahKaos = 0, dpOk = true;
   const dpItems = [];
   for (const it of items) {
     const p = kat[it.nama];
     if (!p) throw new HttpError(400, `Produk "${it.nama}" sudah tidak tersedia. Silakan pesan ulang.`);
     const awalKaos = minKaos;
     minKaos += p.harga;
+    if (!p.aksesoris) jumlahKaos++;
     String(it.tambahan || '').split(',').map(s => s.trim()).filter(Boolean).forEach(n => { if (p.add[n] !== undefined) minKaos += p.add[n]; });
     if (p.dpAllowed === 'no') dpOk = false;
     dpItems.push({ harga: minKaos - awalKaos, dpMode: p.dpMode, dpValue: p.dpValue });
@@ -189,14 +192,60 @@ async function validasiHarga(env, o) {
   const diskon = kaos + ongkir - total;
   let maxDiskon = 0;
   if (o.voucherKode) {
-    const v = await queryEq(env, 'vouchers', 'kode', String(o.voucherKode).toUpperCase());
+    const v = await cariVoucher(env, o.voucherKode);
     if (v) {
+      if (jumlahKaos < minQtyVoucher(v)) throw new HttpError(400, `Voucher ini berlaku untuk minimal ${minQtyVoucher(v)} pcs. Silakan pesan ulang.`);
       const n = Number(v.data.nilai) || 0, t = v.data.tipe;
       maxDiskon = t === 'nominal' ? Math.min(n, kaos + ongkir) : t === 'persen' ? Math.ceil(kaos * n / 100) + 1 : t === 'free_ongkir' ? ongkir : 0;
     }
   }
   if (diskon < -1 || diskon > maxDiskon) throw new HttpError(400, 'Diskon pesanan tidak valid.');
   return { total, dpOk, dpItems };
+}
+
+/* ---------- Voucher (koleksi "vouchers" tertutup untuk publik, hanya dibaca di sini & admin) ---------- */
+const cariVoucher = (env, kode) => queryEq(env, 'vouchers', 'kode', String(kode || '').trim().toUpperCase());
+const minQtyVoucher = v => Math.max(0, Math.floor(Number(v.data.minQty)) || 0);   // 0 = tanpa minimum
+
+// Rem tebak-tebakan kode: hanya kode SALAH yang dihitung, per IP. Disimpan di memori Worker (bukan batas mutlak).
+const TEBAK_MAKS = 20, TEBAK_MS = 10 * 60000, tebakan = new Map();
+async function cekVoucher(env, kode, ip) {
+  const now = Date.now(), t = tebakan.get(ip);
+  if (t && t.sampai > now && t.n >= TEBAK_MAKS) throw new HttpError(429, 'Terlalu banyak percobaan kode. Coba lagi 10 menit lagi.');
+  kode = String(kode || '').trim();
+  const v = kode && kode.length <= 40 ? await cariVoucher(env, kode) : null;
+  if (!v) {
+    if (tebakan.size > 5000) tebakan.clear();
+    tebakan.set(ip, t && t.sampai > now ? { n: t.n + 1, sampai: t.sampai } : { n: 1, sampai: now + TEBAK_MS });
+    return null;
+  }
+  // kuota asli tidak dibuka: cukup 1 (masih ada) atau 0 (habis)
+  return { kode: v.data.kode, tipe: v.data.tipe, nilai: Number(v.data.nilai) || 0, kuota: Number(v.data.kuota) > 0 ? 1 : 0, minQty: minQtyVoucher(v) };
+}
+
+// Potong kuota tepat 1x per pesanan (ditandai voucherDipotong). Kuota dan tanda ditulis bersamaan, jadi aman walau dipanggil berbarengan.
+async function potongKuotaVoucher(env, kodePesanan) {
+  for (let i = 0; i < 4; i++) {
+    const oDoc = await queryEq(env, 'orders', 'kodePelunasan', kodePesanan);
+    if (!oDoc) throw new HttpError(404, 'Pesanan tidak ditemukan.');
+    const o = oDoc.data;
+    if (!o.voucherKode || o.voucherDipotong || o.status !== 'pending') return;
+    const v = await cariVoucher(env, o.voucherKode);
+    if (!v) return;                                                          // kode tidak ada: diskonnya ditolak validasiHarga
+    const kuota = Number(v.data.kuota) || 0;
+    if (kuota <= 0) throw new HttpError(409, 'Kuota voucher ini sudah habis. Silakan pesan ulang tanpa voucher.');
+    try {
+      await commit(env, [
+        wUpdate(env, `vouchers/${v.id}`, { kuota: kuota - 1 }, { updateTime: v.updateTime }),
+        wUpdate(env, `orders/${oDoc.id}`, { voucherDipotong: true }, { updateTime: oDoc.updateTime })
+      ]);
+      return;
+    } catch (e) {
+      if (e.status === 409 || e.fsStatus === 'ABORTED' || e.fsStatus === 'FAILED_PRECONDITION') continue;   // berubah di tengah jalan -> baca ulang
+      throw e;
+    }
+  }
+  throw new HttpError(503, 'Voucher sedang diproses, coba lagi.');
 }
 
 /* ---------- Notifikasi ke Google Apps Script (spreadsheet + email) ---------- */
@@ -241,6 +290,7 @@ async function buatSnap(env, kode, tahap) {
       if (!Number.isInteger(amount) || amount < min || amount >= total) throw new HttpError(400, `Nominal DP minimal Rp${min.toLocaleString('id-ID')} dan kurang dari total.`);
       label = 'DP ' + kode;
     } else { amount = total; label = 'Lunas ' + kode; }
+    await potongKuotaVoucher(env, kode);
   } else {
     if (o.status !== 'dp') throw new HttpError(409, 'Pesanan ini tidak punya sisa pelunasan.');
     amount = Math.round(Number(o.sisaBayar));
@@ -367,7 +417,8 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const origin = req.headers.get('Origin') || '';
-    const allowed = String(env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+    const voucherPath = url.pathname === '/voucher' || url.pathname === '/voucher/pakai';
+    const allowed = String((env.ALLOWED_ORIGINS || '') + (voucherPath ? ',' + (env.VOUCHER_ORIGINS || '') : '')).split(',').map(s => s.trim()).filter(Boolean);
     const cors = origin && allowed.includes(origin)
       ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', Vary: 'Origin' } : {};
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
@@ -386,6 +437,15 @@ export default {
 
       if (url.pathname === '/config' && req.method === 'GET') {
         return json({ clientKey: env.MIDTRANS_CLIENT_KEY, production: isProd(env), snapJs: snapBase(env) + '/snap/snap.js' }, 200, cors);
+      }
+
+      if (voucherPath && req.method === 'POST') {
+        const b = await req.json().catch(() => ({}));
+        if (url.pathname === '/voucher') return json({ voucher: await cekVoucher(env, b.kode, req.headers.get('CF-Connecting-IP') || '-') }, 200, cors);
+        const kode = bersihKode(b.kode);
+        if (!kode) throw new HttpError(400, 'Kode pesanan kosong.');
+        await potongKuotaVoucher(env, kode);
+        return json({ ok: true }, 200, cors);
       }
 
       if ((url.pathname === '/snap' || url.pathname === '/sync') && req.method === 'POST') {

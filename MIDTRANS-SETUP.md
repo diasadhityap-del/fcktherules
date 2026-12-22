@@ -33,6 +33,11 @@ Pakai key Sandbox (diawali `SB-Mid-...`, dari dashboard.sandbox.midtrans.com) di
 - Pembayaran dobel / telat / refund ditandai di kartu order admin ("Cek dashboard Midtrans").
 - Order lama yang pakai bukti transfer manual tetap bisa diverifikasi admin seperti biasa.
 
+## Voucher
+- Koleksi `vouchers` hanya bisa dibaca admin. Browser mengecek satu kode lewat `POST /voucher`; kuota dipotong server sekali per pesanan.
+- `minQty` (opsional, diisi di admin) = minimal pcs kaos, aksesoris tidak dihitung. Dicek lagi di server saat bayar.
+- Kalau memasang ulang dari nol: deploy Worker, web, dan admin dulu, baru publish `firestore.rules`.
+
 ## Batasan yang perlu diketahui
 - Ongkir tidak bisa diverifikasi server (datang dari Biteship lewat Apps Script). Harga produk, add-on, dan diskon voucher dicek ulang di server.
 - Akun Midtrans Production harus sudah aktif/disetujui, dan website `fucktherules.my.id` terdaftar di data bisnis Midtrans.

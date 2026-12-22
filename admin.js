@@ -1521,6 +1521,7 @@ function renderVouchers() {
         let deskripsi = "Gratis Ongkir";
         if(v.tipe === 'nominal') deskripsi = `Diskon Rp${Number(v.nilai).toLocaleString('id-ID')}`;
         if(v.tipe === 'persen') deskripsi = `Diskon ${v.nilai}%`;
+        if(Number(v.minQty) > 0) deskripsi += ` · min. ${Number(v.minQty)} pcs`;
 
         return `
         <div class="produk-card voucher-card" style="${isHabis ? 'border-left-color:var(--red);opacity:.75' : ''}">
@@ -1544,6 +1545,7 @@ window.openModalVoucher = () => {
     document.getElementById('vTipe').value = 'free_ongkir';
     document.getElementById('vNilai').value = '';
     document.getElementById('vKuota').value = '';
+    document.getElementById('vMinQty').value = '';
     toggleNilaiVoucher();
     document.getElementById('modalVoucher').classList.add('show');
 };
@@ -1555,13 +1557,14 @@ window.saveVoucherData = async () => {
     const tipe = document.getElementById('vTipe').value;
     const nilai = document.getElementById('vNilai').value;
     const kuota = document.getElementById('vKuota').value;
+    const minQty = Math.max(0, Math.floor(Number(document.getElementById('vMinQty').value)) || 0);
 
     if(!kode || !kuota || (tipe !== 'free_ongkir' && !nilai)) return showToast('LENGKAPI DATA!', true);
 
     const btn = document.getElementById('btnSaveVoucher');
     btn.disabled = true; btn.innerText = "MENYIMPAN...";
     try {
-        await saveVoucher({ kode, tipe, nilai: Number(nilai||0), kuota: Number(kuota) });
+        await saveVoucher({ kode, tipe, nilai: Number(nilai||0), kuota: Number(kuota), minQty });
         showToast("VOUCHER DISIMPAN ✓");
         closeModalVoucher();
     } catch(e) { showToast("GAGAL SIMPAN", true); }

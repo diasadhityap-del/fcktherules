@@ -756,6 +756,10 @@
             <label>KUOTA PEMAKAIAN</label>
             <input type="number" id="vKuota" placeholder="Contoh: 50">
         </div>
+        <div class="form-group">
+            <label>MINIMAL BELI (PCS KAOS)</label>
+            <input type="number" id="vMinQty" min="1" placeholder="Kosongkan kalau tanpa minimum">
+        </div>
         <div class="modal-actions">
             <button class="btn-cancel" onclick="closeModalVoucher()">BATAL</button>
             <button class="btn-save" id="btnSaveVoucher" onclick="saveVoucherData()">SIMPAN</button>

@@ -311,6 +311,7 @@ export async function saveOrder(orderData) {
 
         // Dokumen pelacakan + event "Pesanan dibuat" (gagal di sini tidak membatalkan order; admin bisa "Sinkronkan")
         try { await buatLacak(ref.id, orderData); } catch (e) { console.error("Gagal buat pelacakan:", e); }
+        if (orderData.voucherKode) voucherApi('/voucher/pakai', { kode }, { keepalive: true }).catch(e => console.error("Kuota voucher:", e));
         return ref.id;
     } catch (err) {
         console.error("Gagal simpan order:", err);
@@ -550,18 +551,25 @@ export async function saveTataLetak(data) { await setDoc(doc(adminDb, "settings"
 export async function saveVoucher(data) { await addDoc(collection(adminDb, "vouchers"), { ...data, createdAt: new Date().toISOString() }); return true; }
 export async function deleteVoucher(id) { await deleteDoc(doc(adminDb, "vouchers", id)); return true; }
 export function listenVouchers(cb) {
-    const q = query(collection(db, "vouchers"), orderBy("createdAt", "desc"));
+    const q = query(collection(adminDb, "vouchers"), orderBy("createdAt", "desc"));   // adminDb: koleksi ini hanya boleh dibaca admin
     return onSnapshot(q, s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))));
 }
-export async function getVoucherByKode(kode) {
-    const q = query(collection(db, "vouchers"), where("kode", "==", kode.toUpperCase()));
-    const snap = await getDocs(q);
-    if (snap.empty) return null;
-    return { id: snap.docs[0].id, ...snap.docs[0].data() };
+// Daftar voucher tidak bisa dibaca browser. Kode dicek satu per satu lewat API pembayaran (payment-worker).
+async function voucherApi(path, body, opsi = {}) {
+    const { PAYMENT_API } = await import('./payment-config.js?v=2');
+    const r = await fetch(PAYMENT_API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store', ...opsi });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(d.error || 'Gagal mengecek voucher'); if (r.status === 429) e.pesan = d.error; throw e; }
+    return d;
 }
-export async function updateVoucherKuota(id, kuotaBaru) {
-    try { await updateDoc(doc(db, "vouchers", id), { kuota: kuotaBaru }); } catch(e){}
+// jumlah = jumlah kaos di pesanan. Pemanggil yang tidak mengirim jumlah tidak bisa memakai voucher ber-minimum pcs.
+export async function getVoucherByKode(kode, jumlah) {
+    const { voucher: v } = await voucherApi('/voucher', { kode });
+    if (!v || (v.minQty > 1 && jumlah === undefined)) return null;
+    return v;
 }
+// Kuota dipotong server (dipanggil saveOrder, dipastikan lagi saat bayar). Dibiarkan ada karena toko game/kota/AI masih memanggilnya.
+export async function updateVoucherKuota() {}
 
 export { onAuthStateChanged };
 
