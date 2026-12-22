@@ -22,6 +22,11 @@ export const WALLS = {
 /* v40: dinding KOTA (city.fucktherules.my.id): id dinamis "k-" + id permukaan kota (tembok grafiti panjang, tiang & papan stiker).
    Ukuran asli tiap permukaan diatur kota; Worker memakai batas umum (tembok terpanjang 23,9 m = 4079 px). */
 export const CITY_RE = /^k-[a-z0-9_-]{1,60}$/;
+/* Pengecualian: "k-gstudio*" (Studio Grafiti / Area VIP) adalah dinding GAME walau berawalan "k-". Dipakai filter zona admin. */
+const ZONE_SQL = {
+  kota: "(wall LIKE 'k-%' AND wall NOT LIKE 'k-gstudio%')",
+  game: "(wall NOT LIKE 'k-%' OR wall LIKE 'k-gstudio%')"
+};
 const KOTA = { W: 4096, H: 1536, kinds: ['graffiti', 'erase', 'sticker'], maxW: 2048, maxH: 1536, maxPieces: 800, city: true };
 export const wallOf = id => (Object.prototype.hasOwnProperty.call(WALLS, id) ? WALLS[id] : (typeof id === 'string' && CITY_RE.test(id) ? KOTA : null));
 export const STICKER_MAX = 0.5;   // luas satu stiker maksimal 50% luas papan (harus sama dengan sticker.js di game)
@@ -203,9 +208,9 @@ export class WallStore {
   rawData(id) { const r = this.q('SELECT data FROM pieces WHERE id=?', String(id)); return r.length && r[0].data ? new Uint8Array(r[0].data) : null; }
   setMask(id, m) { const ab = u => u ? u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) : null; this.q('UPDATE pieces SET mk=1, am=?, fm=? WHERE id=?', ab(m.am), ab(m.fm), String(id)); }
 
-  /* zone: 'kota' = dinding kota (id "k-..."), 'game' = dinding game; kosong = semua */
+  /* zone: 'kota' = dinding kota (id "k-..." selain "k-gstudio*"), 'game' = dinding game termasuk Area VIP; kosong = semua */
   adminList({ wall, kind, status, zone, limit = 60, before } = {}) {
-    const w = [], b = [], zw = zone === 'kota' ? "wall LIKE 'k-%'" : zone === 'game' ? "wall NOT LIKE 'k-%'" : '';
+    const w = [], b = [], zw = zone === 'kota' || zone === 'game' ? ZONE_SQL[zone] : '';
     if (wall && wallOf(wall)) { w.push('wall=?'); b.push(wall); }
     if (zw) w.push(zw);
     if (kind && ['graffiti', 'sticker'].includes(kind)) { if (kind === 'graffiti') w.push("kind IN ('graffiti','erase')"); else { w.push('kind=?'); b.push(kind); } }               // semua tembok sekaligus (tab admin)
