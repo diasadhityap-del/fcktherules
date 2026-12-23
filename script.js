@@ -97,6 +97,9 @@ function totalKeranjang() {
     return cartItems.reduce((sum, i) => sum + hargaItem(i.prod, i.addons), 0);
 }
 
+// Gambar Cloudinary diminta seukuran tempat tampilnya (WebP/AVIF, transparansi tetap). URL lain dan yang sudah diatur dibiarkan.
+const gambar = (url, lebar) => String(url || '').replace(/^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(?=v\d+\/)/, `$1f_auto,q_auto,c_limit,w_${lebar}/`);
+
 let galleryImages = [];
 let products = [];
 let cart = { prod: null, size: '', color: '' };
@@ -182,6 +185,25 @@ function keranjangAdaYangHabis() {
     return true;
 }
 
+// Nomor WA Indonesia: 08..., 62..., +62... (10-14 digit), spasi dan strip boleh. Hasil: angka saja, atau '' kalau salah.
+function waValid(teks) {
+    const d = String(teks || '').replace(/[\s().-]/g, '').replace(/^\+(?=62)/, '').replace(/^8/, '08');
+    return /^(08|628)\d+$/.test(d) && d.length >= 10 && d.length <= 14 ? d : '';
+}
+function tampilSalahWA(id, salah) {
+    const el = document.getElementById(id + 'Msg');   // belum ada di HTML lama yang masih tersimpan di cache
+    if (el) el.hidden = !salah;
+}
+function cekWA(mode) {
+    const el = document.getElementById(addrPrefix(mode) + 'Phone');
+    const nomor = waValid(el.value);
+    tampilSalahWA(el.id, !nomor);
+    if (nomor) { el.value = nomor; return nomor; }
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    triggerAlert('CEK LAGI NOMOR WHATSAPP!');
+    return '';
+}
+
 function simpanForm(mode) {
     const p = addrPrefix(mode), isi = {};
     KOLOM_FORM.forEach(k => { isi[k] = document.getElementById(p + k)?.value || ''; });
@@ -189,7 +211,9 @@ function simpanForm(mode) {
 }
 ['input', 'change'].forEach(ev => document.addEventListener(ev, e => {
     const m = /^(in|cartIn)([A-Z][a-z]+)$/.exec(e.target.id || '');
-    if (m && KOLOM_FORM.includes(m[2])) simpanForm(m[1] === 'in' ? 'single' : 'cart');
+    if (!m || !KOLOM_FORM.includes(m[2])) return;
+    if (m[2] === 'Phone') tampilSalahWA(e.target.id, false);
+    simpanForm(m[1] === 'in' ? 'single' : 'cart');
 }));
 // Dipanggil setiap halaman alamat dibuka: isian tersimpan dulu, sisanya dari profil. Kolom yang sudah terisi tidak ditimpa.
 async function isiFormCheckout(mode) {
@@ -215,8 +239,8 @@ let addToCartLock = false;
 function addToCart() {
     if (addToCartLock) return; // cegah double-tap memicu berkali-kali
     if (!cart.prod) return triggerAlert("PRODUK TIDAK DITEMUKAN!");
-    if (!cart.color) return triggerAlert("PILIH WARNA DULU!");
-    if (!cart.size) return triggerAlert("PILIH UKURAN DULU!");
+    if (produkHabis(cart.prod)) return triggerAlert("PRODUK INI SUDAH HABIS!");
+    if (pilihanBelumLengkap()) return;
 
     if (stokTracked(cart.prod)) {
         const q = stokQty(cart.prod, cart.color, cart.size);
@@ -323,7 +347,7 @@ function renderCartPage() {
 
     container.innerHTML = cartItems.map(item => `
         <div class="cart-item">
-            <img src="${item.prod.thumbnail}" alt="">
+            <img src="${gambar(item.prod.thumbnail, 300)}" alt="">
             <div class="ci">
                 <p class="ci-name">${item.prod.name}</p>
                 <p class="ci-var">${escA(varLabel(item.prod, item.color, item.size, item.addons))}</p>
@@ -352,7 +376,7 @@ function goToCartCheckout() {
 function validateCartForm() {
     vibrate(40);
     const n = document.getElementById('cartInName').value;
-    const p = document.getElementById('cartInPhone').value;
+    let p = document.getElementById('cartInPhone').value;
 
     const alamatDetail = document.getElementById('cartInAddress').value;
     const prov = document.getElementById('cartInProvinsi').value;
@@ -364,6 +388,7 @@ function validateCartForm() {
     const a = `${alamatDetail}, ${kel}, Kec. ${kec}, ${kota}, ${prov} ${kodePos}`;
 
     if (!n || !p || !alamatDetail || !prov || !kel) return triggerAlert("LENGKAPI DATA!");
+    if (!(p = cekWA('cart'))) return;
 
     if (keranjangAdaYangHabis()) return;
 
@@ -842,7 +867,7 @@ window.onload = async () => {
 
         listenGaleri((firestoreGaleri) => {
             galleryImages = firestoreGaleri.map(g => g.url);
-            renderGallery();
+            if (document.getElementById('galeri')?.classList.contains('active')) renderGallery();   // selain itu dimuat saat halamannya dibuka
         });
     } catch (error) {
         console.error("Initialization Error:", error);
@@ -897,16 +922,22 @@ function urutLayout(items, key) {
 }
 function renderAllSections() {
     renderList(urutLayout(products.filter(p => p.showcase === 'yes'), 'home'), 'list-home');
-    renderList(urutLayout(products.filter(p => p.badge === 'pre'), 'preorder'), 'list-preorder');
-    renderList(urutLayout(products.filter(p => p.badge === 'ready'), 'katalog'), 'list-katalog');
-    renderList(urutLayout(products.filter(p => p.badge === 'sold'), 'arsip'), 'list-arsip');
+    const pre = urutLayout(products.filter(p => p.badge === 'pre'), 'preorder');
+    const ready = urutLayout(products.filter(p => p.badge === 'ready'), 'katalog');
+    renderList(pre, 'list-preorder', 'Belum ada pre order yang dibuka.', ['katalog', 'LIHAT KATALOG']);
+    renderList([...ready, ...pre], 'list-katalog', 'Belum ada produk yang bisa dipesan saat ini.', ['arsip', 'LIHAT ARSIP']);
+    renderList(urutLayout(products.filter(p => p.badge === 'sold'), 'arsip'), 'list-arsip', 'Belum ada produk di arsip.', ['katalog', 'LIHAT KATALOG']);
     injectFooters();
 }
 
-function renderList(items, containerId) {
+function renderList(items, containerId, pesanKosong, [tujuan, tombol] = []) {
     const container = document.getElementById(containerId);
     if (!container) return;
     container.innerHTML = '';
+    if (!items.length && pesanKosong && products.length) {   // products kosong = data belum tiba
+        container.innerHTML = `<div class="list-kosong"><p>${pesanKosong}</p><button type="button" onclick="showPage('${tujuan}')">${tombol}</button></div>`;
+        return;
+    }
     items.forEach(p => {
         const isSold = produkHabis(p);
         const habisStok = isSold && p.badge !== 'sold';
@@ -914,8 +945,8 @@ function renderList(items, containerId) {
         container.innerHTML += `
             <div class="card ${isSold ? 'sold-out-display' : ''} ${p.acc ? 'card-acc' : ''}">
                 ${isSold ? '<div class="card-media">' : `<a class="card-media" ${link} tabindex="-1" aria-hidden="true">`}
-                    <div class="badge ${habisStok ? 'sold' : p.badge}">${habisStok ? 'SOLD OUT' : (p.status || ({ pre: 'PRE ORDER', ready: 'READY', sold: 'SOLD OUT' }[p.badge] || ''))}</div>
-                    <img src="${p.thumbnail}" alt="${String(p.name).replace(/"/g, '&quot;')}" loading="lazy">
+                    <div class="badge ${habisStok ? 'sold' : p.badge}">${habisStok ? 'SOLD OUT' : ((p.status || '').trim() || ({ pre: 'PRE ORDER', ready: 'READY', sold: 'SOLD OUT' }[p.badge] || ''))}</div>
+                    <img src="${gambar(p.thumbnail, 600)}" alt="${String(p.name).replace(/"/g, '&quot;')}" loading="lazy">
                 ${isSold ? '</div>' : '</a>'}
                 <div class="card-body">
                     <h3>${isSold ? p.name : `<a ${link}>${p.name}</a>`}</h3>
@@ -942,7 +973,7 @@ function renderGallery() {
     if (!container) return;
     container.innerHTML = '';
     galleryImages.forEach(img => {
-        container.innerHTML += `<img src="${img}" alt="Galeri FvcktheRules" loading="lazy" decoding="async" onclick="vibrate(20); openImage('${img}')">`;
+        container.innerHTML += `<img src="${gambar(img, 600)}" alt="Galeri FvcktheRules" loading="lazy" decoding="async" onclick="vibrate(20); openImage('${gambar(img, 1600)}')">`;
     });
 }
 
@@ -964,7 +995,7 @@ function injectFooters() {
         <footer class="foot">
             <div class="wrap foot-in">
                 <div class="foot-brand">
-                    <img src="https://res.cloudinary.com/dfbxrouwf/image/upload/v1788256148/Tak_berjudul26_20260901160311_g4gy1e.png" alt="FvcktheRules" class="foot-logo">
+                    <img src="https://res.cloudinary.com/dfbxrouwf/image/upload/f_auto,q_auto,c_limit,w_600/v1788256148/Tak_berjudul26_20260901160311_g4gy1e.png" alt="FvcktheRules" class="foot-logo">
                     <div class="footer-slogan">BORN TO DISOBEY</div>
                     <div class="footer-socials">
                         <a href="https://www.instagram.com/fucktherules.exe?igsi=cDYyZDRnenR3MTY0" target="_blank" onclick="vibrate(30)"><i class="fab fa-instagram"></i></a>
@@ -1067,6 +1098,7 @@ function onPageChanged(id) {
         if (a.dataset.nav === id) a.setAttribute('aria-current', 'page');
         else a.removeAttribute('aria-current');
     });
+    if (id === 'galeri') renderGallery();
     if (window.journalPageShown) window.journalPageShown(id);
 }
 
@@ -1091,15 +1123,14 @@ function renderDetailContent(p, selectedColor) {
     const elName = document.getElementById('detName');
     if (elName) elName.innerText = p.name;
 
-    const elPrice = document.getElementById('detPrice');
-    if (elPrice) elPrice.innerText = formatRupiah(p.price);
+    tampilHarga(p);
 
     const slider = document.getElementById('detImgs');
     if (slider) {
         if (p.details && p.details.length > 0) {
-            slider.innerHTML = p.details.map(i => `<img src="${i}">`).join('');
+            slider.innerHTML = p.details.map((d, i) => `<img src="${gambar(d, 1200)}" alt=""${i ? ' loading="lazy"' : ''}>`).join('');
         } else {
-            slider.innerHTML = `<img src="${p.thumbnail}">`;
+            slider.innerHTML = `<img src="${gambar(p.thumbnail, 1200)}" alt="">`;
         }
         slider.scrollLeft = 0;
     }
@@ -1118,14 +1149,44 @@ function renderDetailContent(p, selectedColor) {
     renderVarianOptions(p, selectedColor);
 }
 
+// Harga (atas + bar beli) dan info beli di bawahnya. Hanya menulis hal yang memang ada datanya.
+function tampilHarga(p) {
+    const harga = hargaItem(p, cart.prod && cart.prod.id === p.id ? cart.addons : []);
+    ['detPrice', 'detBarPrice'].forEach(id => { const el = document.getElementById(id); if (el) el.innerText = formatRupiah(harga); });
+    const habis = produkHabis(p);
+    const beli = document.getElementById('detBeli');
+    if (beli) { beli.innerText = habis ? 'SUDAH HABIS' : 'BELI SEKARANG'; beli.disabled = habis; }
+    const tas = document.getElementById('detTas');
+    if (tas) tas.disabled = habis;
+
+    const wa = document.getElementById('detWa');
+    if (wa) wa.href = 'https://wa.me/6285725706337?text=' + encodeURIComponent(`Halo, saya mau tanya soal ${p.name}.`);
+    const dp = document.getElementById('detDp');
+    if (!dp) return;
+    dp.hidden = true;
+    if (habis || p.dpAllowed === 'no') return;
+    loadPaySettings().then(() => {
+        if (!cart.prod || cart.prod.id !== p.id) return;
+        const total = hargaItem(p, cart.addons), min = minDPType('single', total);
+        dp.hidden = !(min < total);
+        dp.innerText = `Bisa DP mulai ${formatRupiah(min)}`;
+    }).catch(e => console.warn('Info DP tidak dimuat:', e));
+}
+// Pilihan yang masih kosong digulirkan ke layar, karena tombol beli selalu terlihat walau pilihannya belum.
+function pilihanBelumLengkap() {
+    if (cart.color && cart.size) return false;
+    document.getElementById(cart.color ? 'sizeArea' : 'colorArea')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    triggerAlert(cart.color ? 'PILIH UKURAN DULU!' : cart.size ? 'PILIH WARNA DULU!' : 'PILIH WARNA & UKURAN!');
+    return true;
+}
+
 // Pilihan warna & ukuran (+ info stok). Dipanggil saat buka detail, saat pilih opsi, dan saat stok berubah realtime.
 function renderVarianOptions(p, selectedColor) {
     if (p.acc) {   // aksesoris: tanpa pilihan warna/ukuran, hanya info stok
         const ca = document.getElementById('colorArea'); if (ca) ca.innerHTML = '';
         const sa = document.getElementById('sizeArea'); if (sa) sa.innerHTML = `<div class="stok-info" id="stokInfo"></div>`;
         updateStokInfo(p, '-');
-        const ep = document.getElementById('detPrice');
-        if (ep && cart.prod && cart.prod.id === p.id) ep.innerText = formatRupiah(p.price);
+        tampilHarga(p);
         return;
     }
     const col = selectedColor !== undefined ? selectedColor : cart.color;
@@ -1159,8 +1220,7 @@ function renderVarianOptions(p, selectedColor) {
     if (szArea) szArea.innerHTML = sHTML;
     updateStokInfo(p, warnaAktif);
     // harga di atas ikut tambahan yang dipilih
-    const elPrice = document.getElementById('detPrice');
-    if (elPrice && cart.prod && cart.prod.id === p.id) elPrice.innerText = formatRupiah(hargaItem(p, cart.addons));
+    tampilHarga(p);
 }
 
 function toggleAddon(i) {
@@ -1225,9 +1285,8 @@ function triggerAlert(msg) {
 }
 
 function validateDetail() {
-    if (!cart.color && !cart.size) return triggerAlert("PILIH WARNA & UKURAN!");
-    if (!cart.color) return triggerAlert("PILIH WARNA!");
-    if (!cart.size) return triggerAlert("PILIH UKURAN!");
+    if (produkHabis(cart.prod)) return triggerAlert("PRODUK INI SUDAH HABIS!");
+    if (pilihanBelumLengkap()) return;
     if (stokTracked(cart.prod) && stokQty(cart.prod, cart.color, cart.size) <= 0) return triggerAlert("STOK VARIAN INI HABIS!");
     vibrate(40);
     tulisSimpanan('sessionStorage', KUNCI_PILIHAN, { pid: cart.prod.id, color: cart.color, size: cart.size, addons: cart.addons || [] });
@@ -1238,7 +1297,7 @@ function validateDetail() {
 function validateForm() {
     vibrate(40);
     const n = document.getElementById('inName').value;
-    const p = document.getElementById('inPhone').value;
+    let p = document.getElementById('inPhone').value;
 
     const alamatDetail = document.getElementById('inAddress').value;
     const prov = document.getElementById('inProvinsi').value;
@@ -1250,6 +1309,7 @@ function validateForm() {
     const a = `${alamatDetail}, ${kel}, Kec. ${kec}, ${kota}, ${prov} ${kodePos}`;
 
     if (!n || !p || !alamatDetail || !prov || !kel) return triggerAlert("LENGKAPI DATA!");
+    if (!(p = cekWA('single'))) return;
 
     const sumP = document.getElementById('sumProd');
     if (sumP) sumP.innerText = cart.prod.name;
@@ -1702,6 +1762,18 @@ async function hitungOngkirBiteship(destId, isCart, token) {
 }
 
 // ── BANNER LOGIC ──────────────────────────────────────────
+// Pilihan link di admin hanya Katalog / Pre Order. Kalau judul atau subjudul banner persis nama produk yang masih dijual,
+// tombolnya langsung membuka produk itu.
+let bannerAktif = [];
+window.bukaBanner = (e, i) => {
+    e.preventDefault();
+    vibrate(30);
+    const b = bannerAktif[i];
+    const nama = [b.link, b.subtitle, b.title].map(t => slugify(String(t || '').trim()));
+    const p = products.find(x => nama.includes(slugify(x.name)) && !produkHabis(x));
+    if (p) goDetail(p.id); else showPage(b.link);
+    return false;
+};
 function renderBannerSlider(banners) {
     const track = document.getElementById('bannerTrack');
     const dots = document.getElementById('bannerDots');
@@ -1714,13 +1786,14 @@ function renderBannerSlider(banners) {
     }
     sliderContainer.style.display = 'block';
 
-    track.innerHTML = banners.map(b => `
+    bannerAktif = banners;
+    track.innerHTML = banners.map((b, i) => `
         <div class="banner-slide">
-            <img src="${b.image}">
+            <img src="${gambar(b.image, 1200)}" alt="">
             <div class="banner-content">
                 ${b.title ? `<h3>${b.title}</h3>` : ''}
                 ${b.subtitle ? `<p>${b.subtitle}</p>` : ''}
-                ${b.link ? `<a onclick="navTo('${b.link}')">READ MORE</a>` : ''}
+                ${b.link ? `<a href="#" onclick="return bukaBanner(event,${i})">LIHAT PRODUK</a>` : ''}
             </div>
         </div>
     `).join('');
