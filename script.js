@@ -248,6 +248,8 @@ function simpanForm(mode) {
 }));
 // Dipanggil setiap halaman alamat dibuka: isian tersimpan dulu, sisanya dari profil. Kolom yang sudah terisi tidak ditimpa.
 async function isiFormCheckout(mode) {
+    muatWilayahLokal();
+    warmBiteship();
     const p = addrPrefix(mode);
     const provSel = document.getElementById(p + 'Provinsi');
     if (provSel && provSel.options.length <= 1) initProvinsiDropdown();   // daftar provinsi tadi gagal dimuat
@@ -1473,10 +1475,33 @@ const _wilCache = {};
 async function fetchWilayah(path) {
     if (_wilCache[path]) return _wilCache[path];
     try { const s = sessionStorage.getItem('wil:' + path); if (s) return (_wilCache[path] = JSON.parse(s)); } catch (e) {}
-    const data = await _fetchWilayahRaw(path);
+    const data = await ambilWilayah(path);
     _wilCache[path] = data;
     try { sessionStorage.setItem('wil:' + path, JSON.stringify(data)); } catch (e) {}
     return data;
+}
+
+// Daftar kota dan kecamatan ikut dimuat dari toko sendiri (wilayah.json, dibuat oleh tools/wilayah.mjs) begitu form dibuka.
+// API tetap dipakai untuk kelurahan, dan sebagai cadangan bila berkas itu belum selesai atau gagal dimuat.
+let _wilLokal = null, _wilJalan = null;
+function muatWilayahLokal() {
+    if (!_wilJalan) _wilJalan = fetch('/wilayah.json?v=1').then(r => r.ok ? r.json() : null).then(d => (_wilLokal = d)).catch(() => { _wilJalan = null; return null; });
+    return _wilJalan;
+}
+function cariWilayahLokal(path) {
+    const m = /^\/(regencies|districts)\/([\d.]+)\.json$/.exec(path);
+    const isi = m && _wilLokal && _wilLokal[m[1]] && _wilLokal[m[1]][m[2]];
+    return isi && isi.length ? isi.map(([id, name]) => ({ id, name })) : null;
+}
+function ambilWilayah(path) {
+    const ada = cariWilayahLokal(path);
+    if (ada) return Promise.resolve(ada);
+    const api = _fetchWilayahRaw(path);
+    if (!_wilJalan) return api;
+    return new Promise((ok, gagal) => {   // mana yang lebih dulu selesai
+        api.then(ok, gagal);
+        _wilJalan.then(() => { const d = cariWilayahLokal(path); if (d) ok(d); });
+    });
 }
 
 async function _fetchWilayahRaw(path) {
@@ -1564,7 +1589,7 @@ function resetOngkirArea(modeInput) {
 }
 
 async function onProvinsiChange(modeInput) {
-    warmBiteship();
+    muatWilayahLokal();
     const mode = normalizeMode(modeInput);
     const p = addrPrefix(mode);
 
@@ -1665,23 +1690,34 @@ async function onKecamatanChange(modeInput) {
                 return `<option value="${titleCaseWilayah(v.name)}" data-postal="${postal}">${titleCaseWilayah(v.name)}</option>`;
             }).join('');
         kelSel.disabled = false;
+        if (mode !== 'profile') cariAreaBiteship(kunciKecamatan(kecSel, kelSel)).catch(() => { });
     } catch (e) {
         kelSel.innerHTML = '<option value="">Gagal memuat, coba lagi</option>';
     }
 }
 
-const _areaCache = {};
+// PENTING: layanan ongkir (RajaOngkir lewat Apps Script) punya jatah panggilan HARIAN. Kalau habis, toko tidak bisa menghitung ongkir sampai besok.
+// Karena itu pembeli biasa cukup 2 panggilan (1 cari area, 1 tarif), dan jawaban yang berhasil disimpan selama tab terbuka.
+const KUNCI_ONGKIR = 'ftr_ongkir';
+const { area: _areaCache = {}, tarif: _tarifCache = {} } = bacaSimpanan('sessionStorage', KUNCI_ONGKIR) || {};
+const simpanCacheOngkir = () => tulisSimpanan('sessionStorage', KUNCI_ONGKIR, { area: _areaCache, tarif: _tarifCache });
 let _gasWarm = false;
 function warmBiteship() {
     if (_gasWarm) return;
     _gasWarm = true;
-    cariAreaBiteship('10110').catch(() => {});
+    fetch(`${URL_GAS_BITESHIP}?endpoint=siap`).catch(() => {});   // hanya membangunkan Apps Script, tidak memakai jatah ongkir
 }
 
-async function cariAreaBiteship(keyword) {
+// Permintaan yang sama dan masih berjalan dipakai bersama, tidak dikirim dua kali.
+const _areaJalan = {}, _tarifJalan = {};
+function cariAreaBiteship(keyword) {
     const key = String(keyword || '').trim().toLowerCase();
-    if (!key) return [];
-    if (_areaCache[key]) return _areaCache[key];
+    if (!key) return Promise.resolve([]);
+    if (_areaCache[key]) return Promise.resolve(_areaCache[key]);
+    return _areaJalan[key] || (_areaJalan[key] = _cariAreaRaw(keyword, key).finally(() => { delete _areaJalan[key]; }));
+}
+
+async function _cariAreaRaw(keyword, key) {
     for (let attempt = 0; attempt < 2; attempt++) {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 20000);
@@ -1690,13 +1726,57 @@ async function cariAreaBiteship(keyword) {
             const data = await res.json();
             clearTimeout(timer);
             const areas = data.areas || [];
-            if (areas.length) _areaCache[key] = areas;   // jawaban kosong/gagal tidak disimpan supaya "coba lagi" benar-benar mencoba lagi
+            if (areas.length) { _areaCache[key] = areas; simpanCacheOngkir(); }  // jawaban kosong/gagal tidak disimpan supaya "coba lagi" benar-benar mencoba lagi
             return areas;
         } catch (e) {
             clearTimeout(timer);
         }
     }
     return [];
+}
+
+function cocokkanArea(areas, kelurahan, kecamatan) {
+    const kel = kelurahan.toUpperCase(), kec = kecamatan.toUpperCase();
+    const has = (a, s) => (a.label || '').toUpperCase().includes(s);
+    return areas.find(a => has(a, kel) && has(a, kec)) || areas.find(a => has(a, kel)) || areas[0];
+}
+
+const beratKirim = isCart => isCart ? (cartItems.length * 250) : 250;
+function ambilTarif(destId, berat) {
+    const rk = destId + '|' + berat;
+    if (_tarifCache[rk]) return Promise.resolve(_tarifCache[rk]);
+    return _tarifJalan[rk] || (_tarifJalan[rk] = (async () => {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 20000);
+        try {
+            const res = await fetch(`${URL_GAS_BITESHIP}?endpoint=rates&dest=${destId}&weight=${berat}`, { signal: ctrl.signal });
+            const data = await res.json();
+            if (data && data.pricing && data.pricing.length) { _tarifCache[rk] = data; simpanCacheOngkir(); }
+            return data;
+        } finally { clearTimeout(timer); delete _tarifJalan[rk]; }
+    })());
+}
+
+// Satu pencarian per kecamatan, dikirim selagi pembeli masih memilih kelurahan. Kalau kode posnya cuma satu, pakai kode pos itu.
+function kunciKecamatan(kecSel, kelSel) {
+    const pos = new Set([...kelSel.options].map(o => o.dataset.postal).filter(Boolean));
+    return pos.size === 1 ? [...pos][0] : kecSel.value;
+}
+// Hasil per kecamatan hanya dipakai bila kelurahan, kecamatan, dan kode posnya cocok semua. Selain itu dicari ulang lewat kode pos.
+async function cariAreaTujuan(kelurahan, kecamatan, pos, kunci) {
+    if (pos && kunci !== pos) {
+        const kel = kelurahan.toUpperCase(), kec = kecamatan.toUpperCase();
+        const pas = (await cariAreaBiteship(kunci)).find(a => {
+            const [l, k] = (a.label || '').toUpperCase().split(',').map(x => x.trim());
+            return l === kel && k === kec && String(a.zip) === String(pos);
+        });
+        if (pas) return pas;
+    }
+    for (const kata of [pos, `${kelurahan} ${kecamatan}`, kelurahan]) {
+        const areas = kata ? await cariAreaBiteship(kata) : [];
+        if (areas.length) return cocokkanArea(areas, kelurahan, kecamatan);
+    }
+    return null;
 }
 
 async function onKelurahanChange(modeInput) {
@@ -1735,24 +1815,13 @@ async function onKelurahanChange(modeInput) {
     }, 6000);
 
     try {
-        const [byPostal, byName, byKel] = await Promise.all([
-            postalFromData ? cariAreaBiteship(postalFromData) : Promise.resolve([]),
-            cariAreaBiteship(`${kelSel.value} ${kecSel.value}`),
-            cariAreaBiteship(kelSel.value)
-        ]);
+        const match = await cariAreaTujuan(kelSel.value, kecSel.value, postalFromData, kunciKecamatan(kecSel, kelSel));
         clearTimeout(slowHint);
         if (token !== window._areaToken) return;
-        const areas = byPostal.length ? byPostal : (byName.length ? byName : byKel);
 
-        if (!areas.length) {
+        if (!match) {
             return tampilOngkirGagal(mode, "Ongkir ke area ini belum ketemu.");
         }
-
-        const kel = kelSel.value.toUpperCase();
-        const kec = kecSel.value.toUpperCase();
-        const has = (a, s) => (a.label || '').toUpperCase().includes(s);
-
-        const match = areas.find(a => has(a, kel) && has(a, kec)) || areas.find(a => has(a, kel)) || areas[0];
 
         areaId.value = match.id;
         if (kodePos && !kodePos.value) kodePos.value = match.zip || postalFromData;
@@ -1765,24 +1834,13 @@ async function onKelurahanChange(modeInput) {
 }
 
 async function hitungOngkirBiteship(destId, isCart, token) {
-    const berat = isCart ? (cartItems.length * 250) : 250;
+    const berat = beratKirim(isCart);
     const textId = isCart ? 'cartTampilOngkir' : 'tampilOngkir';
 
     document.getElementById(textId).innerText = "Menghitung ongkir...";
 
     try {
-        window._rateCache = window._rateCache || {};
-        const rk = destId + '|' + berat;
-        let data = window._rateCache[rk];
-        if (!data) {
-            const ctrl = new AbortController();
-            const timer = setTimeout(() => ctrl.abort(), 20000);
-            try {
-                const res = await fetch(`${URL_GAS_BITESHIP}?endpoint=rates&dest=${destId}&weight=${berat}`, { signal: ctrl.signal });
-                data = await res.json();
-            } finally { clearTimeout(timer); }
-            if (data && data.pricing && data.pricing.length) window._rateCache[rk] = data;
-        }
+        const data = await ambilTarif(destId, berat);
 
         if (token !== window._areaToken) return;   // alamat sudah diganti
 
@@ -2919,14 +2977,25 @@ function tampilBarCadangan(url) {      // dipakai saat popup Midtrans macet: loa
     b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:2147483647;background:#111;color:#fff;border-radius:12px;padding:12px 14px;font:600 13px/1.4 system-ui,sans-serif;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.4)';
     const a = document.createElement('a'); a.href = url; a.rel = 'noopener'; a.textContent = 'Halaman pembayaran tidak terbuka? Klik di sini';
     a.style.cssText = 'color:#fff;text-decoration:underline';
-    b.appendChild(a); document.body.appendChild(b);
+    b.appendChild(a);
+    if (payFb.tutup) {
+        const t = document.createElement('button'); t.type = 'button'; t.textContent = 'Batal';
+        t.style.cssText = 'display:block;width:auto;margin:8px auto 0;padding:2px 10px;background:none;border:0;box-shadow:none;color:#fff;font:inherit;opacity:.8;text-decoration:underline';
+        t.onclick = () => { try { window.snap.hide(); } catch (e) { } stopAwasiPopup(); hapusBarCadangan(); payFb.tutup(); };
+        b.appendChild(t);
+    }
+    document.body.appendChild(b);
 }
 function hapusBarCadangan() { const b = document.getElementById('payFbBar'); if (b) b.remove(); }
 function stopAwasiPopup() { clearInterval(popupWatch); popupWatch = 0; if (popupOnLoad) { document.removeEventListener('load', popupOnLoad, true); popupOnLoad = null; } }
 /* Awasi popup Snap: bila iframe Midtrans tidak selesai dimuat dalam PAY_T.popupMs, tampilkan link cadangan. aktif() = masih menunggu hasil bayar. */
 function awasiPopup(url, aktif) {
     stopAwasiPopup(); hapusBarCadangan(); popupLoaded = false;
-    popupOnLoad = e => { const t = e && e.target; if (t && t.tagName === 'IFRAME' && /midtrans\.com/.test(String(t.src || ''))) { popupLoaded = true; hapusBarCadangan(); } };
+    popupOnLoad = e => { const t = e && e.target; if (t && t.tagName === 'IFRAME' && /midtrans\.com/.test(String(t.src || ''))) {
+        popupLoaded = true; hapusBarCadangan(); resetCadangan();
+        // Di HP popup menutup seluruh layar, jadi loading di bawahnya dibiarkan sampai popup ditutup. Di layar lebar toko ditampilkan lagi.
+        if (window.innerWidth > 600) setTimeout(() => { if (aktif()) sembunyiLoadingBayar(); }, 1500);
+    } };
     document.addEventListener('load', popupOnLoad, true);
     const mulai = Date.now();
     popupWatch = setInterval(() => {
@@ -2950,7 +3019,7 @@ async function mulaiBayar(kode, tahap) {
     jadwalCadangan(PAY_T.linkMs);
     if (DALAM_APLIKASI) return bayarHalamanPenuh(kode, tahap, batal);
     let selesai = false;
-    const akhir = () => { selesai = true; stopAwasiPopup(); hapusBarCadangan(); };
+    const akhir = () => { selesai = true; stopAwasiPopup(); hapusBarCadangan(); sembunyiLoadingBayar(); };
     try {
         if (!payCfg) payCfg = await payApi('/config');
         if (batal()) return;
@@ -2960,7 +3029,9 @@ async function mulaiBayar(kode, tahap) {
         if (payFb.tampil) isiCadangan();                               // link sudah bisa dipakai
         await muatSnap(payCfg);
         if (batal()) return;
-        sembunyiLoadingBayar();
+        // Loading tetap terpasang di bawah popup: popup Midtrans masih bening beberapa detik, dan tanpa ini beranda terlihat kosong.
+        tampilLoadingBayar('Membuka pembayaran…');
+        resetCadangan();               // mulai dari sini jalan keluarnya bar di atas popup (awasiPopup), karena popup menutupi tombol di loading
         window.snap.pay(d.token, {
             onSuccess: () => { akhir(); selesaiBayar(kode, tahap, 'success'); },
             onPending: () => { akhir(); selesaiBayar(kode, tahap, 'pending'); },
