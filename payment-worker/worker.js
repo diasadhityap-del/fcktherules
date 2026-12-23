@@ -10,6 +10,8 @@
      POST /voucher  -> {kode}  cek 1 kode voucher (daftar voucher tidak pernah dikirim ke browser)
      POST /voucher/pakai -> {kode: ID pesanan}  potong kuota voucher milik pesanan itu (sekali per pesanan)
      POST /notify   -> webhook dari Midtrans (diverifikasi signature + dicek ulang ke API Midtrans)
+   Terjadwal (cron di wrangler.toml):
+     bersihkanPending -> order yang lewat batas bayar tanpa transaksi: ditolak + stok dikembalikan
 
    Secret (dari GitHub Secrets, TIDAK ada di kode):
      MIDTRANS_SERVER_KEY, MIDTRANS_CLIENT_KEY, FIREBASE_SERVICE_ACCOUNT
@@ -414,8 +416,79 @@ async function prosesTransaksi(env, midOrderId, st, ctx) {
   throw new HttpError(503, 'Order sedang diproses, coba lagi.');
 }
 
+/* ---------- Terjadwal: order yang ditinggal tanpa memilih metode bayar ---------- */
+// Midtrans tidak mengirim webhook saat halaman Snap kedaluwarsa sebelum metode bayar dipilih, jadi order seperti itu
+// harus dicari sendiri. Order yang punya transaksi di Midtrans tetap diurus prosesTransaksi.
+const JEDA_MS = 15 * 60000;          // setelah halaman bayar kedaluwarsa, beri jeda untuk transaksi yang sedang diproses
+const TANPA_SNAP_MS = 4 * 3600000;   // order yang halaman bayarnya tidak pernah terbuka
+const MAKS_PER_JALAN = 4;            // batas subrequest Workers (50 per jalan); sisanya diambil jadwal berikutnya
+
+// rejectReason terisi = pernah ditolak otomatis lalu dipulihkan admin ke pending: keputusan admin tidak ditimpa
+function pendingKedaluwarsa(env, o, now) {
+  if (o.status !== 'pending' || !o.payMode || o.buktiURL || o.rejectReason || !o.kodePelunasan) return false;
+  const dibuat = Date.parse(o.createdAt);
+  if (!(dibuat >= Date.parse(env.PEMBERSIHAN_SEJAK))) return false;
+  const s = o.snap_F;
+  return s && s.orderId ? Date.parse(s.expireAt) + JEDA_MS < now : dibuat + TANPA_SNAP_MS < now;
+}
+
+// stokItems ditulis browser pembeli: hanya dipercaya kalau jumlahnya tidak melebihi isi pesanan
+function stokItemsWajar(o) {
+  const items = o.stokItems, pcs = Array.isArray(o.produk) ? o.produk.length : 1;
+  return items.every(i => i && typeof i.id === 'string' && /^[^/]+$/.test(i.id) && Number.isInteger(i.n) && i.n > 0)
+    && new Set(items.map(i => i.id)).size === items.length && items.reduce((a, i) => a + i.n, 0) <= pcs;
+}
+
+async function tolakKedaluwarsa(env, id, now) {
+  const oDoc = await getDocRaw(env, `orders/${id}`);
+  if (!oDoc || !pendingKedaluwarsa(env, oDoc.data, now)) return 'dilewati';   // berubah sejak daftar dibaca
+  const o = oDoc.data;
+  if (o.snap_F && o.snap_F.orderId) {
+    const st = await midtransStatus(env, o.snap_F.orderId);
+    if (st) { await prosesTransaksi(env, o.snap_F.orderId, st); return 'midtrans'; }
+  }
+  const upd = { status: 'rejected', rejectReason: 'kedaluwarsa_tanpa_metode' }, writes = [];
+  if (Array.isArray(o.stokItems) && o.stokItems.length && !o.stokDikembalikan) {
+    if (stokItemsWajar(o)) {
+      for (const it of o.stokItems) if (await getDocRaw(env, `stok/${it.id}`)) writes.push(wUpdate(env, `stok/${it.id}`, {}, { mustExist: true, increment: { qty: it.n } }));
+      upd.stokDikembalikan = true;
+    } else upd.payAnomali = 'stok_tidak_wajar';
+  }
+  writes.push(wUpdate(env, `orders/${id}`, upd, { updateTime: oDoc.updateTime }));   // order berubah di tengah jalan => semua tulisan batal
+  if (await getDocRaw(env, `lacak/${o.kodePelunasan}`)) writes.push(wUpdate(env, `lacak/${o.kodePelunasan}`, { pay: 'ditolak', payAt: null, sisa: 0, dpNominal: null }, { mustExist: true }));
+  try { await commit(env, writes); }
+  catch (e) {
+    if (e.status === 409 || e.fsStatus === 'ABORTED' || e.fsStatus === 'FAILED_PRECONDITION') return 'dilewati';   // dicoba lagi di jadwal berikutnya
+    throw e;
+  }
+  return 'ditolak';
+}
+
+async function bersihkanPending(env, now = Date.now()) {
+  const mode = env.PEMBERSIHAN;
+  if ((mode !== 'aktif' && mode !== 'catat') || !Number.isFinite(Date.parse(env.PEMBERSIHAN_SEJAK))) return;
+  const r = await fsFetch(env, 'POST', `${fsBase(env)}:runQuery`, {
+    structuredQuery: {
+      from: [{ collectionId: 'orders' }], where: { fieldFilter: { field: { fieldPath: 'status' }, op: 'EQUAL', value: { stringValue: 'pending' } } },
+      select: { fields: ['status', 'payMode', 'buktiURL', 'rejectReason', 'kodePelunasan', 'createdAt', 'snap_F'].map(fieldPath => ({ fieldPath })) }
+    }
+  });
+  const ids = (r || []).filter(x => x.document).map(x => toDoc(x.document)).filter(d => pendingKedaluwarsa(env, d.data, now)).map(d => d.id);
+  const hasil = { mode, kedaluwarsa: ids.length, ditolak: 0, midtrans: 0, dilewati: 0, gagal: 0 };
+  if (mode === 'aktif') {
+    // mulai dari posisi acak supaya order yang terus gagal tidak menghalangi yang lain
+    const mulai = Math.floor(Math.random() * ids.length);
+    for (const id of [...ids.slice(mulai), ...ids.slice(0, mulai)].slice(0, MAKS_PER_JALAN)) {
+      try { hasil[await tolakKedaluwarsa(env, id, now)]++; }
+      catch (e) { hasil.gagal++; console.error('Pembersihan gagal:', e && e.message || e); }
+    }
+  }
+  console.log('Pembersihan pending:', JSON.stringify(hasil));   // hanya jumlah, tanpa data pelanggan
+}
+
 /* ---------- Router ---------- */
 export default {
+  async scheduled(event, env) { await bersihkanPending(env); },
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const origin = req.headers.get('Origin') || '';

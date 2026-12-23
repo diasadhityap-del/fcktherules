@@ -30,6 +30,7 @@ Pakai key Sandbox (diawali `SB-Mid-...`, dari dashboard.sandbox.midtrans.com) di
 - Minimal DP persen dibulatkan ke kelipatan Rp5.000 terdekat (87.500 jadi 90.000, 86.000 jadi 85.000).
 - Produk "tanpa DP" (di keranjang cukup satu) = hanya lunas, pilihan LUNAS/DP tidak tampil.
 - Tidak dibayar sampai batas waktu (`PAYMENT_EXPIRY_MINUTES`, default 180 menit): order otomatis `DITOLAK` dan stok kembali.
+- Pembeli pergi tanpa memilih metode bayar: Midtrans tidak memberi kabar, jadi Worker mengecek tiap 15 menit dan menolak order itu 15 menit setelah batas waktu (4 jam kalau halaman bayar tidak pernah terbuka). Order yang dipulihkan admin ke Pending tidak ditolak lagi. Matikan lewat `PEMBERSIHAN` di `payment-worker/wrangler.toml`.
 - Pembayaran dobel / telat / refund ditandai di kartu order admin ("Cek dashboard Midtrans").
 - Order lama yang pakai bukti transfer manual tetap bisa diverifikasi admin seperti biasa.
 
