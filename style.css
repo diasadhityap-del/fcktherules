@@ -1426,3 +1426,8 @@ a.card-media { display:block; }
 
 /* Halaman alamat dan ringkasan: tombol kembali ikut bergulir supaya tidak menutupi isian */
 :is(#form, #summary, #cartForm, #cartSummary) .back-btn { position: absolute; }
+
+/* Keranjang melayang menutupi tombol bayar di halaman pesanan, jadi disembunyikan di sana */
+body:has(#pantau.active) .fab-cart,
+body:has(#pelunasan.active) .fab-cart,
+body:has(#resi.active) .fab-cart { display: none !important; }

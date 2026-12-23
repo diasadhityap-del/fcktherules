@@ -638,6 +638,7 @@ async function buatLacak(orderId, o) {
         poIds: o.poIds || [], poNames: o.poNames || [],
         total: totalDariOrder(o), dpNominal: null, sisa: null,
         pay: 'pending', payAt: null,
+        payMode: o.payMode || '', payAmount: Number(o.payAmount) || null,   // pilihan checkout (lunas / DP), dipakai halaman Pelunasan
         createdAt: new Date().toISOString()
     });
     // Index email/HP untuk semua order (dipakai Pantau & Pelunasan)
@@ -697,13 +698,17 @@ export async function cariResi(q) {
     return out;
 }
 // Customer (halaman Pelunasan): pencarian sama persis dengan Pantau (ID / email / HP), hasil terbaru -> terlama.
-// Hanya order yang sudah punya data pelunasan (admin sudah konfirmasi DP). Berlaku untuk Pre Order maupun Ready Stock DP.
+// Isinya semua tagihan yang masih terbuka: order DP (punya dokumen pelunasan) dan order yang belum dibayar sama sekali
+// (status 'pending', dari data pelacakan). Berlaku untuk Pre Order maupun Ready Stock.
 export async function cariPelunasan(q) {
     const out = [];
     for (const k of await kumpulKode(q)) {
-        const p = await getDoc(doc(db, "pelunasan", k));
-        if (!p.exists()) continue;
-        const l = await getDoc(doc(db, "lacak", k));
+        const [p, l] = await Promise.all([getDoc(doc(db, "pelunasan", k)), getDoc(doc(db, "lacak", k))]);
+        if (!p.exists()) {
+            const d = l.exists() ? l.data() : null;
+            if (d && d.pay === 'pending') out.push({ ...d, id: l.id, kode: l.id, status: 'pending', _urut: tsMillis(d.createdAt) });
+            continue;
+        }
         out.push({ id: p.id, ...p.data(), _urut: l.exists() ? tsMillis(l.data().createdAt) : tsMillis(p.data().createdAt) });
     }
     out.sort((a, b) => b._urut - a._urut);
