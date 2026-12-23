@@ -24,7 +24,9 @@ jobs:
             MIDTRANS_SERVER_KEY
             MIDTRANS_CLIENT_KEY
             GAS_SECRET
+            APICOID_KEY
         env:
           MIDTRANS_SERVER_KEY: ${{ secrets.MIDTRANS_SERVER_KEY }}
           MIDTRANS_CLIENT_KEY: ${{ secrets.MIDTRANS_CLIENT_KEY }}
           GAS_SECRET: ${{ secrets.GAS_SECRET }}
+          APICOID_KEY: ${{ secrets.APICOID_KEY }}

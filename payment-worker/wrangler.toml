@@ -17,6 +17,9 @@ PEMBERSIHAN = "aktif"
 # Hanya order yang dibuat sejak waktu ini. Order pending yang lebih lama tidak disentuh, admin yang memutuskan.
 PEMBERSIHAN_SEJAK = "2026-12-23T12:00:00Z"
 
+# Kecamatan asal pengiriman untuk cek ongkir: provinsi|kota/kabupaten|kecamatan (sama dengan asal pickup di admin)
+ASAL_ONGKIR = "DI Yogyakarta|Kabupaten Sleman|Ngemplak"
+
 [triggers]
 crons = ["*/15 * * * *"]
 
