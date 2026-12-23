@@ -1553,7 +1553,7 @@ function addrPrefix(mode) {
 }
 
 // Ongkir gagal: beri jalan keluar (coba lagi / tanya WA), jangan biarkan pembeli mentok.
-function tampilOngkirGagal(mode, pesan) {
+function tampilOngkirGagal(mode, pesan, bisaUlang = true) {
     const el = document.getElementById(mode === 'cart' ? 'cartTampilOngkir' : 'tampilOngkir');
     const barang = (mode === 'cart' ? cartItems : [cart]).filter(i => i.prod).map(i => i.prod.name + (i.prod.acc ? '' : ` ukuran ${i.size}`)).join(', ');
     const wa = 'https://wa.me/6285725706337?text=' + encodeURIComponent(`Halo, saya mau tanya ongkir untuk ${barang}.`);
@@ -1561,7 +1561,7 @@ function tampilOngkirGagal(mode, pesan) {
     el.innerHTML = `
         <div class="ongkir-gagal">
             <p>${escA(pesan)}</p>
-            <button type="button" onclick="vibrate(20); onKelurahanChange('${mode}')">COBA LAGI</button>
+            ${bisaUlang ? `<button type="button" onclick="vibrate(20); onKelurahanChange('${mode}')">COBA LAGI</button>` : ''}
             <a href="${escA(wa)}" target="_blank" rel="noopener">Tanya ongkir via WhatsApp</a>
         </div>`;
 }
@@ -1569,7 +1569,7 @@ function ongkirBelumSiap(mode) {
     const el = document.getElementById(mode === 'cart' ? 'cartTampilOngkir' : 'tampilOngkir');
     if (!el.querySelector('.ongkir-gagal')) return triggerAlert("TUNGGU ONGKIR MUNCUL DULU!");
     el.scrollIntoView({ block: 'center' });
-    triggerAlert("ONGKIR GAGAL DIMUAT, TAP COBA LAGI!");
+    triggerAlert(el.querySelector('button') ? "ONGKIR GAGAL DIMUAT, TAP COBA LAGI!" : "ONGKIR SEDANG GANGGUAN, TANYA LEWAT WHATSAPP!");
 }
 
 function resetOngkirArea(modeInput) {
@@ -1710,29 +1710,40 @@ function warmBiteship() {
 
 // Permintaan yang sama dan masih berjalan dipakai bersama, tidak dikirim dua kali.
 const _areaJalan = {}, _tarifJalan = {};
+
+// Jatah harian habis: pencarian area hanya menjawab kosong tanpa alasan, alasannya cuma ada di jawaban tarif.
+// Jadi saat pencarian kosong, tarif ke satu area yang pasti ada (Dago, Bandung) dicek untuk membedakan "layanan gangguan" dan "area tidak ada".
+const AREA_CEK = 4917;
+let _ongkirMatiSampai = 0;
+const ongkirMati = () => Date.now() < _ongkirMatiSampai;
+const galatOngkirMati = () => Object.assign(new Error('Layanan ongkir gangguan'), { ongkirMati: true });
+function ongkirGagalKarena(mode, e) {
+    if (e && e.ongkirMati) tampilOngkirGagal(mode, "Layanan ongkir sedang gangguan, bukan karena alamatmu. Tanya ongkirnya lewat WhatsApp dulu ya.", false);
+    else tampilOngkirGagal(mode, "Gagal memuat ongkir, cek koneksi lalu coba lagi.");
+}
+
 function cariAreaBiteship(keyword) {
     const key = String(keyword || '').trim().toLowerCase();
     if (!key) return Promise.resolve([]);
     if (_areaCache[key]) return Promise.resolve(_areaCache[key]);
+    if (ongkirMati()) return Promise.reject(galatOngkirMati());
     return _areaJalan[key] || (_areaJalan[key] = _cariAreaRaw(keyword, key).finally(() => { delete _areaJalan[key]; }));
 }
 
 async function _cariAreaRaw(keyword, key) {
-    for (let attempt = 0; attempt < 2; attempt++) {
+    let areas = null, galat = null;
+    for (let attempt = 0; attempt < 2 && !areas; attempt++) {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 20000);
         try {
             const res = await fetch(`${URL_GAS_BITESHIP}?endpoint=search&input=${encodeURIComponent(keyword)}`, { signal: ctrl.signal });
-            const data = await res.json();
-            clearTimeout(timer);
-            const areas = data.areas || [];
-            if (areas.length) { _areaCache[key] = areas; simpanCacheOngkir(); }  // jawaban kosong/gagal tidak disimpan supaya "coba lagi" benar-benar mencoba lagi
-            return areas;
-        } catch (e) {
-            clearTimeout(timer);
-        }
+            areas = (await res.json()).areas || [];
+        } catch (e) { galat = e; } finally { clearTimeout(timer); }
     }
-    return [];
+    if (!areas) throw galat;
+    if (areas.length) { _areaCache[key] = areas; simpanCacheOngkir(); }   // jawaban kosong/gagal tidak disimpan supaya "coba lagi" benar-benar mencoba lagi
+    else await ambilTarif(AREA_CEK, 250);   // melempar galat bila layanannya yang gangguan
+    return areas;
 }
 
 function cocokkanArea(areas, kelurahan, kecamatan) {
@@ -1745,6 +1756,7 @@ const beratKirim = isCart => isCart ? (cartItems.length * 250) : 250;
 function ambilTarif(destId, berat) {
     const rk = destId + '|' + berat;
     if (_tarifCache[rk]) return Promise.resolve(_tarifCache[rk]);
+    if (ongkirMati()) return Promise.reject(galatOngkirMati());
     return _tarifJalan[rk] || (_tarifJalan[rk] = (async () => {
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 20000);
@@ -1752,6 +1764,7 @@ function ambilTarif(destId, berat) {
             const res = await fetch(`${URL_GAS_BITESHIP}?endpoint=rates&dest=${destId}&weight=${berat}`, { signal: ctrl.signal });
             const data = await res.json();
             if (data && data.pricing && data.pricing.length) { _tarifCache[rk] = data; simpanCacheOngkir(); }
+            else if (/limit|\b429\b/i.test(String((data && (data.debug_message || data.error)) || ''))) { _ongkirMatiSampai = Date.now() + 5 * 60000; throw galatOngkirMati(); }
             return data;
         } finally { clearTimeout(timer); delete _tarifJalan[rk]; }
     })());
@@ -1829,7 +1842,7 @@ async function onKelurahanChange(modeInput) {
         await hitungOngkirBiteship(match.id, mode === 'cart', token);
     } catch (e) {
         clearTimeout(slowHint);
-        if (token === window._areaToken) tampilOngkirGagal(mode, "Gagal memproses area pengiriman.");
+        if (token === window._areaToken) ongkirGagalKarena(mode, e);
     }
 }
 
@@ -1852,7 +1865,7 @@ async function hitungOngkirBiteship(destId, isCart, token) {
             tampilOngkirGagal(isCart ? 'cart' : 'single', "Ongkir belum tersedia.");
         }
     } catch (e) {
-        if (token === window._areaToken) tampilOngkirGagal(isCart ? 'cart' : 'single', "Gagal memuat ongkir.");
+        if (token === window._areaToken) ongkirGagalKarena(isCart ? 'cart' : 'single', e);
     }
 }
 
