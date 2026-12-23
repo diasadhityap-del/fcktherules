@@ -952,7 +952,7 @@ function renderList(items, containerId, pesanKosong, [tujuan, tombol] = []) {
                     <h3>${isSold ? p.name : `<a ${link}>${p.name}</a>`}</h3>
                     <p class="price">${isSold ? 'OUT OF STOCK' : formatRupiah(p.price)}</p>
                     <button type="button" onclick="bukaProduk(event,'${p.id}')" ${isSold ? 'disabled' : ''}>
-                        ${isSold ? 'SOLD' : 'LIHAT & BELI'}
+                        ${isSold ? 'SOLD' : 'SELECT'}
                     </button>
                 </div>
             </div>`;
@@ -1149,10 +1149,11 @@ function renderDetailContent(p, selectedColor) {
     renderVarianOptions(p, selectedColor);
 }
 
-// Harga (atas + bar beli) dan info beli di bawahnya. Hanya menulis hal yang memang ada datanya.
+// Harga dan info beli di bawahnya. Hanya menulis hal yang memang ada datanya.
 function tampilHarga(p) {
     const harga = hargaItem(p, cart.prod && cart.prod.id === p.id ? cart.addons : []);
-    ['detPrice', 'detBarPrice'].forEach(id => { const el = document.getElementById(id); if (el) el.innerText = formatRupiah(harga); });
+    const elPrice = document.getElementById('detPrice');
+    if (elPrice) elPrice.innerText = formatRupiah(harga);
     const habis = produkHabis(p);
     const beli = document.getElementById('detBeli');
     if (beli) { beli.innerText = habis ? 'SUDAH HABIS' : 'BELI SEKARANG'; beli.disabled = habis; }
@@ -1172,7 +1173,7 @@ function tampilHarga(p) {
         dp.innerText = `Bisa DP mulai ${formatRupiah(min)}`;
     }).catch(e => console.warn('Info DP tidak dimuat:', e));
 }
-// Pilihan yang masih kosong digulirkan ke layar, karena tombol beli selalu terlihat walau pilihannya belum.
+// Pilihan yang masih kosong digulirkan ke layar.
 function pilihanBelumLengkap() {
     if (cart.color && cart.size) return false;
     document.getElementById(cart.color ? 'sizeArea' : 'colorArea')?.scrollIntoView({ behavior: 'smooth', block: 'center' });

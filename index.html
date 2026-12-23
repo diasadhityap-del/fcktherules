@@ -172,15 +172,14 @@
         <div id="colorArea"></div>
         <div id="sizeArea"></div>
         <button type="button" class="link-btn det-guide" onclick="openSize()">Panduan ukuran (Size Guide)</button>
+        <div class="btn-row">
+            <button type="button" class="btn-icon" id="detTas" onclick="addToCart()" aria-label="Tambah ke keranjang"><i class="fas fa-bag-shopping"></i></button>
+            <button type="button" class="btn-main" id="detBeli" onclick="validateDetail()">BELI SEKARANG</button>
+        </div>
+
         <div class="specs" id="detSpecsArea">
             <div class="section-label" style="margin-top:0">Spesifikasi produk</div>
             <p id="detSpecsContent"></p>
-        </div>
-
-        <div class="beli-bar">
-            <b id="detBarPrice"></b>
-            <button type="button" class="btn-icon" id="detTas" onclick="addToCart()" aria-label="Tambah ke keranjang"><i class="fas fa-bag-shopping"></i></button>
-            <button type="button" class="btn-main" id="detBeli" onclick="validateDetail()">BELI SEKARANG</button>
         </div>
     </div>
 </div>
