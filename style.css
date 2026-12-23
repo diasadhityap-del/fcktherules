@@ -1393,3 +1393,12 @@ label.upload:hover { background:#fff; border-color:var(--ink); }
 @keyframes paySpin { to { transform: rotate(360deg); } }
 .pay-loader-t { font-weight: 700; font-size: 15px; }
 .pay-loader-s { margin-top: 6px; font-size: 12px; opacity: .65; }
+
+/* Kartu produk: foto dan nama bisa ditap */
+a.card-media { display:block; }
+.card h3 a { color:inherit; text-decoration:none; }
+
+/* Ongkir gagal dimuat: tombol coba lagi + WhatsApp */
+.ongkir:has(.ongkir-gagal) { border-radius:20px; padding:18px; }
+.ongkir-gagal p { margin:0 0 12px; }
+.ongkir-gagal a { display:inline-block; margin-top:14px; font-size:14px; color:inherit; text-decoration:underline; }
