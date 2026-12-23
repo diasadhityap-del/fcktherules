@@ -1690,14 +1690,15 @@ async function onKecamatanChange(modeInput) {
                 return `<option value="${titleCaseWilayah(v.name)}" data-postal="${postal}">${titleCaseWilayah(v.name)}</option>`;
             }).join('');
         kelSel.disabled = false;
-        if (mode !== 'profile') cariAreaBiteship(kunciKecamatan(kecSel, kelSel)).catch(() => { });
+        // Tarif berlaku per kecamatan, jadi sudah diminta selagi pembeli memilih kelurahan. Kalau gagal, cadangan (RajaOngkir) yang disiapkan.
+        if (mode !== 'profile') ambilTarif('kec-' + code, beratKirim(mode === 'cart')).catch(() => cariAreaBiteship(kunciKecamatan(kecSel, kelSel))).catch(() => { });
     } catch (e) {
         kelSel.innerHTML = '<option value="">Gagal memuat, coba lagi</option>';
     }
 }
 
-// PENTING: layanan ongkir (RajaOngkir lewat Apps Script) punya jatah panggilan HARIAN. Kalau habis, toko tidak bisa menghitung ongkir sampai besok.
-// Karena itu pembeli biasa cukup 2 panggilan (1 cari area, 1 tarif), dan jawaban yang berhasil disimpan selama tab terbuka.
+// Ongkir utama: api.co.id lewat server toko (/ongkir), 1 panggilan per kecamatan, jatah gratis 1.000 per bulan.
+// Cadangan: RajaOngkir lewat Apps Script, jatah gratis 100 panggilan per HARI, 2 sampai 3 panggilan per pembeli. Jangan diuji beban, dan jawaban yang berhasil disimpan selama tab terbuka.
 const KUNCI_ONGKIR = 'ftr_ongkir';
 const { area: _areaCache = {}, tarif: _tarifCache = {} } = bacaSimpanan('sessionStorage', KUNCI_ONGKIR) || {};
 const simpanCacheOngkir = () => tulisSimpanan('sessionStorage', KUNCI_ONGKIR, { area: _areaCache, tarif: _tarifCache });
@@ -1709,7 +1710,7 @@ function warmBiteship() {
 }
 
 // Permintaan yang sama dan masih berjalan dipakai bersama, tidak dikirim dua kali.
-const _areaJalan = {}, _tarifJalan = {};
+const _areaJalan = {}, _tarifJalan = {}, _tarifKosong = new Set();
 
 // Jatah harian habis: pencarian area hanya menjawab kosong tanpa alasan, alasannya cuma ada di jawaban tarif.
 // Jadi saat pencarian kosong, tarif ke satu area yang pasti ada (Dago, Bandung) dicek untuk membedakan "layanan gangguan" dan "area tidak ada".
@@ -1756,11 +1757,22 @@ const beratKirim = isCart => isCart ? (cartItems.length * 250) : 250;
 function ambilTarif(destId, berat) {
     const rk = destId + '|' + berat;
     if (_tarifCache[rk]) return Promise.resolve(_tarifCache[rk]);
-    if (ongkirMati()) return Promise.reject(galatOngkirMati());
+    const kec = String(destId).startsWith('kec-');
+    if (!kec && ongkirMati()) return Promise.reject(galatOngkirMati());
     return _tarifJalan[rk] || (_tarifJalan[rk] = (async () => {
         const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 20000);
+        const timer = setTimeout(() => ctrl.abort(), kec ? 10000 : 20000);
         try {
+            if (kec) {
+                if (_tarifKosong.has(rk)) throw new Error('Tarif kecamatan tidak ada');
+                const { PAYMENT_API } = await import('./payment-config.js?v=2');
+                const res = await fetch(PAYMENT_API + '/ongkir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kode: destId.slice(4), berat }), signal: ctrl.signal });
+                const harga = res.ok ? Number((await res.json()).harga) : 0;
+                if (res.status === 404) _tarifKosong.add(rk);   // J&T tidak ada di jawaban utama, langsung pakai cadangan
+                if (!(harga > 0)) throw new Error('Tarif kecamatan tidak ada (' + res.status + ')');
+                _tarifCache[rk] = { pricing: [{ price: harga }] }; simpanCacheOngkir();
+                return _tarifCache[rk];
+            }
             const res = await fetch(`${URL_GAS_BITESHIP}?endpoint=rates&dest=${destId}&weight=${berat}`, { signal: ctrl.signal });
             const data = await res.json();
             if (data && data.pricing && data.pricing.length) { _tarifCache[rk] = data; simpanCacheOngkir(); }
@@ -1828,6 +1840,15 @@ async function onKelurahanChange(modeInput) {
     }, 6000);
 
     try {
+        const kecId = 'kec-' + (kecSel.options[kecSel.selectedIndex]?.dataset.code || '');
+        const utama = await ambilTarif(kecId, beratKirim(mode === 'cart')).catch(() => null);
+        if (token !== window._areaToken) return clearTimeout(slowHint);
+        if (utama) {
+            clearTimeout(slowHint);
+            areaId.value = kecId;
+            return await hitungOngkirBiteship(kecId, mode === 'cart', token);
+        }
+
         const match = await cariAreaTujuan(kelSel.value, kecSel.value, postalFromData, kunciKecamatan(kecSel, kelSel));
         clearTimeout(slowHint);
         if (token !== window._areaToken) return;
