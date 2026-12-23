@@ -532,15 +532,21 @@ async function cekOngkir(env, b, ip) {
   for (const k of ['provinsi', 'kota', 'kecamatan']) if (typeof b[k] !== 'string' || !b[k].trim() || b[k].length > 80) throw new HttpError(400, 'Wilayah tujuan belum lengkap.');
 
   const [aProv, aKota, aKec] = String(env.ASAL_ONGKIR || '').split('|');
-  const [asal, tujuan] = [await kodeKecamatan(env, aProv, aKota, aKec), await kodeKecamatan(env, b.provinsi, b.kota, b.kecamatan)];
+  const [asal, tujuan] = await Promise.all([kodeKecamatan(env, aProv, aKota, aKec), kodeKecamatan(env, b.provinsi, b.kota, b.kecamatan)]);
   const kunci = tujuan + '|' + berat, ada = memoTarif.get(kunci);
   if (ada && Date.now() - ada.t < ONGKIR_SIMPAN) return ada.hasil;
 
   const d = await apiCoId(env, `/v2/rates?origin_district_code=${asal}&destination_district_code=${tujuan}&weight=${berat / 1000}`);
-  const jnt = ((d && d.rates) || []).find(x => /^j\s*&\s*t express/i.test(x.courier_name || '') && String(x.service_code || x.service_name || '').toUpperCase().includes('EZ'));
+  const rates = (d && d.rates) || [];
+  // Ditulis "JNT Express" atau "J&T Express". J&T Cargo adalah layanan lain dan tidak boleh ikut.
+  const jnt = rates.find(x => /^j\s*(&|n)\s*t\b/i.test(x.courier_name || '') && !/cargo/i.test([x.courier_name, x.courier_code, x.service_name, x.service_code].join(' '))
+    && /\bEZ\b/i.test([x.service_code, x.service_name, x.service_type].join(' ')));
   const harga = jnt && Math.round(Number(jnt.price));
-  if (!(harga > 0)) throw new HttpError(404, 'Tarif J&T ke wilayah ini tidak ada.');
-  const hasil = { harga, layanan: 'EZ', etd: jnt.etd || '', rincian: { normal: jnt.normal_price ?? null, penanganan: jnt.handling_fee ?? null, total: jnt.total_price ?? null } };
+  if (!(harga > 0)) {
+    console.error('ongkir tanpa J&T', tujuan, JSON.stringify(rates.map(x => [x.courier_code, x.courier_name, x.service_code, x.service_name, x.price])).slice(0, 1500));
+    throw new HttpError(404, 'Tarif J&T ke wilayah ini tidak ada. Kurir yang ada: ' + (rates.map(x => `${x.courier_name} ${x.service_code}`).join(', ').slice(0, 400) || 'kosong'));
+  }
+  const hasil = { harga, layanan: 'EZ', etd: jnt.etd || '', tujuan, rincian: { normal: jnt.normal_price ?? null, penanganan: jnt.handling_fee ?? null, total: jnt.total_price ?? null } };
   if (memoTarif.size > 5000) memoTarif.clear();
   memoTarif.set(kunci, { t: Date.now(), hasil });
   return hasil;
