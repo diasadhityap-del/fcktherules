@@ -33,7 +33,7 @@ function pitch(seed) {
     const h = [...String(seed)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
     const zoom = [1, 1.6, 2.2, 3][h % 4];
     const W = 105, H = 68, w = W / zoom, hh = H / zoom;
-    const x = (((h >> 3) % 1000) / 1000) * (W - w), y = (((h >> 13) % 1000) / 1000) * (H - hh);
+    const x = (((h >>> 3) % 1000) / 1000) * (W - w), y = (((h >>> 13) % 1000) / 1000) * (H - hh);
     return `<svg viewBox="${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${hh.toFixed(2)}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="none" stroke="currentColor">
   <rect x="0" y="0" width="105" height="68"/><line x1="52.5" y1="0" x2="52.5" y2="68"/><circle cx="52.5" cy="34" r="9.15"/>
   <rect x="0" y="13.84" width="16.5" height="40.32"/><rect x="88.5" y="13.84" width="16.5" height="40.32"/>
