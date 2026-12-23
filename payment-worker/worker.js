@@ -9,7 +9,7 @@
      POST /sync     -> {kode, tahap}  tanya status ke Midtrans lalu update order
      POST /voucher  -> {kode}  cek 1 kode voucher (daftar voucher tidak pernah dikirim ke browser)
      POST /voucher/pakai -> {kode: ID pesanan}  potong kuota voucher milik pesanan itu (sekali per pesanan)
-     POST /ongkir   -> {provinsi, kota, kecamatan, berat (gram)}  tarif J&T dari api.co.id. Hanya nama wilayah, tanpa data pembeli
+     POST /ongkir   -> {kode: kode kecamatan Kemendagri, berat (gram)}  tarif J&T dari api.co.id. Tanpa data pembeli
      POST /notify   -> webhook dari Midtrans (diverifikasi signature + dicek ulang ke API Midtrans)
    Terjadwal (cron di wrangler.toml):
      bersihkanPending -> order yang lewat batas bayar tanpa transaksi: ditolak + stok dikembalikan
@@ -491,7 +491,7 @@ async function bersihkanPending(env, now = Date.now()) {
 /* ---------- Ongkir (api.co.id, jatah gratis 1.000 cek tarif berhasil per bulan; daftar wilayahnya gratis) ---------- */
 const APICOID = 'https://use.api.co.id/courier';
 const ONGKIR_SIMPAN = 24 * 3600e3, ONGKIR_PER_IP = 30;      // tarif disimpan 24 jam, tiap IP maksimal 30 permintaan per jam
-const memoWilayah = new Map(), memoTarif = new Map(), ongkirIp = new Map();
+const memoTarif = new Map(), ongkirIp = new Map();
 
 async function apiCoId(env, path) {
   const r = await fetch(APICOID + path, { headers: { 'x-api-co-id': env.APICOID_KEY, Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
@@ -500,28 +500,6 @@ async function apiCoId(env, path) {
   console.error('api.co.id', r.status, path.split('?')[0], String(d.message || '').slice(0, 200));
   throw new HttpError(r.status === 429 || r.status === 402 ? 503 : 502, r.status === 429 || r.status === 402 ? 'Jatah layanan ongkir habis.' : 'Layanan ongkir gangguan.');
 }
-// "Kabupaten Sleman" / "KAB. SLEMAN" / "Sleman" -> SLEMAN, tetapi Kota Bandung dan Kabupaten Bandung tetap dibedakan
-function bakuWilayah(nama) {
-  const t = String(nama || '').toUpperCase().replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim();
-  const kota = /^KOTA /.test(t);
-  return { kota, inti: t.replace(/^(KOTA|KABUPATEN|KAB|PROVINSI)( ADMINISTRASI| ADM)? /, '').replace(/^(DKI|DI|DAERAH KHUSUS IBUKOTA|DAERAH KHUSUS|DAERAH ISTIMEWA) (?=\S)/, '').replace(/ /g, '') };
-}
-function pilihWilayah(daftar, nama) {
-  const cari = bakuWilayah(nama);
-  const sama = (Array.isArray(daftar) ? daftar : []).filter(x => bakuWilayah(x.name).inti === cari.inti);
-  const hit = sama.length > 1 ? sama.filter(x => bakuWilayah(x.name).kota === cari.kota) : sama;
-  if (hit.length !== 1 || !hit[0].code) throw new HttpError(404, 'Wilayah tidak ditemukan.');   // ragu = tidak ditebak
-  return String(hit[0].code);
-}
-async function daftarWilayah(env, path) {
-  if (!memoWilayah.has(path)) memoWilayah.set(path, await apiCoId(env, '/v1/locations/' + path));
-  return memoWilayah.get(path);
-}
-async function kodeKecamatan(env, provinsi, kota, kecamatan) {
-  const p = pilihWilayah(await daftarWilayah(env, 'provinces'), provinsi);
-  const k = pilihWilayah(await daftarWilayah(env, 'cities?province=' + encodeURIComponent(p)), kota);
-  return pilihWilayah(await daftarWilayah(env, 'districts?city=' + encodeURIComponent(k)), kecamatan);
-}
 async function cekOngkir(env, b, ip) {
   if (!env.APICOID_KEY) throw new HttpError(503, 'Layanan ongkir belum dipasang.');
   const jam = Math.floor(Date.now() / 3600e3), n = ongkirIp.get(ip);
@@ -529,10 +507,9 @@ async function cekOngkir(env, b, ip) {
   else { if (ongkirIp.size > 5000) ongkirIp.clear(); ongkirIp.set(ip, { jam, n: 1 }); }
   const berat = Math.round(Number(b.berat));
   if (!(berat > 0 && berat <= 50000)) throw new HttpError(400, 'Berat tidak valid.');
-  for (const k of ['provinsi', 'kota', 'kecamatan']) if (typeof b[k] !== 'string' || !b[k].trim() || b[k].length > 80) throw new HttpError(400, 'Wilayah tujuan belum lengkap.');
-
-  const [aProv, aKota, aKec] = String(env.ASAL_ONGKIR || '').split('|');
-  const [asal, tujuan] = await Promise.all([kodeKecamatan(env, aProv, aKota, aKec), kodeKecamatan(env, b.provinsi, b.kota, b.kecamatan)]);
+  // api.co.id memakai kode kecamatan Kemendagri 6 angka, sama dengan wilayah.json di toko (dicocokkan 23 Des 2026 di 8 kecamatan).
+  const asal = String(env.ASAL_ONGKIR || ''), tujuan = String(b.kode || '').replace(/\./g, '');
+  if (!/^\d{6}$/.test(tujuan)) throw new HttpError(400, 'Kode kecamatan tidak valid.');
   const kunci = tujuan + '|' + berat, ada = memoTarif.get(kunci);
   if (ada && Date.now() - ada.t < ONGKIR_SIMPAN) return ada.hasil;
 
@@ -541,12 +518,13 @@ async function cekOngkir(env, b, ip) {
   // Ditulis "JNT Express" atau "J&T Express". J&T Cargo adalah layanan lain dan tidak boleh ikut.
   const jnt = rates.find(x => /^j\s*(&|n)\s*t\b/i.test(x.courier_name || '') && !/cargo/i.test([x.courier_name, x.courier_code, x.service_name, x.service_code].join(' '))
     && /\bEZ\b/i.test([x.service_code, x.service_name, x.service_type].join(' ')));
-  const harga = jnt && Math.round(Number(jnt.price));
+  // normal_price = tarif resmi J&T, sama dengan yang dipakai toko lewat RajaOngkir. price = tarif potongan mitra, tidak dipakai supaya ongkir tidak kurang bayar.
+  const harga = jnt && Math.round(Number(jnt.normal_price));
   if (!(harga > 0)) {
     console.error('ongkir tanpa J&T', tujuan, JSON.stringify(rates.map(x => [x.courier_code, x.courier_name, x.service_code, x.service_name, x.price])).slice(0, 1500));
     throw new HttpError(404, 'Tarif J&T ke wilayah ini tidak ada. Kurir yang ada: ' + (rates.map(x => `${x.courier_name} ${x.service_code}`).join(', ').slice(0, 400) || 'kosong'));
   }
-  const hasil = { harga, layanan: 'EZ', etd: jnt.etd || '', tujuan, rincian: { normal: jnt.normal_price ?? null, penanganan: jnt.handling_fee ?? null, total: jnt.total_price ?? null } };
+  const hasil = { harga, layanan: 'EZ', etd: jnt.etd || '' };
   if (memoTarif.size > 5000) memoTarif.clear();
   memoTarif.set(kunci, { t: Date.now(), hasil });
   return hasil;
