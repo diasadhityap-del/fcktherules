@@ -3,7 +3,8 @@
    ----------------------------------------------------------------------------
    Endpoint:
      GET  /config   -> client key + mode (dipakai browser untuk memuat Snap.js)
-     POST /snap     -> {kode, tahap:'F'|'P'}  buat transaksi Snap, balas token
+     POST /snap     -> {kode, tahap:'F'|'P', halaman?}  buat transaksi Snap, balas token + redirectUrl
+                       halaman:true = dibuka sebagai halaman penuh (browser Instagram), selesai bayar kembali ke toko
                        F = pembayaran awal (lunas / DP), P = pelunasan sisa DP
      POST /sync     -> {kode, tahap}  tanya status ke Midtrans lalu update order
      POST /voucher  -> {kode}  cek 1 kode voucher (daftar voucher tidak pernah dikirim ke browser)
@@ -272,7 +273,7 @@ function randId(n) {
 }
 
 /* ---------- POST /snap ---------- */
-async function buatSnap(env, kode, tahap) {
+async function buatSnap(env, kode, tahap, pulang) {
   const oDoc = await queryEq(env, 'orders', 'kodePelunasan', kode);
   if (!oDoc) throw new HttpError(404, 'Pesanan tidak ditemukan.');
   const o = oDoc.data;
@@ -311,7 +312,8 @@ async function buatSnap(env, kode, tahap) {
     item_details: [{ id: kode, price: amount, quantity: 1, name: label.slice(0, 50) }],
     customer_details: { first_name: String(o.nama || 'Customer').slice(0, 60), phone: String(o.wa || '').slice(0, 20), ...(o.email ? { email: o.email } : {}) },
     expiry: { unit: 'minutes', duration: menit },
-    custom_field1: kode, custom_field2: tahap
+    custom_field1: kode, custom_field2: tahap,
+    ...(pulang ? { callbacks: { finish: pulang } } : {})   // mode halaman penuh: pembeli dipulangkan ke toko setelah bayar
   };
   const res = await fetch(`${snapBase(env)}/snap/v1/transactions`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: midAuth(env) }, body: JSON.stringify(body)
@@ -452,7 +454,7 @@ export default {
         const b = await req.json().catch(() => ({}));
         const kode = bersihKode(b.kode), tahap = b.tahap === 'P' ? 'P' : 'F';
         if (!kode) throw new HttpError(400, 'Kode pesanan kosong.');
-        if (url.pathname === '/snap') return json(await buatSnap(env, kode, tahap), 200, cors);
+        if (url.pathname === '/snap') return json(await buatSnap(env, kode, tahap, b.halaman === true && origin ? origin + '/' : ''), 200, cors);   // origin sudah lolos ALLOWED_ORIGINS
 
         const oDoc = await queryEq(env, 'orders', 'kodePelunasan', kode);
         if (!oDoc) throw new HttpError(404, 'Pesanan tidak ditemukan.');

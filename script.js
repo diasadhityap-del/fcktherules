@@ -142,12 +142,43 @@ const awalCart = p => ({ prod: p, size: p.acc ? '-' : '', color: p.acc ? '-' : (
 // sessionStorage: isian alamat + pilihan "beli langsung", hilang sendiri saat tab ditutup.
 const KUNCI_KERANJANG = 'ftr_keranjang';
 const KUNCI_PILIHAN = 'ftr_pilihan';
+const KUNCI_BAYAR = 'ftr_bayar';   // sedang di halaman Midtrans penuh
 const KUNCI_FORM = { single: 'ftr_form_single', cart: 'ftr_form_cart' };
 const KOLOM_FORM = ['Name', 'Phone', 'Email', 'Address', 'Provinsi', 'Kota', 'Kecamatan', 'Kelurahan'];
 function bacaSimpanan(store, kunci) { try { return JSON.parse(window[store].getItem(kunci)); } catch (e) { return null; } }
 function tulisSimpanan(store, kunci, isi) {
     try { if (isi) window[store].setItem(kunci, JSON.stringify(isi)); else window[store].removeItem(kunci); } catch (e) { }
 }
+
+// ── BROWSER DI DALAM APLIKASI (Instagram, dll) ──
+// Popup Midtrans adalah iframe pihak ketiga dan e-wallet dibuka lewat aplikasi lain; keduanya sering diblokir di sini.
+// Jadi: bayar lewat halaman Midtrans penuh, dan sediakan tombol pindah ke Chrome / browser HP.
+const UA = navigator.userAgent;
+const DALAM_APLIKASI = /Instagram|FBAN|FBAV|Barcelona|musical_ly|TikTok|Bytedance|\bLine\//i.test(UA);
+const DI_ANDROID = /Android/i.test(UA);
+
+// Keranjang & pesanan tidak ikut pindah antar browser, jadi dititipkan di alamat (?pindah=). Isinya hanya produk, warna,
+// ukuran, dan ID pesanan yang belum dibayar. Nama, nomor HP, dan alamat TIDAK pernah ditaruh di sini.
+// Data dari alamat bisa dibuat siapa saja, jadi setiap nilai diperiksa. Harga selalu dari data produk.
+const pindahan = (() => {
+    const kosong = { bayar: null, pilihan: null, petunjuk: false };
+    try {
+        const q = new URLSearchParams(location.search);
+        const midtrans = /^([A-Z0-9-]{3,40})_([FP])[A-Za-z0-9]+$/.exec(q.get('order_id') || '');   // pulang dari halaman Midtrans
+        if (midtrans) return { ...kosong, pulang: { kode: midtrans[1], tahap: midtrans[2] } };
+        const d = JSON.parse(q.get('pindah') || 'null');
+        if (!d) return kosong;
+        const teks = (t, n) => typeof t === 'string' && t.length > 0 && t.length <= n;
+        const item = i => i && /^[\w-]{1,60}$/.test(i.pid) && teks(i.color, 60) && teks(i.size, 10)
+            ? { pid: i.pid, acc: !!i.acc, color: i.color, size: i.size, addons: (Array.isArray(i.addons) ? i.addons : []).filter(a => teks(a, 80)).slice(0, 10) } : null;
+        const lama = bacaSimpanan('localStorage', KUNCI_KERANJANG) || [];
+        const baru = (Array.isArray(d.k) ? d.k : []).slice(0, 30).map(i => { const x = item(i); return x && Number.isSafeInteger(i.id) ? { id: i.id, ...x } : null; })
+            .filter(x => x && !lama.some(l => l.id === x.id));
+        if (baru.length) tulisSimpanan('localStorage', KUNCI_KERANJANG, [...lama, ...baru]);
+        const b = Array.isArray(d.b) && /^[A-Z0-9-]{3,40}$/.test(d.b[0]) ? { kode: d.b[0], tahap: d.b[1] === 'P' ? 'P' : 'F' } : null;
+        return { bayar: b, pilihan: item(d.s), petunjuk: d.m === 1 };
+    } catch (e) { return kosong; }
+})();
 
 // Item tersimpan yang produknya belum tiba dari server. Tetap ikut disimpan supaya tidak hilang kalau data terlambat.
 let keranjangTertunda = (() => {
@@ -730,6 +761,8 @@ function handleInitialRoute(dataLengkap) {
         if (found) {
             routed = true;
             cart = awalCart(found);
+            const bawaan = pindahan.pilihan;
+            if (bawaan && bawaan.pid === found.id) cart = { prod: found, color: bawaan.color, size: bawaan.size, addons: bawaan.addons };
             goDetailSilent(found);
             showPageSilent('detail');
             if (!document.referrer.includes(window.location.hostname)) {
@@ -877,6 +910,9 @@ window.onload = async () => {
             if (loader) loader.classList.add('hide');
         }, 1000);
     }
+
+    pasangBukaLuar();
+    lanjutkanSetelahPindah();
 
     window.addEventListener('popstate', (e) => {
         const page = e.state?.page || 'home';
@@ -2912,6 +2948,7 @@ async function mulaiBayar(kode, tahap) {
     };
     tampilLoadingBayar('Menyiapkan pembayaran…');
     jadwalCadangan(PAY_T.linkMs);
+    if (DALAM_APLIKASI) return bayarHalamanPenuh(kode, tahap, batal);
     let selesai = false;
     const akhir = () => { selesai = true; stopAwasiPopup(); hapusBarCadangan(); };
     try {
@@ -2942,6 +2979,119 @@ async function mulaiBayar(kode, tahap) {
             tampilPayWait(kode, tahap, e.message || 'Gagal memulai pembayaran.');
         }
     }
+}
+
+// Browser dalam aplikasi: buka halaman Midtrans penuh (tanpa popup dan tanpa snap.js), lalu pembeli dipulangkan ke toko.
+async function bayarHalamanPenuh(kode, tahap, batal) {
+    try {
+        const d = await payApi('/snap', { kode, tahap, halaman: true });
+        if (batal()) return;
+        payFb.url = urlHalamanMidtrans(d);
+        if (!payFb.url) throw new Error('Alamat halaman pembayaran tidak dikenali. Hubungi admin.');
+        if (payFb.tampil) isiCadangan();
+        tulisSimpanan('sessionStorage', KUNCI_BAYAR, { kode, tahap });   // supaya tombol "kembali" di HP tetap bisa melanjutkan
+        tampilLoadingBayar('Membuka halaman pembayaran…');
+        location.href = payFb.url;
+    } catch (e) {
+        console.error(e);
+        if (batal()) return;
+        sembunyiLoadingBayar();
+        tampilPayWait(kode, tahap, e.message || 'Gagal memulai pembayaran.');
+    }
+}
+// Pembeli pulang dari halaman Midtrans. Hasilnya ditanyakan ke server, bukan dibaca dari alamat.
+async function pulangDariMidtrans({ kode, tahap }) {
+    tulisSimpanan('sessionStorage', KUNCI_BAYAR, null);
+    payRun++;
+    tampilLoadingBayar('Mengecek pembayaran…');
+    let trx = '';
+    try { trx = (await payApi('/sync', { kode, tahap })).trx; } catch (e) { console.warn('sync:', e); }
+    sembunyiLoadingBayar();
+    if (trx === 'settlement' || trx === 'capture') selesaiBayar(kode, tahap, 'success');
+    else if (trx === 'pending') selesaiBayar(kode, tahap, 'pending');
+    else tampilPayWait(kode, tahap);
+}
+function lanjutkanSetelahPindah() {
+    const pulang = pindahan.pulang || bacaSimpanan('sessionStorage', KUNCI_BAYAR);
+    if (pulang && pulang.kode) pulangDariMidtrans(pulang);
+    else if (pindahan.bayar) tampilPayWait(pindahan.bayar.kode, pindahan.bayar.tahap, `Pesanan ${pindahan.bayar.kode} sudah tersimpan. Lanjutkan pembayarannya di sini, tidak perlu pesan ulang.`);
+    if (pindahan.petunjuk && DALAM_APLIKASI) tampilPetunjukBrowser(location.origin + '/');
+    window.addEventListener('pageshow', e => {   // tombol kembali memulihkan halaman lama tanpa memuat ulang
+        const b = e.persisted && bacaSimpanan('sessionStorage', KUNCI_BAYAR);
+        if (b) pulangDariMidtrans(b);
+    });
+}
+
+/* ---- Pindah ke Chrome / browser HP ---- */
+function alamatPindahan(bayar) {
+    const isi = {};
+    let path = '/';
+    if (bayar) isi.b = [bayar.kode, bayar.tahap];
+    else {
+        const aktif = document.querySelector('.page.active')?.id;
+        if (cartItems.length) isi.k = cartItems.map(i => ({ id: i.id, pid: i.prod.id, acc: !!i.prod.acc, color: i.color, size: i.size, addons: i.addons || [] }));
+        if (aktif === 'cartPage') path = CART_SLUGS.cartPage;
+        if (aktif === 'detail' && cart.prod) {
+            path = '/' + slugify(cart.prod.name);
+            if (cart.color && cart.size) isi.s = { pid: cart.prod.id, color: cart.color, size: cart.size, addons: cart.addons || [] };
+        }
+    }
+    return m => {
+        const d = m ? { ...isi, m: 1 } : isi;
+        return location.origin + path + (Object.keys(d).length ? '?pindah=' + encodeURIComponent(JSON.stringify(d)) : '');
+    };
+}
+window.bukaLuar = (untukBayar) => {
+    vibrate(30);
+    const alamat = alamatPindahan(untukBayar ? payWaitCtx : null), url = alamat();
+    // Android: intent resmi Chrome; tanpa Chrome, kembali ke sini dengan petunjuk manual. iPhone: hanya Instagram yang punya jalannya
+    // (tidak resmi, bisa berubah), jadi petunjuk manual selalu muncul kalau halaman ini masih terlihat.
+    const tujuan = DI_ANDROID
+        ? `intent://${url.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(alamat(true))};end`
+        : /Instagram/i.test(UA) ? 'instagram://extbrowser/?url=' + encodeURIComponent(url) : '';
+    if (tujuan) location.href = tujuan;
+    setTimeout(() => { if (document.visibilityState === 'visible') tampilPetunjukBrowser(url); }, tujuan ? 1800 : 0);
+};
+function tampilPetunjukBrowser(url) {
+    let m = document.getElementById('bukaLuarModal');
+    if (!m) {
+        m = document.createElement('div');
+        m.id = 'bukaLuarModal'; m.className = 'modal-overlay';
+        m.innerHTML = `<div class="modal-card center">
+            <h3 class="modal-title">Buka di browser</h3>
+            <p class="modal-desc">Ketuk titik tiga di pojok atas layar, lalu pilih buka di browser. Atau salin link ini dan tempel di ${DI_ANDROID ? 'Chrome' : 'Safari'}.</p>
+            <div class="modal-actions"><button type="button" class="btn-ghost" id="bukaLuarTutup">TUTUP</button><button type="button" id="bukaLuarSalin">SALIN LINK</button></div>
+        </div>`;
+        document.body.appendChild(m);
+        document.getElementById('bukaLuarTutup').onclick = () => { m.style.display = 'none'; };
+    }
+    document.getElementById('bukaLuarSalin').onclick = async () => {
+        let ok = false;
+        try { await navigator.clipboard.writeText(url); ok = true; }
+        catch (e) {   // browser dalam aplikasi sering menolak clipboard API
+            const t = document.createElement('textarea'); t.value = url; t.style.cssText = 'position:fixed;opacity:0';
+            document.body.appendChild(t); t.select();
+            try { ok = document.execCommand('copy'); } catch (er) { }
+            t.remove();
+        }
+        triggerAlert(ok ? 'LINK DISALIN!' : 'GAGAL MENYALIN, PAKAI TITIK TIGA');
+    };
+    m.style.display = 'flex';
+}
+// Kartu kecil yang ikut mengalir di halaman (tidak menempel), hanya di browser dalam aplikasi.
+function pasangBukaLuar() {
+    if (!DALAM_APLIKASI) return;
+    const nama = DI_ANDROID ? 'CHROME' : 'BROWSER';
+    const kartu = () => {
+        const d = document.createElement('div');
+        d.className = 'buka-luar';
+        d.innerHTML = `<p>Bayar lebih lancar di ${DI_ANDROID ? 'Chrome' : 'browser HP'}. Pilihanmu ikut pindah.</p><button type="button" onclick="bukaLuar()">BUKA DI ${nama}</button>`;
+        return d;
+    };
+    document.getElementById('homeProduk')?.before(kartu());
+    document.querySelector('#detail .det-info')?.after(kartu());
+    document.getElementById('cartCheckoutBtn')?.after(kartu());
+    document.querySelector('#payWaitModal .modal-actions')?.insertAdjacentHTML('afterend', `<button type="button" class="link-btn buka-luar-bayar" onclick="bukaLuar(true)">Tidak bisa bayar di sini? Buka di ${DI_ANDROID ? 'Chrome' : 'browser HP'}</button>`);
 }
 
 async function selesaiBayar(kode, tahap, hasil) {
