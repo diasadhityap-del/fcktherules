@@ -2,8 +2,8 @@ import {
     listenProduk, listenStok, stokId, listenGaleri, listenBanners, listenBannerText,
     auth, customerSignUp, customerSignIn, customerSignOut, customerSignInGoogle, onAuthStateChanged,
     getCustomerProfile, updateCustomerProfile, getCustomerOrders
-} from './firebase.js?v=20261045';
-import * as FBX from './firebase.js?v=20261045';   // namespace: listenAksesoris dicek manual supaya firebase.js lama (cache) tidak mematikan seluruh situs
+} from './firebase.js?v=20261046';
+import * as FBX from './firebase.js?v=20261046';   // namespace: listenAksesoris dicek manual supaya firebase.js lama (cache) tidak mematikan seluruh situs
 
 let cartItems = [];
 const URL_GAS_BITESHIP = "https://script.google.com/macros/s/AKfycbyDTEPvP5yndja35U02nkC4lsYRy3vQqVe2s4NTx-MxBE8MCSB9co2ztG5ZDMtJzuAO/exec";
@@ -484,7 +484,7 @@ async function executeCheckout() {
 
     let kodeBaru = null;
     try {
-        const { saveOrder, kurangiStok } = await import('./firebase.js?v=20261045');
+        const { saveOrder, kurangiStok } = await import('./firebase.js?v=20261046');
 
         if (currentCheckoutType === 'single') {
             const n = document.getElementById('inName').value;
@@ -657,7 +657,7 @@ async function previewCartBukti(input) {
     const label = document.getElementById('cartLabelBukti');
     if (label) label.innerText = ' Mengupload...';
 
-    const { uploadGambar } = await import('./firebase.js?v=20261045');
+    const { uploadGambar } = await import('./firebase.js?v=20261046');
     uploadedCartBuktiURL = await uploadGambar(file, 'bukti');
 
     const fileChip = document.getElementById('cartFileChip');
@@ -694,7 +694,7 @@ async function previewBukti(input) {
     const label = document.getElementById('labelBukti');
     if (label) label.innerText = ' Mengupload...';
 
-    const { uploadGambar } = await import('./firebase.js?v=20261045');
+    const { uploadGambar } = await import('./firebase.js?v=20261046');
     uploadedBuktiURL = await uploadGambar(file, 'bukti');
 
     const fileChip = document.getElementById('fileChip');
@@ -2055,7 +2055,7 @@ window.applyVoucherModal = async () => {
     msgEl.style.color = '#555'; msgEl.innerText = "Mengecek voucher...";
 
     try {
-        const { getVoucherByKode } = await import('./firebase.js?v=20261045');
+        const { getVoucherByKode } = await import('./firebase.js?v=20261046');
         const v = await getVoucherByKode(kode, jumlahKaos(type));
 
         if (!v) {
@@ -2516,7 +2516,7 @@ async function cekKodePelunasan() {
     pelBuktiURL = null; pelData = null;
     let list = null;
     try {
-        const { cariPelunasan } = await import('./firebase.js?v=20261045');
+        const { cariPelunasan } = await import('./firebase.js?v=20261046');
         list = await cariPelunasan(klasifikasiPantau(val));
     } catch (e) { console.error(e); }
     btn.disabled = false; btn.innerText = 'CARI PESANAN';
@@ -2527,7 +2527,7 @@ async function cekKodePelunasan() {
     }
     pelList = list;
     if (!list.length) {
-        out.innerHTML = '<div class="card-box"><span class="cap">Pesanan tidak ditemukan</span><p style="margin:8px 0 0;font-size:13px;line-height:1.6">Periksa kembali ID Order, email, atau no. HP yang kamu pakai saat checkout. Pelunasan hanya tersedia untuk pesanan DP yang sudah dikonfirmasi admin.</p></div>';
+        out.innerHTML = '<div class="card-box"><span class="cap">Tidak ada yang perlu dibayar</span><p style="margin:8px 0 0;font-size:13px;line-height:1.6">Periksa kembali ID Order, email, atau no. HP yang kamu pakai saat checkout. Di sini hanya tampil pesanan yang belum dibayar atau masih DP. Pesanan yang sudah lunas atau dibatalkan bisa dilihat di <a href="/pantau" onclick="return navLink(event,\'pantau\')" style="text-decoration:underline">Cek Pesanan</a>.</p></div>';
         return;
     }
     if (list.length === 1) {
@@ -2540,7 +2540,7 @@ async function cekKodePelunasan() {
         <span class="cap">Pilih Pesanan</span>
         <select id="pelPilih" onchange="pilihPelunasan(this.value)" style="width:100%;margin-top:10px;padding:12px;font-size:14px">
             <option value="">— pilih salah satu (${list.length} pesanan) —</option>
-            ${list.map(d => `<option value="${escH(d.kode)}">${escH(d.kode)} — ${escH(d.produk)}${d.status === 'lunas' ? ' (Lunas)' : ''}</option>`).join('')}
+            ${list.map(d => `<option value="${escH(d.kode)}">${escH(d.kode)} — ${escH(d.produk)}${d.status === 'lunas' ? ' (Lunas)' : d.status === 'pending' ? ' (Belum dibayar)' : ' (DP)'}</option>`).join('')}
         </select>
     </div>
     <div id="pelDetail"></div>`;
@@ -2552,9 +2552,33 @@ function pilihPelunasan(kode) {
     renderPelunasan();
 }
 
+// Order yang belum dibayar sama sekali: tagihannya pembayaran awal (tahap 'F'), lunas atau DP sesuai pilihan saat checkout.
+// Order lama tidak menyimpan pilihan itu di data pelacakan, jadi yang ditampilkan totalnya saja; jumlah pasti dihitung server.
+function belumDibayarHTML(d) {
+    const dp = d.payMode === 'dp' && Number(d.payAmount) > 0;
+    const tagihan = dp ? d.payAmount : d.total;
+    const label = dp ? 'DP yang harus dibayar' : d.payMode ? 'Harus dibayar' : 'Total pesanan';
+    return `
+        <div class="card-box">
+            <span class="cap">Ringkasan pesanan</span>
+            <p style="margin:10px 0 2px;font-size:18px;font-weight:700;letter-spacing:.08em;user-select:all">${escH(d.kode)}</p>
+            <p style="margin:0 0 4px;font-weight:600">${escH(d.produk)}</p>
+            <p style="margin:0 0 12px;font-size:12px;opacity:.7">Atas nama ${escH(d.nama)}</p>
+            ${baris('Status', 'Belum dibayar')}
+            ${dp ? baris('Total', rpFmt(d.total)) + baris('Sisa setelah DP', rpFmt(d.total - d.payAmount)) : ''}
+            <div style="display:flex;justify-content:space-between;font-size:16px;padding:10px 0 0;margin-top:6px;border-top:1px solid currentColor"><span>${label}</span><b>${rpFmt(tagihan)}</b></div>
+            ${d.payMode ? '' : '<p style="margin:8px 0 0;font-size:12px;opacity:.7;line-height:1.5">Kalau kamu memilih DP saat checkout, yang ditagih sekarang hanya DP-nya.</p>'}
+        </div>
+        <div class="btn-container" style="margin-top:16px;">
+            <button type="button" id="pelBtnBayar" onclick="mulaiBayar('${escH(d.kode)}','F')">LANJUT BAYAR</button>
+        </div>
+        <p style="margin:8px 0 0;font-size:11px;opacity:.7;line-height:1.5">Selesaikan sebelum batas waktu, kalau tidak pesanan dibatalkan otomatis.</p>`;
+}
+
 function renderPelunasan() {
     const out = document.getElementById('pelDetail');
     const d = pelData;
+    if (d.status === 'pending') { out.innerHTML = belumDibayarHTML(d); return; }
     const ringkas = `
         <div class="card-box">
             <span class="cap">Ringkasan pesanan</span>
@@ -2589,7 +2613,7 @@ async function previewPelBukti(input) {
     if (!file) return;
     lbl.innerText = 'Mengunggah...';
     pelBuktiURL = null;
-    const { uploadGambar } = await import('./firebase.js?v=20261045');
+    const { uploadGambar } = await import('./firebase.js?v=20261046');
     pelBuktiURL = await uploadGambar(file, 'bukti');
     if (pelBuktiURL) lbl.innerText = '✓ ' + file.name;
     else { lbl.innerText = 'Gagal upload, coba lagi'; input.value = ''; }
@@ -2601,7 +2625,7 @@ async function kirimPelunasan() {
     const btn = document.getElementById('pelBtnKirim');
     btn.disabled = true; btn.innerText = 'MENGIRIM...';
     try {
-        const { kirimBuktiPelunasan } = await import('./firebase.js?v=20261045');
+        const { kirimBuktiPelunasan } = await import('./firebase.js?v=20261046');
         await kirimBuktiPelunasan(pelData.kode, pelBuktiURL);
         pelData.status = 'menunggu_verifikasi';
         pelBuktiURL = null;
@@ -2705,7 +2729,7 @@ async function tampilPantau(kode) {
     box.innerHTML = '<p style="font-size:13px;opacity:.7;margin-top:14px">Memuat...</p>';
     let tl = [];
     try {
-        const { getTimeline, getPoUpdates } = await import('./firebase.js?v=20261045');
+        const { getTimeline, getPoUpdates } = await import('./firebase.js?v=20261046');
         tl = (await getTimeline(kode)).filter(e => e.kind !== 'legacy');
         // update per artikel (mis. "Kaos dikirim") ikut tampil, hanya yang terjadi setelah order dibuat
         const mulai = tsMillis(d.createdAt);
@@ -2751,7 +2775,7 @@ async function cekPantau() {
     const btn = document.getElementById('pantauBtn');
     btn.disabled = true; btn.innerText = 'MENCARI...';
     try {
-        const { cariLacak } = await import('./firebase.js?v=20261045');
+        const { cariLacak } = await import('./firebase.js?v=20261046');
         renderPantau(await cariLacak(klasifikasiPantau(val)));
     } catch (e) {
         console.error(e);
@@ -2796,7 +2820,7 @@ async function cekResi() {
     const btn = document.getElementById('resiBtn');
     btn.disabled = true; btn.innerText = 'MENCARI...';
     try {
-        const { cariResi } = await import('./firebase.js?v=20261045');
+        const { cariResi } = await import('./firebase.js?v=20261046');
         renderResi(await cariResi(klasifikasiPantau(val)));
     } catch (e) {
         console.error(e);
@@ -3203,7 +3227,11 @@ async function selesaiBayar(kode, tahap, hasil) {
     try { await payApi('/sync', { kode, tahap }); } catch (e) { console.warn('sync:', e); }   // webhook tetap jalan; ini supaya status langsung terbarui
     ftrEv(hasil === 'success' ? 'bayar_ok' : 'bayar_tunggu', tahap);
     triggerAlert(hasil === 'success' ? 'PEMBAYARAN BERHASIL!' : 'MENUNGGU PEMBAYARAN. SELESAIKAN SEBELUM BATAS WAKTU.');
-    if (halamanAktif('pelunasan')) cekKodePelunasan();
+    if (halamanAktif('pelunasan') && tahap === 'F' && hasil === 'success') {   // sudah tidak ada di daftar tagihan: tunjukkan statusnya di Cek Pesanan
+        document.getElementById('pantauInput').value = kode;
+        showPage('pantau');
+        cekPantau();
+    } else if (halamanAktif('pelunasan')) cekKodePelunasan();
     else if (halamanAktif('pantau')) cekPantau();
     else { showPage('home'); if (tahap === 'F') setTimeout(() => tampilKodePelunasan(kode), 900); }
 }
@@ -3213,7 +3241,7 @@ function tampilPayWait(kode, tahap, pesan) {
     const d = document.getElementById('payWaitDesc');
     if (d) d.textContent = pesan || (tahap === 'P'
         ? 'Pelunasan belum selesai. Kamu bisa lanjut sekarang atau nanti lewat menu Pelunasan.'
-        : 'Pesananmu sudah tersimpan. Selesaikan pembayarannya sebelum batas waktu, kalau tidak pesanan dibatalkan otomatis. Bisa dilanjutkan lewat menu Cek Pesanan.');
+        : 'Pesananmu sudah tersimpan. Selesaikan pembayarannya sebelum batas waktu, kalau tidak pesanan dibatalkan otomatis. Bisa dilanjutkan lewat menu Cek Pesanan atau Pelunasan.');
     const m = document.getElementById('payWaitModal');
     if (m) m.style.display = 'flex';
 }
@@ -3222,7 +3250,7 @@ function tutupPayWait() {
     const m = document.getElementById('payWaitModal');
     if (m) m.style.display = 'none';
     const c = payWaitCtx; payWaitCtx = null;
-    if (c && c.tahap === 'F' && !halamanAktif('pantau')) { showPage('home'); setTimeout(() => tampilKodePelunasan(c.kode), 400); }
+    if (c && c.tahap === 'F' && !halamanAktif('pantau') && !halamanAktif('pelunasan')) { showPage('home'); setTimeout(() => tampilKodePelunasan(c.kode), 400); }
 }
 function lanjutPayWait() {
     const c = payWaitCtx; if (!c) return;
