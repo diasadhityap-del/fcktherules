@@ -2919,14 +2919,25 @@ function tampilBarCadangan(url) {      // dipakai saat popup Midtrans macet: loa
     b.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:2147483647;background:#111;color:#fff;border-radius:12px;padding:12px 14px;font:600 13px/1.4 system-ui,sans-serif;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.4)';
     const a = document.createElement('a'); a.href = url; a.rel = 'noopener'; a.textContent = 'Halaman pembayaran tidak terbuka? Klik di sini';
     a.style.cssText = 'color:#fff;text-decoration:underline';
-    b.appendChild(a); document.body.appendChild(b);
+    b.appendChild(a);
+    if (payFb.tutup) {
+        const t = document.createElement('button'); t.type = 'button'; t.textContent = 'Batal';
+        t.style.cssText = 'display:block;width:auto;margin:8px auto 0;padding:2px 10px;background:none;border:0;box-shadow:none;color:#fff;font:inherit;opacity:.8;text-decoration:underline';
+        t.onclick = () => { try { window.snap.hide(); } catch (e) { } stopAwasiPopup(); hapusBarCadangan(); payFb.tutup(); };
+        b.appendChild(t);
+    }
+    document.body.appendChild(b);
 }
 function hapusBarCadangan() { const b = document.getElementById('payFbBar'); if (b) b.remove(); }
 function stopAwasiPopup() { clearInterval(popupWatch); popupWatch = 0; if (popupOnLoad) { document.removeEventListener('load', popupOnLoad, true); popupOnLoad = null; } }
 /* Awasi popup Snap: bila iframe Midtrans tidak selesai dimuat dalam PAY_T.popupMs, tampilkan link cadangan. aktif() = masih menunggu hasil bayar. */
 function awasiPopup(url, aktif) {
     stopAwasiPopup(); hapusBarCadangan(); popupLoaded = false;
-    popupOnLoad = e => { const t = e && e.target; if (t && t.tagName === 'IFRAME' && /midtrans\.com/.test(String(t.src || ''))) { popupLoaded = true; hapusBarCadangan(); } };
+    popupOnLoad = e => { const t = e && e.target; if (t && t.tagName === 'IFRAME' && /midtrans\.com/.test(String(t.src || ''))) {
+        popupLoaded = true; hapusBarCadangan(); resetCadangan();
+        // Di HP popup menutup seluruh layar, jadi loading di bawahnya dibiarkan sampai popup ditutup. Di layar lebar toko ditampilkan lagi.
+        if (window.innerWidth > 600) setTimeout(() => { if (aktif()) sembunyiLoadingBayar(); }, 1500);
+    } };
     document.addEventListener('load', popupOnLoad, true);
     const mulai = Date.now();
     popupWatch = setInterval(() => {
@@ -2950,7 +2961,7 @@ async function mulaiBayar(kode, tahap) {
     jadwalCadangan(PAY_T.linkMs);
     if (DALAM_APLIKASI) return bayarHalamanPenuh(kode, tahap, batal);
     let selesai = false;
-    const akhir = () => { selesai = true; stopAwasiPopup(); hapusBarCadangan(); };
+    const akhir = () => { selesai = true; stopAwasiPopup(); hapusBarCadangan(); sembunyiLoadingBayar(); };
     try {
         if (!payCfg) payCfg = await payApi('/config');
         if (batal()) return;
@@ -2960,7 +2971,9 @@ async function mulaiBayar(kode, tahap) {
         if (payFb.tampil) isiCadangan();                               // link sudah bisa dipakai
         await muatSnap(payCfg);
         if (batal()) return;
-        sembunyiLoadingBayar();
+        // Loading tetap terpasang di bawah popup: popup Midtrans masih bening beberapa detik, dan tanpa ini beranda terlihat kosong.
+        tampilLoadingBayar('Membuka pembayaran…');
+        resetCadangan();               // mulai dari sini jalan keluarnya bar di atas popup (awasiPopup), karena popup menutupi tombol di loading
         window.snap.pay(d.token, {
             onSuccess: () => { akhir(); selesaiBayar(kode, tahap, 'success'); },
             onPending: () => { akhir(); selesaiBayar(kode, tahap, 'pending'); },
