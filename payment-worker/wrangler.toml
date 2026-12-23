@@ -12,6 +12,13 @@ ALLOWED_ORIGINS = "https://fucktherules.my.id,https://www.fucktherules.my.id,htt
 VOUCHER_ORIGINS = "https://city.fucktherules.my.id,https://ai.fucktherules.my.id"
 # Batas waktu bayar (menit). Lewat batas => transaksi kedaluwarsa, order ditolak otomatis & stok dikembalikan
 PAYMENT_EXPIRY_MINUTES = "180"
+# Pembersihan order yang ditinggal tanpa memilih metode bayar: "aktif" | "catat" (hanya menghitung, lihat log Worker) | "mati"
+PEMBERSIHAN = "aktif"
+# Hanya order yang dibuat sejak waktu ini. Order pending yang lebih lama tidak disentuh, admin yang memutuskan.
+PEMBERSIHAN_SEJAK = "2026-12-23T12:00:00Z"
+
+[triggers]
+crons = ["*/15 * * * *"]
 
 # Rahasia (MIDTRANS_SERVER_KEY, MIDTRANS_CLIENT_KEY, FIREBASE_SERVICE_ACCOUNT) TIDAK ditulis di sini.
 # Diisi lewat GitHub Secrets -> di-push otomatis oleh .github/workflows/deploy-payment.yml
