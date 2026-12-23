@@ -876,6 +876,7 @@ window.onload = async () => {
             cartItems.forEach(i => { const baru = products.find(x => x.id === i.prod.id); if (baru) i.prod = baru; });
             pulihkanKeranjang();
             renderAllSections();
+            segarkanLinkBanner();
             arahkan();
         };
 
@@ -1894,12 +1895,26 @@ async function hitungOngkirBiteship(destId, isCart, token) {
 // Pilihan link di admin hanya Katalog / Pre Order. Kalau judul atau subjudul banner persis nama produk yang masih dijual,
 // tombolnya langsung membuka produk itu.
 let bannerAktif = [];
+function produkBanner(b) {
+    const nama = [b.link, b.subtitle, b.title].map(t => slugify(String(t || '').trim()));
+    return products.find(x => nama.includes(slugify(x.name)) && !produkHabis(x));
+}
+function alamatBanner(b) {
+    const p = produkBanner(b);
+    return p ? `/${slugify(p.name)}` : (PAGE_SLUGS[b.link] || '/');
+}
+// Produk bisa tiba setelah banner tergambar, jadi alamat tombol disegarkan setiap daftar produk berubah.
+function segarkanLinkBanner() {
+    document.querySelectorAll('#bannerTrack a[data-banner]').forEach(a => {
+        const b = bannerAktif[a.dataset.banner];
+        if (b) a.setAttribute('href', alamatBanner(b));
+    });
+}
 window.bukaBanner = (e, i) => {
     e.preventDefault();
     vibrate(30);
     const b = bannerAktif[i];
-    const nama = [b.link, b.subtitle, b.title].map(t => slugify(String(t || '').trim()));
-    const p = products.find(x => nama.includes(slugify(x.name)) && !produkHabis(x));
+    const p = produkBanner(b);
     if (p) goDetail(p.id); else showPage(b.link);
     return false;
 };
@@ -1922,7 +1937,7 @@ function renderBannerSlider(banners) {
             <div class="banner-content">
                 ${b.title ? `<h3>${b.title}</h3>` : ''}
                 ${b.subtitle ? `<p>${b.subtitle}</p>` : ''}
-                ${b.link ? `<a href="#" onclick="return bukaBanner(event,${i})">LIHAT PRODUK</a>` : ''}
+                ${b.link ? `<a href="${alamatBanner(b)}" data-banner="${i}" onclick="return bukaBanner(event,${i})">LIHAT PRODUK</a>` : ''}
             </div>
         </div>
     `).join('');
