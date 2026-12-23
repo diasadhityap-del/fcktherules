@@ -64,18 +64,12 @@ service cloud.firestore {
 
     // ============================================================
     // VOUCHERS
-    // - Publik boleh read (cek kode) dan HANYA boleh menurunkan kuota
-    //   (potong kuota saat checkout). Field lain tidak bisa diubah publik.
-    // - Admin: create, update, delete
+    // - Tertutup untuk publik. Pembeli mengecek kode dan memotong kuota lewat API pembayaran
+    //   (payment-worker: /voucher), yang memakai service account.
+    // - Admin: read, create, update, delete
     // ============================================================
     match /vouchers/{document=**} {
-      allow read: if true;
-      allow update: if isAdmin()
-        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['kuota'])
-            && request.resource.data.kuota is number
-            && request.resource.data.kuota >= 0
-            && request.resource.data.kuota <= resource.data.kuota);
-      allow create, delete: if isAdmin();
+      allow read, write: if isAdmin();
     }
 
     // ============================================================
@@ -85,7 +79,9 @@ service cloud.firestore {
     // - Update/Delete: hanya admin
     // ============================================================
     match /orders/{document=**} {
-      allow create: if request.resource.data.status == 'pending';
+      // voucherDipotong hanya boleh ditulis API pembayaran (tanda kuota voucher sudah dipotong)
+      allow create: if request.resource.data.status == 'pending'
+                    && !('voucherDipotong' in request.resource.data);
       allow read:   if isAdmin()
                     || (isLoggedIn() && (
                          resource.data.customerUid == request.auth.uid

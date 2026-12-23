@@ -313,6 +313,7 @@ function validateCartForm() {
     const sumCust = document.getElementById('cartSumCust');
     if (sumCust) sumCust.innerHTML = `<strong>${n}</strong><br>${p}<br>${a}`;
 
+    pasangVoucher('cart');
     renderPay('cart');
     showPage('cartSummary');
 }
@@ -390,13 +391,7 @@ async function executeCheckout() {
             if (!orderId) throw new Error('saveOrder gagal');
             kodeBaru = orderData.kodePelunasan || null;
 
-            if (appliedVoucher) {
-                try {
-                    const { updateVoucherKuota } = await import('./firebase.js?v=20261045');
-                    if (updateVoucherKuota) await updateVoucherKuota(appliedVoucher.id, appliedVoucher.kuota - 1);
-                } catch (e) { console.error(e); }
-                removeVoucher('single');
-            }
+            if (appliedVoucher) removeVoucher('single');
 
             fetch(SCRIPT_URL, {
                 method: "POST", mode: "no-cors", cache: "no-cache",
@@ -452,13 +447,7 @@ async function executeCheckout() {
             if (!orderId) throw new Error('saveOrder gagal');
             kodeBaru = orderData.kodePelunasan || null;
 
-            if (appliedVoucher) {
-                try {
-                    const { updateVoucherKuota } = await import('./firebase.js?v=20261045');
-                    if (updateVoucherKuota) await updateVoucherKuota(appliedVoucher.id, appliedVoucher.kuota - 1);
-                } catch (e) { console.error(e); }
-                removeVoucher('cart');
-            }
+            if (appliedVoucher) removeVoucher('cart');
 
             fetch(SCRIPT_URL, {
                 method: "POST", mode: "no-cors", cache: "no-cache",
@@ -1166,6 +1155,7 @@ function validateForm() {
     const sumC = document.getElementById('sumCust');
     if (sumC) sumC.innerHTML = `<strong>${n}</strong><br>${p}<br>${a}`;
 
+    pasangVoucher('single');
     renderPay('single');
     showPage('summary');
 }
@@ -1624,6 +1614,54 @@ function hitungTotalProduk(type) {
     return totalKeranjang();
 }
 
+const jumlahKaos = type => type === 'single' ? (cart.prod && !cart.prod.acc ? 1 : 0) : cartItems.filter(i => !i.prod.acc).length;
+
+// Hitung diskon dari isi pesanan SAAT INI lalu tampilkan di ringkasan. Dipanggil saat voucher dipakai dan setiap ringkasan dibuka lagi.
+function pasangVoucher(type) {
+    const v = appliedVoucher;
+    if (!v) return;
+    if (jumlahKaos(type) < (v.minQty || 0)) {
+        removeVoucher(type);
+        return triggerAlert(`VOUCHER DILEPAS: MINIMAL ${v.minQty} PCS`);
+    }
+
+    const diskonArea = document.getElementById(type === 'single' ? 'sumDiskonArea' : 'cartSumDiskonArea');
+    const diskonValEl = document.getElementById(type === 'single' ? 'sumDiskon' : 'cartSumDiskon');
+    const totalEl = document.getElementById(type === 'single' ? 'sumTotal' : 'cartSumTotal');
+    const ongkirEl = document.getElementById(type === 'single' ? 'sumOngkir' : 'cartSumOngkir');
+
+    const totalProduk = hitungTotalProduk(type);
+
+    if (v.tipe === 'nominal') {
+        nilaiDiskon = Number(v.nilai);
+        v.deskripsi = `Diskon Belanja Rp${nilaiDiskon.toLocaleString('id-ID')}`;
+    } else if (v.tipe === 'persen') {
+        nilaiDiskon = (totalProduk * Number(v.nilai)) / 100;
+        v.deskripsi = `Diskon Belanja ${v.nilai}%`;
+    } else if (v.tipe === 'free_ongkir') {
+        nilaiDiskon = ongkirSaatIni;
+        v.deskripsi = `Gratis Ongkos Kirim`;
+    }
+
+    const totalSemua = totalProduk + ongkirSaatIni;
+    if (nilaiDiskon > totalSemua) nilaiDiskon = totalSemua;
+
+    if (v.tipe === 'free_ongkir') {
+        ongkirEl.innerText = "Rp0 (Gratis Ongkir)";
+        diskonArea.style.display = 'none';
+    } else {
+        ongkirEl.innerText = formatRupiah(ongkirSaatIni);
+        diskonArea.style.display = 'flex';
+        diskonValEl.innerText = "- " + formatRupiah(nilaiDiskon);
+    }
+    totalEl.innerText = formatRupiah(totalSemua - nilaiDiskon);
+
+    document.getElementById('activeVoucher_' + type).style.display = 'flex';
+    document.getElementById('lblVoucherKode_' + type).innerText = v.kode;
+    document.getElementById('lblVoucherDesc_' + type).innerText = v.deskripsi;
+    document.getElementById('btnOpenVoucher_' + type).style.display = 'none';
+}
+
 window.openVoucherModal = (type) => {
     vibrate(20);
     document.getElementById('modalVoucherType').value = type;
@@ -1662,13 +1700,6 @@ window.applyVoucherModal = async () => {
     const inEl = document.getElementById('modalInVoucher');
     const msgEl = document.getElementById('modalVoucherMsg');
 
-    const diskonArea = document.getElementById(type === 'single' ? 'sumDiskonArea' : 'cartSumDiskonArea');
-    const diskonValEl = document.getElementById(type === 'single' ? 'sumDiskon' : 'cartSumDiskon');
-    const totalEl = document.getElementById(type === 'single' ? 'sumTotal' : 'cartSumTotal');
-    const ongkirEl = document.getElementById(type === 'single' ? 'sumOngkir' : 'cartSumOngkir');
-
-    const totalProduk = hitungTotalProduk(type);
-
     const kode = inEl.value.trim().toUpperCase();
     if (!kode) {
         msgEl.style.color = '#b3261e'; msgEl.innerText = "Masukkan kode promo terlebih dahulu!";
@@ -1679,7 +1710,7 @@ window.applyVoucherModal = async () => {
 
     try {
         const { getVoucherByKode } = await import('./firebase.js?v=20261045');
-        const v = await getVoucherByKode(kode);
+        const v = await getVoucherByKode(kode, jumlahKaos(type));
 
         if (!v) {
             msgEl.style.color = '#b3261e'; msgEl.innerText = "Kode voucher tidak ditemukan / salah!";
@@ -1690,46 +1721,22 @@ window.applyVoucherModal = async () => {
             return;
         }
 
+        if (jumlahKaos(type) < (v.minQty || 0)) {
+            msgEl.style.color = '#b3261e'; msgEl.innerText = `Voucher ini berlaku untuk minimal ${v.minQty} pcs.`;
+            return;
+        }
+
         appliedVoucher = v;
-        if (v.tipe === 'nominal') {
-            nilaiDiskon = Number(v.nilai);
-            appliedVoucher.deskripsi = `Diskon Belanja Rp${nilaiDiskon.toLocaleString('id-ID')}`;
-        } else if (v.tipe === 'persen') {
-            nilaiDiskon = (totalProduk * Number(v.nilai)) / 100;
-            appliedVoucher.deskripsi = `Diskon Belanja ${v.nilai}%`;
-        } else if (v.tipe === 'free_ongkir') {
-            nilaiDiskon = ongkirSaatIni;
-            appliedVoucher.deskripsi = `Gratis Ongkos Kirim`;
-        }
-
-        const totalSemua = totalProduk + ongkirSaatIni;
-        if (nilaiDiskon > totalSemua) nilaiDiskon = totalSemua;
-
         vibrate(30);
-
-        if (v.tipe === 'free_ongkir') {
-            ongkirEl.innerText = "Rp0 (Gratis Ongkir)";
-            diskonArea.style.display = 'none';
-            totalEl.innerText = formatRupiah(totalSemua - ongkirSaatIni);
-        } else {
-            ongkirEl.innerText = formatRupiah(ongkirSaatIni);
-            diskonArea.style.display = 'flex';
-            diskonValEl.innerText = "- " + formatRupiah(nilaiDiskon);
-            totalEl.innerText = formatRupiah(totalSemua - nilaiDiskon);
-        }
-
+        pasangVoucher(type);
         closeVoucherModal();
-        document.getElementById('activeVoucher_' + type).style.display = 'flex';
-        document.getElementById('lblVoucherKode_' + type).innerText = appliedVoucher.kode;
-        document.getElementById('lblVoucherDesc_' + type).innerText = appliedVoucher.deskripsi;
-        document.getElementById('btnOpenVoucher_' + type).style.display = 'none';
 
         renderPay(type);
         showCartToast("Voucher Berhasil Dipakai!");
 
     } catch (e) {
         console.error(e);
-        msgEl.style.color = '#b3261e'; msgEl.innerText = "Terjadi masalah saat mengecek voucher.";
+        msgEl.style.color = '#b3261e'; msgEl.innerText = e.pesan || "Terjadi masalah saat mengecek voucher.";
     }
 };
 
