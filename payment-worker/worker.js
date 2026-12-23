@@ -9,12 +9,13 @@
      POST /sync     -> {kode, tahap}  tanya status ke Midtrans lalu update order
      POST /voucher  -> {kode}  cek 1 kode voucher (daftar voucher tidak pernah dikirim ke browser)
      POST /voucher/pakai -> {kode: ID pesanan}  potong kuota voucher milik pesanan itu (sekali per pesanan)
+     POST /ongkir   -> {provinsi, kota, kecamatan, berat (gram)}  tarif J&T dari api.co.id. Hanya nama wilayah, tanpa data pembeli
      POST /notify   -> webhook dari Midtrans (diverifikasi signature + dicek ulang ke API Midtrans)
    Terjadwal (cron di wrangler.toml):
      bersihkanPending -> order yang lewat batas bayar tanpa transaksi: ditolak + stok dikembalikan
 
    Secret (dari GitHub Secrets, TIDAK ada di kode):
-     MIDTRANS_SERVER_KEY, MIDTRANS_CLIENT_KEY, FIREBASE_SERVICE_ACCOUNT
+     MIDTRANS_SERVER_KEY, MIDTRANS_CLIENT_KEY, FIREBASE_SERVICE_ACCOUNT, APICOID_KEY
    ========================================================================== */
 
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
@@ -487,6 +488,64 @@ async function bersihkanPending(env, now = Date.now()) {
 }
 
 /* ---------- Router ---------- */
+/* ---------- Ongkir (api.co.id, jatah gratis 1.000 cek tarif berhasil per bulan; daftar wilayahnya gratis) ---------- */
+const APICOID = 'https://use.api.co.id/courier';
+const ONGKIR_SIMPAN = 24 * 3600e3, ONGKIR_PER_IP = 30;      // tarif disimpan 24 jam, tiap IP maksimal 30 permintaan per jam
+const memoWilayah = new Map(), memoTarif = new Map(), ongkirIp = new Map();
+
+async function apiCoId(env, path) {
+  const r = await fetch(APICOID + path, { headers: { 'x-api-co-id': env.APICOID_KEY, Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+  const d = await r.json().catch(() => ({}));
+  if (r.ok && d.is_success !== false) return d.data;
+  console.error('api.co.id', r.status, path.split('?')[0], String(d.message || '').slice(0, 200));
+  throw new HttpError(r.status === 429 || r.status === 402 ? 503 : 502, r.status === 429 || r.status === 402 ? 'Jatah layanan ongkir habis.' : 'Layanan ongkir gangguan.');
+}
+// "Kabupaten Sleman" / "KAB. SLEMAN" / "Sleman" -> SLEMAN, tetapi Kota Bandung dan Kabupaten Bandung tetap dibedakan
+function bakuWilayah(nama) {
+  const t = String(nama || '').toUpperCase().replace(/[^A-Z ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const kota = /^KOTA /.test(t);
+  return { kota, inti: t.replace(/^(KOTA|KABUPATEN|KAB|PROVINSI)( ADMINISTRASI| ADM)? /, '').replace(/^(DKI|DI|DAERAH KHUSUS IBUKOTA|DAERAH KHUSUS|DAERAH ISTIMEWA) (?=\S)/, '').replace(/ /g, '') };
+}
+function pilihWilayah(daftar, nama) {
+  const cari = bakuWilayah(nama);
+  const sama = (Array.isArray(daftar) ? daftar : []).filter(x => bakuWilayah(x.name).inti === cari.inti);
+  const hit = sama.length > 1 ? sama.filter(x => bakuWilayah(x.name).kota === cari.kota) : sama;
+  if (hit.length !== 1 || !hit[0].code) throw new HttpError(404, 'Wilayah tidak ditemukan.');   // ragu = tidak ditebak
+  return String(hit[0].code);
+}
+async function daftarWilayah(env, path) {
+  if (!memoWilayah.has(path)) memoWilayah.set(path, await apiCoId(env, '/v1/locations/' + path));
+  return memoWilayah.get(path);
+}
+async function kodeKecamatan(env, provinsi, kota, kecamatan) {
+  const p = pilihWilayah(await daftarWilayah(env, 'provinces'), provinsi);
+  const k = pilihWilayah(await daftarWilayah(env, 'cities?province=' + encodeURIComponent(p)), kota);
+  return pilihWilayah(await daftarWilayah(env, 'districts?city=' + encodeURIComponent(k)), kecamatan);
+}
+async function cekOngkir(env, b, ip) {
+  if (!env.APICOID_KEY) throw new HttpError(503, 'Layanan ongkir belum dipasang.');
+  const jam = Math.floor(Date.now() / 3600e3), n = ongkirIp.get(ip);
+  if (n && n.jam === jam) { if (++n.n > ONGKIR_PER_IP) throw new HttpError(429, 'Terlalu banyak permintaan, coba lagi nanti.'); }
+  else { if (ongkirIp.size > 5000) ongkirIp.clear(); ongkirIp.set(ip, { jam, n: 1 }); }
+  const berat = Math.round(Number(b.berat));
+  if (!(berat > 0 && berat <= 50000)) throw new HttpError(400, 'Berat tidak valid.');
+  for (const k of ['provinsi', 'kota', 'kecamatan']) if (typeof b[k] !== 'string' || !b[k].trim() || b[k].length > 80) throw new HttpError(400, 'Wilayah tujuan belum lengkap.');
+
+  const [aProv, aKota, aKec] = String(env.ASAL_ONGKIR || '').split('|');
+  const [asal, tujuan] = [await kodeKecamatan(env, aProv, aKota, aKec), await kodeKecamatan(env, b.provinsi, b.kota, b.kecamatan)];
+  const kunci = tujuan + '|' + berat, ada = memoTarif.get(kunci);
+  if (ada && Date.now() - ada.t < ONGKIR_SIMPAN) return ada.hasil;
+
+  const d = await apiCoId(env, `/v2/rates?origin_district_code=${asal}&destination_district_code=${tujuan}&weight=${berat / 1000}`);
+  const jnt = ((d && d.rates) || []).find(x => /^j\s*&\s*t express/i.test(x.courier_name || '') && String(x.service_code || x.service_name || '').toUpperCase().includes('EZ'));
+  const harga = jnt && Math.round(Number(jnt.price));
+  if (!(harga > 0)) throw new HttpError(404, 'Tarif J&T ke wilayah ini tidak ada.');
+  const hasil = { harga, layanan: 'EZ', etd: jnt.etd || '', rincian: { normal: jnt.normal_price ?? null, penanganan: jnt.handling_fee ?? null, total: jnt.total_price ?? null } };
+  if (memoTarif.size > 5000) memoTarif.clear();
+  memoTarif.set(kunci, { t: Date.now(), hasil });
+  return hasil;
+}
+
 export default {
   async scheduled(event, env) { await bersihkanPending(env); },
   async fetch(req, env, ctx) {
@@ -521,6 +580,11 @@ export default {
         if (!kode) throw new HttpError(400, 'Kode pesanan kosong.');
         await potongKuotaVoucher(env, kode);
         return json({ ok: true }, 200, cors);
+      }
+
+      if (url.pathname === '/ongkir' && req.method === 'POST') {
+        if (!origin) return json({ error: 'Origin tidak diizinkan' }, 403);
+        return json(await cekOngkir(env, await req.json().catch(() => ({})), req.headers.get('CF-Connecting-IP') || '-'), 200, cors);
       }
 
       if ((url.pathname === '/snap' || url.pathname === '/sync') && req.method === 'POST') {
