@@ -12,7 +12,7 @@ const env = {
   ALLOWED_ORIGINS: 'https://toko.tes', VOUCHER_ORIGINS: 'https://kota.tes'
 };
 
-let db, ver, snapDibuat;
+let db, ver, snapDibuat, snapBody;
 const enc = v => typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'boolean' ? { booleanValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } }
   : v && typeof v === 'object' ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } } : { stringValue: String(v ?? '') };
 const taruh = (path, data) => db.set(path, { fields: Object.fromEntries(Object.entries(data).map(([k, v]) => [k, enc(v)])), updateTime: String(++ver) });
@@ -23,7 +23,7 @@ const res = (d, status = 200) => new Response(JSON.stringify(d), { status });
 globalThis.fetch = async (url, o = {}) => {
   url = String(url);
   if (url.includes('oauth2')) return res({ access_token: 't', expires_in: 3600 });
-  if (url.includes('midtrans')) { snapDibuat++; return res({ token: 'tok', redirect_url: '' }); }
+  if (url.includes('midtrans')) { snapDibuat++; snapBody = JSON.parse(o.body); return res({ token: 'tok', redirect_url: '' }); }
   const p = decodeURIComponent(new URL(url).pathname.split('/documents')[1]), b = o.body && JSON.parse(o.body);
   if (p === ':runQuery') {
     const q = b.structuredQuery, f = q.where.fieldFilter, hit = [...db.keys()].find(k => k.startsWith(q.from[0].collectionId + '/') && db.get(k).fields[f.field.fieldPath]?.stringValue === f.value.stringValue);
@@ -104,4 +104,15 @@ test('minimal pcs: aksesoris tidak dihitung; voucher tanpa minimum tetap berlaku
   assert.equal((await kirim('/snap', { kode: 'A-5' })).status, 400);
   assert.equal((await kirim('/snap', { kode: 'A-6' })).amount, 430000);
   assert.equal((await kirim('/snap', { kode: 'A-7' })).amount, 19000);
+});
+
+test('halaman penuh: pulang ke toko pemanggil; popup tidak berubah; token dipakai ulang', async () => {
+  pesan('TES-H1', [K], 0, ''); pesan('TES-H2', [K], 0, '');
+  assert.equal((await kirim('/snap', { kode: 'TES-H1', tahap: 'F' })).status, 200);
+  assert.equal(snapBody.callbacks, undefined);
+  assert.equal((await kirim('/snap', { kode: 'TES-H2', tahap: 'F', halaman: true })).status, 200);
+  assert.deepEqual(snapBody.callbacks, { finish: 'https://toko.tes/' });
+  await kirim('/snap', { kode: 'TES-H2', tahap: 'F', halaman: true });
+  assert.equal(snapDibuat, 2);   // lanjut bayar tidak membuat transaksi kedua
+  assert.equal((await kirim('/snap', { kode: 'TES-H1', tahap: 'F', halaman: true }, { origin: 'https://jahat.tes' })).status, 403);
 });

@@ -1413,3 +1413,10 @@ a.card-media { display:block; }
 .list-kosong { grid-column:1 / -1; text-align:center; padding:30px 0; }
 .list-kosong button { width:auto; padding:14px 26px; margin-top:8px; }
 .hint.salah { color:var(--danger); font-weight:600; }
+
+/* Browser dalam aplikasi (Instagram): kartu kecil pindah ke Chrome, ikut mengalir di halaman */
+.buka-luar { display:flex; align-items:center; gap:12px; margin:18px 0; padding:12px 14px 12px 18px; background:#fff; border-radius:18px; }
+.buka-luar p { flex:1; margin:0; font-size:12.5px; line-height:1.5; color:var(--ink); }
+.buka-luar button { width:auto; flex:none; padding:11px 16px; font-size:12px; white-space:nowrap; background:var(--ink); color:var(--cream); border-radius:99px; box-shadow:none; }
+.buka-luar-bayar { display:block; margin:14px auto 0; font-size:12px; letter-spacing:0; }
+#home .buka-luar { margin:18px 16px; position:relative; z-index:1; }
