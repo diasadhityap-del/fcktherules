@@ -20,6 +20,11 @@ PEMBERSIHAN_SEJAK = "2026-12-23T12:00:00Z"
 # Kecamatan asal pengiriman untuk cek ongkir: kode Kemendagri Ngemplak, Sleman (sama dengan asal pickup di admin)
 ASAL_ONGKIR = "340411"
 
+# Toko Wfactory (repo gloriammakestand/Wfactory) membayar lewat Worker ini, lihat wfactory.js.
+# WFACTORY_KUNCI = kunci umum untuk memeriksa tanda tangan permintaannya. Bukan rahasia.
+WFACTORY_SITUS = "https://web.fucktherules.my.id"
+WFACTORY_KUNCI = "BF90Ii5GNKg1Y/IiwW3Jh0vhiQ05WXvb99xD0a5n8fqqE+Z88ys0zQG3Gyi4qibepft6nC86rUTq2A5WdvT10Hw="
+
 [triggers]
 crons = ["*/15 * * * *"]
 
