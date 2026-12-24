@@ -12,6 +12,7 @@
     // Salju hanya di halaman ini. Alamat, ringkasan, keranjang, cek pesanan, pelunasan, dan resi dibiarkan bersih.
     const TINGGI = { home: 1, preorder: 1, katalog: 1, arsip: 1, galeri: 1, tentang: 1, berita: 1, diskusi: 1, detail: .5 };
     const KOLOM = 6;                 // lebar satu kolom tumpukan (px)
+    const PENUH = 60;                // tumpukan penuh dalam kira-kira sekian detik, lajunya tetap dari awal sampai akhir
     const RUANG = 150;               // tinggi kanvas tumpukan (px)
     const SUDUT = 22 * Math.PI / 180; // miring sejauh ini, tumpukan lepas
     const tenang = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -20,7 +21,7 @@
     let W = 0, H = 0, skala = 1, tinggi = 1, tampil = false, jalan = 0, terakhir = 0, lambat = 0;
     let h = new Float32Array(0), bentuk = h, butir = [], gumpal = [];
     let laju = 0, jatuh = 0, tahan = 0, kotor = true;     // jatuh: arah longsor (-1, 0, 1)
-    let tumbuh = 1.1;            // cepat saat pertama tampil, pelan setelah jatuh
+    let antre = h, berubah = 0;  // antre: salju yang sudah mendarat dan sedang menyatu dengan tumpukan
     let gx = 0, gy = 1, adaSensor = false, mintaIzin = false;
 
     const buat = (z) => {
@@ -63,7 +64,7 @@
         b.setTransform(skala, 0, 0, skala, 0, 0);
         if (lebarBaru) {
             const n = Math.ceil(W / KOLOM) + 1, f = Math.random() * 6;
-            h = new Float32Array(n); bentuk = new Float32Array(n);
+            h = new Float32Array(n); antre = new Float32Array(n); bentuk = new Float32Array(n);
             for (let i = 0; i < n; i++) {
                 const x = i * KOLOM;
                 bentuk[i] = 45 + 8 * Math.sin(x / 88 + f) + 5 * Math.sin(x / 41 + f * 2) + 2 * Math.sin(x / 17 + f);
@@ -89,21 +90,21 @@
     }
     function longsor(arah) {
         if (tenang || jatuh || tahan > 0) return;
-        jatuh = arah; laju = 0;
+        jatuh = arah; laju = 0; antre.fill(0);
         for (let i = 0; i < h.length; i += 3) if (h[i] > 12)
             gumpalBaru(i * KOLOM, H - h[i] + 4, 3 + Math.random() * 6, arah * (30 + Math.random() * 90), -40 - Math.random() * 130);
     }
     function terbalik() {   // HP dijungkirkan: seluruh tumpukan lepas dan jatuh ke arah atas layar
         for (let i = 0; i < h.length; i += 1) if (h[i] > 5) { gumpalBaru(i * KOLOM, H - h[i] * Math.random(), 5 + Math.random() * 9, (Math.random() - .5) * 40, -20); h[i] = 0; }
-        tahan = 1.2; tumbuh = .28; kotor = true;
+        antre.fill(0); tahan = 1.2; kotor = true;
     }
     function rontok(x) {    // ketukan di tumpukan: rontok di sekitar jari
         for (let i = 0; i < h.length; i++) {
             const d = Math.abs(i * KOLOM - x) / 46;
-            if (d < 1) h[i] *= .25 + .75 * d * d;
+            if (d < 1) { h[i] *= .25 + .75 * d * d; antre[i] = 0; }
         }
         for (let i = 0; i < 14; i++) gumpalBaru(x + (Math.random() - .5) * 60, H - 24 - Math.random() * 20, 2 + Math.random() * 5, (Math.random() - .5) * 240, -90 - Math.random() * 170);
-        tumbuh = .28; kotor = true;
+        kotor = true;
     }
 
     function hitungTumpukan(dt) {
@@ -120,31 +121,38 @@
             // ekor longsoran pecah jadi gumpalan
             const ekor = jatuh > 0 ? h.findIndex(v => v > 8) : h.length - 1 - Array.from(h).reverse().findIndex(v => v > 8);
             if (ekor >= 0 && ekor < n && h[ekor] > 8) { if (Math.random() < dt * 26) gumpalBaru(ekor * KOLOM, H - h[ekor] * .7, 3 + Math.random() * 6, jatuh * laju * .5, -30 - Math.random() * 90); }
-            else { h.fill(0); jatuh = 0; tahan = 1.2; tumbuh = .28; }
+            else { h.fill(0); jatuh = 0; tahan = 1.2; }
             kotor = true;
             return;
         }
         if (tahan > 0) { tahan -= dt; return; }
-        // tumbuh kembali menuju bentuknya, sedikit condong ke arah miring
-        let beda = 0;
-        const condong = Math.max(-.32, Math.min(.32, gx)) * 40;
+        // tumpukan hanya bertambah dari butir yang mendarat; di sini butir itu menyatu dengan halus
+        const satu = Math.min(1, dt * 4), lepas = Math.min(.5, dt * 8), ratakan = Math.min(.2, dt * .5);
+        let ubah = 0;
         for (let i = 0; i < n; i++) {
-            const t = Math.max(6, bentuk[i] * tinggi + condong * tinggi * (i / (n - 1) - .5) * 2), d = t - h[i];
-            const maju = d * Math.min(1, dt * (d > 0 ? tumbuh : 1.5));
-            h[i] += maju; beda = Math.max(beda, Math.abs(d));
+            const m = antre[i] * satu, lebih = h[i] - bentuk[i] * tinggi;
+            antre[i] -= m;
+            const d = m - (lebih > 0 ? lebih * Math.min(1, dt * .5) : 0);   // sudah penuh: memadat sepelan butir baru datang
+            h[i] += d; ubah = Math.max(ubah, Math.abs(d));
         }
-        for (let i = 1; i < n - 1; i++) h[i] += ((h[i - 1] + h[i + 1]) / 2 - h[i]) * Math.min(.5, dt * 6);
-        if (beda > .6) kotor = true;
+        // lereng yang terlalu curam turun ke sebelahnya, jumlah saljunya tetap
+        for (let i = 0; i < n - 1; i++) {
+            const d = h[i] - h[i + 1], curam = Math.max(0, Math.abs(d) - 2) * Math.sign(d);
+            const g = curam * lepas * .5 + d * ratakan * .5;
+            h[i] -= g; h[i + 1] += g; ubah = Math.max(ubah, Math.abs(g));
+        }
+        berubah += ubah;
+        if (berubah > .08) kotor = true;
     }
 
     function gambarTumpukan() {
-        kotor = false;
+        kotor = false; berubah = 0;
         a.setTransform(skala, 0, 0, skala, 0, 0);
         a.clearRect(0, 0, W, RUANG);
         const n = h.length;
         let mulai = -1;
         for (let i = 0; i <= n; i++) {
-            const isi = i < n && h[i] > 1.5;
+            const isi = i < n && h[i] > .5;
             if (isi && mulai < 0) mulai = i;
             if (!isi && mulai >= 0) { if (i - mulai > 2) gundukan(mulai, i - 1); mulai = -1; }
         }
@@ -165,10 +173,16 @@
         a.lineWidth = 1.6; a.lineJoin = 'round'; a.strokeStyle = 'rgba(17,17,17,.82)'; a.stroke();
     }
 
-    function mendarat(f) {
-        const k = Math.round(f.x / KOLOM);
-        if (jatuh || tahan > 0 || k < 1 || k > h.length - 2 || h[k] > bentuk[k] * tinggi + 5) return;
-        h[k] += f.r * .8; h[k - 1] += f.r * .4; h[k + 1] += f.r * .4; kotor = true;
+    function mendarat(f) {      // satu butir menambah salju sebesar luasnya (r x r), menyebar di sekitar titik sentuhnya
+        if (jatuh || tahan > 0) return;
+        const n = h.length, k = f.x / KOLOM, lebar = 1.5 + f.r * .6, jauh = Math.ceil(lebar * 2.5);
+        // butir mendarat per detik = jumlah x laju rata-rata (62) / tinggi layar; rata-rata r x r = 6
+        const takar = Math.min(16, 45 * W * H / (PENUH * butir.length * 62 * 6));
+        const naik = takar * f.r * f.r / (KOLOM * lebar * 2.5066);
+        for (let i = Math.round(k) - jauh; i <= Math.round(k) + jauh; i++) {
+            const d = (i - k) / lebar, j = i < 0 ? -i : i >= n ? 2 * (n - 1) - i : i;      // di tepi layar memantul ke dalam
+            if (j >= 0 && j < n) antre[j] += naik * Math.exp(-d * d / 2) * bentuk[j] / 45;
+        }
     }
 
     /* ---------- satu bingkai ---------- */
@@ -212,7 +226,7 @@
             f.x += (f.v * ax * 1.2 + Math.sin(f.o) * 9) * dt; f.y += f.v * (Math.abs(ay) < .25 ? .25 : ay) * dt;
             if (f.x < -10) f.x = W + 8; else if (f.x > W + 10) f.x = -8;
             if (f.y < -12) { f.y = H; f.x = Math.random() * W; }
-            else if (f.y > H - puncak(f.x) + 2) { mendarat(f); Object.assign(f, butirBaru(false)); }
+            else if (f.y > H - puncak(f.x)) { mendarat(f); Object.assign(f, butirBaru(false)); }
             bintik(b, f.x, f.y, f.r, f.p);
             f.lx = f.x; f.ly = f.y;
         }
@@ -245,7 +259,7 @@
         if (!aktif()) return bongkar();
         const hal = document.querySelector('.page.active');
         const mau = !!hal && hal.id in TINGGI && !mengetik && !document.hidden && (!loader || loader.classList.contains('hide'));
-        if (mau) { const t = TINGGI[hal.id]; if (t !== tinggi) { tinggi = t; kotor = true; } }
+        if (mau) { const t = TINGGI[hal.id]; if (t !== tinggi) { for (let i = 0; i < h.length; i++) { h[i] *= t / tinggi; antre[i] *= t / tinggi; } tinggi = t; kotor = true; } }
         if (mau === tampil) return;
         tampil = mau;
         document.body.classList.toggle('salju-on', mau || (document.hidden && document.body.classList.contains('salju-on')));
