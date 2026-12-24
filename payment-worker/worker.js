@@ -11,7 +11,7 @@
      POST /voucher/pakai -> {kode: ID pesanan}  potong kuota voucher milik pesanan itu (sekali per pesanan)
      POST /ongkir   -> {kode: kode kecamatan Kemendagri, berat (gram)}  tarif J&T dari api.co.id. Tanpa data pembeli
      POST /notify   -> webhook dari Midtrans (diverifikasi signature + dicek ulang ke API Midtrans)
-     POST /wfactory/snap, /wfactory/status -> pembayaran toko Wfactory, lihat wfactory.js
+     POST /wfactory/snap, /wfactory/status, /wfactory/ongkir -> pembayaran dan langganan ongkir toko Wfactory, lihat wfactory.js
    Terjadwal (cron di wrangler.toml):
      bersihkanPending -> order yang lewat batas bayar tanpa transaksi: ditolak + stok dikembalikan
 
@@ -554,7 +554,7 @@ export default {
         return json({ ok: true });
       }
 
-      if (url.pathname.startsWith('/wfactory/') && req.method === 'POST') return json(await wfactory(env, url.pathname, req, { HttpError, snapBase, midAuth, midtransStatus }));   // dari server Wfactory (tanpa Origin)
+      if (url.pathname.startsWith('/wfactory/') && req.method === 'POST') return json(await wfactory(env, url.pathname, req, { HttpError, snapBase, midAuth, midtransStatus, apiCoId }));   // dari server Wfactory (tanpa Origin)
 
       if (origin && !cors['Access-Control-Allow-Origin']) return json({ error: 'Origin tidak diizinkan' }, 403);
 
