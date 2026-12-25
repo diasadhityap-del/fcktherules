@@ -1439,12 +1439,8 @@ body:has(#pantau.active) .fab-cart { display: none !important; }
 
 /* Gerak halus (gerak.js) */
 .gerak-tunggu { opacity:0; }
-.kata-gerak { display:inline-block; overflow:hidden; overflow:clip; padding:.12em .06em .22em; margin:-.12em -.06em -.22em; vertical-align:bottom; }
-.kata-gerak > span { display:inline-block; }
-.kata-baca { transition:opacity .3s linear; }
 .foto-luncur { position:fixed; z-index:900; object-fit:cover; border-radius:18px; pointer-events:none; will-change:transform; }
 #home .banner-foto { overflow:hidden; }
-#home .banner-foto img { translate:0 var(--geser, 0); }
 
 /* Kartu: tinggi seragam, tombol selalu sejajar di bawah */
 .products .card { display:flex; flex-direction:column; }
