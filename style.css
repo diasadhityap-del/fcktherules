@@ -1428,9 +1428,7 @@ a.card-media { display:block; }
 :is(#form, #summary, #cartForm, #cartSummary) .back-btn { position: absolute; }
 
 /* Keranjang melayang menutupi tombol bayar di halaman pesanan, jadi disembunyikan di sana */
-body:has(#pantau.active) .fab-cart,
-body:has(#pelunasan.active) .fab-cart,
-body:has(#resi.active) .fab-cart { display: none !important; }
+body:has(#pantau.active) .fab-cart { display: none !important; }
 
 /* =====================================================================
    v11: rapi + gerak (gerak.js). Warna, huruf, dan bentuk tetap tema yang sama.
@@ -1537,3 +1535,10 @@ body:has(#resi.active) .fab-cart { display: none !important; }
 .lacak a.lacak-jnt { display:inline-block; margin-top:12px; font-size:13px; font-weight:600; color:var(--ink); text-underline-offset:3px; }
 .lacak-memuat { height:14px; margin-top:14px; border-radius:9px; background:rgba(14,17,22,.12); animation:lacakKedip 1s ease-in-out infinite alternate; }
 @keyframes lacakKedip { to { opacity:.35; } }
+
+/* ---------- Tagihan di Cek Pesanan ---------- */
+.tagihan { border:1.5px solid currentColor; border-radius:14px; padding:14px 16px; margin:0 0 16px; }
+.tagihan-atas { display:flex; justify-content:space-between; align-items:baseline; gap:12px; flex-wrap:wrap; font-size:14px; margin-bottom:12px; }
+.tagihan-atas b { font-size:20px; }
+.tagihan button { width:100%; }
+.tagihan p { margin:10px 0 0; font-size:12px; line-height:1.5; opacity:.75; }

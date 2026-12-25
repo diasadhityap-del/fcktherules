@@ -26,9 +26,7 @@ const PAGE_SLUGS = {
     tentang: '/tentang',
     berita: '/berita',
     diskusi: '/diskusi',
-    pantau: '/pantau',
-    pelunasan: '/pelunasan',
-    resi: '/resi'
+    pantau: '/pantau'
 };
 
 const SLUG_TO_PAGE = {
@@ -41,8 +39,8 @@ const SLUG_TO_PAGE = {
     'berita': 'berita',
     'diskusi': 'diskusi',
     'pantau': 'pantau',
-    'pelunasan': 'pelunasan',
-    'resi': 'resi'
+    'pelunasan': 'pantau',   // alamat lama, sekarang satu halaman
+    'resi': 'pantau'
 };
 
 const PRODUCT_PAGES = ['detail', 'form', 'summary'];
@@ -75,9 +73,7 @@ const META = {
     galeri: { title: 'Galeri | FvcktheRules', desc: 'Galeri foto FvcktheRules Store.' },
     tentang: { title: 'Tentang Kami | FvcktheRules', desc: 'FvcktheRules: soccer culture, street attitude, born to disobey. Clothing label, media platform, publishing space, and community built around football culture.' },
     berita: { title: 'Berita | FvcktheRules Journal', desc: 'Berita football, Indonesia, dan budaya jalanan dari FvcktheRules.' },
-    pantau: { title: 'Cek Pesanan | FvcktheRules', desc: 'Cek pesananmu: masuk vendor, pelunasan, selesai, hingga dikirim.' },
-    pelunasan: { title: 'Pelunasan | FvcktheRules', desc: 'Lunasi sisa pembayaran pesananmu dengan kode pelunasan.' },
-    resi: { title: 'Cek Resi | FvcktheRules', desc: 'Cek nomor resi pengiriman pesananmu dengan ID Order, email, atau nomor HP.' },
+    pantau: { title: 'Cek Pesanan / Resi / Pelunasan | FvcktheRules', desc: 'Lihat status pesanan, lacak paket, dan lunasi sisa pembayaran dengan ID Order, email, atau nomor HP.' },
     diskusi: { title: 'Diskusi | FvcktheRules Journal', desc: 'Diskusi komunitas FvcktheRules: post tim, reaksi, dan balasan.' }
 };
 
@@ -1092,7 +1088,7 @@ function showPage(id) {
     routed = true;
     if (META[id]) updateMeta(META[id].title, META[id].desc);
     const menuBtn = document.getElementById('mast');
-    const mainMenus = ['home', 'preorder', 'katalog', 'arsip', 'galeri', 'tentang', 'berita', 'diskusi', 'pantau', 'pelunasan', 'resi'];
+    const mainMenus = ['home', 'preorder', 'katalog', 'arsip', 'galeri', 'tentang', 'berita', 'diskusi', 'pantau'];
 
     if (PRODUCT_PAGES.includes(id) && !cart.prod) {
         history.pushState({ page: 'home' }, '', '/');
@@ -1137,6 +1133,8 @@ function onPageChanged(id) {
         if (a.dataset.nav === id) a.setAttribute('aria-current', 'page');
         else a.removeAttribute('aria-current');
     });
+    const tab = document.querySelector('.cats [aria-current]');   // di HP bar atas bisa digeser: tab aktif dibawa ke tengah
+    if (tab) tab.parentNode.scrollTo({ left: tab.offsetLeft - (tab.parentNode.clientWidth - tab.offsetWidth) / 2, behavior: 'smooth' });
     if (id === 'galeri') renderGallery();
     if (window.journalPageShown) window.journalPageShown(id);
 }
@@ -2505,8 +2503,6 @@ window.saveProfile = saveProfile;
 /* ================= PELUNASAN ================= */
 const rpFmt = n => 'Rp' + Number(n || 0).toLocaleString('id-ID');
 const escH = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let pelData = null;
-let pelBuktiURL = null;
 
 function tampilKodePelunasan(kode) {
     const m = document.getElementById('kodeModal');
@@ -2520,143 +2516,6 @@ async function salinKodePelunasan() {
     catch { triggerAlert('TAHAN & SALIN KODE MANUAL'); }
 }
 
-let pelList = [];
-// Satu kolom input (sama dengan Pantau): ID Order / Email / Nomor HP
-async function cekKodePelunasan() {
-    const val = document.getElementById('pelKode').value.trim();
-    const out = document.getElementById('pelResult');
-    if (!val) return triggerAlert('ISI ID ORDER / EMAIL / NO HP DULU!');
-    const btn = document.getElementById('pelBtnCek');
-    btn.disabled = true; btn.innerText = 'MENCARI...';
-    pelBuktiURL = null; pelData = null;
-    let list = null;
-    try {
-        const { cariPelunasan } = await import('./firebase.js?v=20261046');
-        list = await cariPelunasan(klasifikasiPantau(val));
-    } catch (e) { console.error(e); }
-    btn.disabled = false; btn.innerText = 'CARI PESANAN';
-
-    if (list === null) {
-        out.innerHTML = '<div class="card-box"><span class="cap">Gagal memuat</span><p style="margin:8px 0 0;font-size:13px">Coba lagi sebentar lagi.</p></div>';
-        return;
-    }
-    pelList = list;
-    if (!list.length) {
-        out.innerHTML = '<div class="card-box"><span class="cap">Tidak ada yang perlu dibayar</span><p style="margin:8px 0 0;font-size:13px;line-height:1.6">Periksa kembali ID Order, email, atau no. HP yang kamu pakai saat checkout. Di sini hanya tampil pesanan yang belum dibayar atau masih DP. Pesanan yang sudah lunas atau dibatalkan bisa dilihat di <a href="/pantau" onclick="return navLink(event,\'pantau\')" style="text-decoration:underline">Cek Pesanan</a>.</p></div>';
-        return;
-    }
-    if (list.length === 1) {
-        out.innerHTML = '<div id="pelDetail"></div>';
-        pilihPelunasan(list[0].kode);
-        return;
-    }
-    out.innerHTML = `
-    <div class="card-box">
-        <span class="cap">Pilih Pesanan</span>
-        <select id="pelPilih" onchange="pilihPelunasan(this.value)" style="width:100%;margin-top:10px;padding:12px;font-size:14px">
-            <option value="">— pilih salah satu (${list.length} pesanan) —</option>
-            ${list.map(d => `<option value="${escH(d.kode)}">${escH(d.kode)} — ${escH(d.produk)}${d.status === 'lunas' ? ' (Lunas)' : d.status === 'pending' ? ' (Belum dibayar)' : ' (DP)'}</option>`).join('')}
-        </select>
-    </div>
-    <div id="pelDetail"></div>`;
-}
-function pilihPelunasan(kode) {
-    pelBuktiURL = null;
-    pelData = pelList.find(x => x.kode === kode) || null;
-    if (!pelData) { const d = document.getElementById('pelDetail'); if (d) d.innerHTML = ''; return; }
-    renderPelunasan();
-}
-
-// Order yang belum dibayar sama sekali: tagihannya pembayaran awal (tahap 'F'), lunas atau DP sesuai pilihan saat checkout.
-// Order lama tidak menyimpan pilihan itu di data pelacakan, jadi yang ditampilkan totalnya saja; jumlah pasti dihitung server.
-function belumDibayarHTML(d) {
-    const dp = d.payMode === 'dp' && Number(d.payAmount) > 0;
-    const tagihan = dp ? d.payAmount : d.total;
-    const label = dp ? 'DP yang harus dibayar' : d.payMode ? 'Harus dibayar' : 'Total pesanan';
-    return `
-        <div class="card-box">
-            <span class="cap">Ringkasan pesanan</span>
-            <p style="margin:10px 0 2px;font-size:18px;font-weight:700;letter-spacing:.08em;user-select:all">${escH(d.kode)}</p>
-            <p style="margin:0 0 4px;font-weight:600">${escH(d.produk)}</p>
-            <p style="margin:0 0 12px;font-size:12px;opacity:.7">Atas nama ${escH(d.nama)}</p>
-            ${baris('Status', 'Belum dibayar')}
-            ${dp ? baris('Total', rpFmt(d.total)) + baris('Sisa setelah DP', rpFmt(d.total - d.payAmount)) : ''}
-            <div style="display:flex;justify-content:space-between;font-size:16px;padding:10px 0 0;margin-top:6px;border-top:1px solid currentColor"><span>${label}</span><b>${rpFmt(tagihan)}</b></div>
-            ${d.payMode ? '' : '<p style="margin:8px 0 0;font-size:12px;opacity:.7;line-height:1.5">Kalau kamu memilih DP saat checkout, yang ditagih sekarang hanya DP-nya.</p>'}
-        </div>
-        <div class="btn-container" style="margin-top:16px;">
-            <button type="button" id="pelBtnBayar" onclick="mulaiBayar('${escH(d.kode)}','F')">LANJUT BAYAR</button>
-        </div>
-        <p style="margin:8px 0 0;font-size:11px;opacity:.7;line-height:1.5">Selesaikan sebelum batas waktu, kalau tidak pesanan dibatalkan otomatis.</p>`;
-}
-
-function renderPelunasan() {
-    const out = document.getElementById('pelDetail');
-    const d = pelData;
-    if (d.status === 'pending') { out.innerHTML = belumDibayarHTML(d); return; }
-    const ringkas = `
-        <div class="card-box">
-            <span class="cap">Ringkasan pesanan</span>
-            <p style="margin:10px 0 2px;font-size:18px;font-weight:700;letter-spacing:.08em;user-select:all">${escH(d.kode)}</p>
-            <p style="margin:0 0 4px;font-weight:600">${escH(d.produk)}</p>
-            <p style="margin:0 0 12px;font-size:12px;opacity:.7">Atas nama ${escH(d.nama)}</p>
-            <div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0"><span>Total</span><b>${rpFmt(d.totalAkhir)}</b></div>
-            <div style="display:flex;justify-content:space-between;font-size:13px;padding:4px 0"><span>DP dibayar</span><b>- ${rpFmt(d.dpNominal)}</b></div>
-            <div style="display:flex;justify-content:space-between;font-size:16px;padding:10px 0 0;margin-top:6px;border-top:1px solid currentColor"><span>Sisa pelunasan</span><b>${rpFmt(d.sisa)}</b></div>
-        </div>`;
-
-    if (d.status === 'lunas') {
-        out.innerHTML = ringkas + '<div class="card-box"><span class="cap">Status</span><p style="margin:8px 0 0;font-weight:600">Pesananmu sudah LUNAS. Terima kasih!</p></div>';
-        return;
-    }
-    const menunggu = d.status === 'menunggu_verifikasi';
-    out.innerHTML = ringkas + `
-        ${menunggu ? '<p class="info-note" style="margin-top:14px"><i class="fas fa-info-circle"></i> Bukti pelunasan manual sudah terkirim dan menunggu verifikasi admin. Kamu juga bisa membayar langsung lewat tombol di bawah.</p>' : ''}
-        <div class="card-box" style="margin-top:14px">
-            <span class="cap">Pembayaran</span>
-            <div class="pay-single"><span>Sisa pelunasan</span><b>${rpFmt(d.sisa)}</b></div>
-            <p class="pay-note">Bayar lewat QRIS, e-wallet, virtual account bank, dan metode lain. Metode dipilih di langkah berikutnya.</p>
-        </div>
-        <div class="btn-container" style="margin-top:16px;">
-            <button type="button" id="pelBtnBayar" onclick="mulaiBayar('${escH(d.kode)}','P')">LANJUT BAYAR</button>
-        </div>`;
-}
-
-async function previewPelBukti(input) {
-    const file = input.files[0];
-    const lbl = document.getElementById('pelLabelBukti');
-    if (!file) return;
-    lbl.innerText = 'Mengunggah...';
-    pelBuktiURL = null;
-    const { uploadGambar } = await import('./firebase.js?v=20261046');
-    pelBuktiURL = await uploadGambar(file, 'bukti');
-    if (pelBuktiURL) lbl.innerText = '✓ ' + file.name;
-    else { lbl.innerText = 'Gagal upload, coba lagi'; input.value = ''; }
-}
-
-async function kirimPelunasan() {
-    if (!pelData) return;
-    if (!pelBuktiURL) return triggerAlert('UPLOAD BUKTI DULU!');
-    const btn = document.getElementById('pelBtnKirim');
-    btn.disabled = true; btn.innerText = 'MENGIRIM...';
-    try {
-        const { kirimBuktiPelunasan } = await import('./firebase.js?v=20261046');
-        await kirimBuktiPelunasan(pelData.kode, pelBuktiURL);
-        pelData.status = 'menunggu_verifikasi';
-        pelBuktiURL = null;
-        renderPelunasan();
-        triggerAlert('BUKTI PELUNASAN TERKIRIM!');
-    } catch (e) {
-        console.error(e);
-        btn.disabled = false; btn.innerText = 'KIRIM BUKTI PELUNASAN';
-        triggerAlert('GAGAL MENGIRIM! COBA LAGI.');
-    }
-}
-
-window.cekKodePelunasan = cekKodePelunasan;
-window.pilihPelunasan = pilihPelunasan;
-window.previewPelBukti = previewPelBukti;
-window.kirimPelunasan = kirimPelunasan;
 window.closeKodeModal = closeKodeModal;
 window.salinKodePelunasan = salinKodePelunasan;
 window.tampilKodePelunasan = tampilKodePelunasan;
@@ -2696,13 +2555,13 @@ const baris = (k, v) => `<div style="display:flex;justify-content:space-between;
 // Perjalanan paket dibaca langsung lewat API toko (payment-worker /resi). Tautan J&T hanya muncul kalau API-nya gagal.
 const TAHAP_RESI = ['Dikirim', 'Di jalan', 'Diantar', 'Diterima'];
 const STATUS_RESI = ['Paket diserahkan ke J&amp;T', 'Paket dalam perjalanan', 'Paket diantar ke alamatmu', 'Paket sudah diterima'];
-function resiBoxHTML(d, mode) {
-    if (d.resi) return `<section class="lacak" aria-label="Lacak paket">
+function resiBoxHTML(d) {
+    if (!d.resi) return '';
+    return `<section class="lacak" aria-label="Lacak paket">
             <div class="lacak-atas"><div><span class="cap">Resi J&amp;T</span><span class="lacak-no">${escH(d.resi)}</span></div>
             <button type="button" class="lacak-salin" data-resi="${escH(d.resi)}" onclick="salinResiJnt(this)">Salin</button></div>
             <div class="lacak-isi" data-kode="${escH(d.kode)}" aria-live="polite"><div class="lacak-memuat"></div><div class="lacak-memuat" style="width:62%"></div><p class="sr-only">Memuat perjalanan paket...</p></div>
         </section>`;
-    return mode === 'resi' ? `<p style="margin:0 0 14px;font-size:14px;font-weight:600">Pesanan anda belum dikirim.</p>` : '';
 }
 function fmtWaktuResi(w) {   // "2026-12-21 08:30" sudah waktu setempat dari J&T, tidak digeser zona waktu
     const m = /^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}:\d{2}))?/.exec(w || '');
@@ -2741,7 +2600,20 @@ async function salinResiJnt(el) {
     catch { triggerAlert('SALIN RESI MANUAL: ' + resi); }
 }
 window.salinResiJnt = salinResiJnt;
-function renderPantauDetail(d, timeline, mode) {
+// Tagihan yang masih terbuka: belum dibayar (tahap 'F', lunas atau DP sesuai pilihan saat checkout) atau sisa DP (tahap 'P').
+// Order lama tidak menyimpan pilihan saat checkout, jadi yang ditampilkan totalnya; jumlah pasti dihitung server.
+function tagihanHTML(d) {
+    const p = d.tagihan, awal = d.pay === 'pending';
+    if (!awal && !(p && d.pay === 'dp' && p.status !== 'lunas')) return '';
+    const dp = awal && d.payMode === 'dp' && Number(d.payAmount) > 0;
+    const label = !awal ? 'Sisa pelunasan' : dp ? 'DP yang harus dibayar' : d.payMode ? 'Harus dibayar' : 'Total pesanan';
+    const catatan = !awal ? (p.status === 'menunggu_verifikasi' ? 'Bukti pelunasan manual sudah terkirim dan menunggu verifikasi admin. Kamu juga bisa membayar langsung di sini.' : 'Bayar lewat QRIS, e-wallet, virtual account bank, dan metode lain.')
+        : (dp || d.payMode ? '' : 'Kalau kamu memilih DP saat checkout, yang ditagih sekarang hanya DP-nya. ') + 'Selesaikan sebelum batas waktu, kalau tidak pesanan dibatalkan otomatis.';
+    return `<div class="tagihan"><div class="tagihan-atas"><span>${label}</span><b>${rpFmt(!awal ? p.sisa : dp ? d.payAmount : d.total)}</b></div>
+            <button type="button" onclick="mulaiBayar('${escH(d.kode)}','${awal ? 'F' : 'P'}')">${awal ? 'LANJUT BAYAR' : 'LUNASI SEKARANG'}</button>
+            <p>${catatan}</p></div>`;
+}
+function renderPantauDetail(d, timeline) {
     const items = (d.items && d.items.length) ? d.items : [{ nama: d.produk || '', warna: '', size: '' }];
     const artikel = (d.poNames && d.poNames.length) ? d.poNames.join(', ') : (d.produk || '');
     const events = timeline.length ? timeline.map(e => ({ text: e.text, at: tsMillis(e.createdAt) ? new Date(tsMillis(e.createdAt)).toISOString() : '' }))
@@ -2751,7 +2623,8 @@ function renderPantauDetail(d, timeline, mode) {
     <div class="card-box" style="margin-top:14px">
         <span class="cap">ID Pemesanan</span>
         <p style="margin:8px 0 12px;font-size:20px;font-weight:700;letter-spacing:.08em;word-break:break-all;user-select:all">${escH(d.kode)}</p>
-        ${resiBoxHTML(d, mode)}
+        ${tagihanHTML(d)}
+        ${resiBoxHTML(d)}
         <p style="margin:0 0 12px;font-size:13px;opacity:.85">${escH(artikel)}</p>
         ${baris('Nama', escH(d.nama || '-'))}
         ${d.email ? baris('Email', escH(d.email)) : ''}
@@ -2761,12 +2634,11 @@ function renderPantauDetail(d, timeline, mode) {
         ${d.total ? baris('Total', rpFmt(d.total)) : ''}
         ${pay === 'dp' && d.dpNominal ? baris('DP', rpFmt(d.dpNominal)) + baris('Sisa', rpFmt(d.sisa)) : ''}
         ${baris('Status', escH(PAY_LABEL[pay] || pay))}
-        ${pay === 'pending' && mode !== 'resi' ? `<button type="button" onclick="mulaiBayar('${escH(d.kode)}','F')" style="margin-top:14px">LANJUT BAYAR</button><p style="margin:8px 0 0;font-size:11px;opacity:.7;line-height:1.5">Belum dibayar? Selesaikan sebelum batas waktu, kalau tidak pesanan dibatalkan otomatis.</p>` : ''}
-        ${pay === 'dp' && mode !== 'resi' ? `<p style="margin:8px 0 0;font-size:12px;opacity:.8">Lunasi sisa di menu <a href="/pelunasan" onclick="return navLink(event,'pelunasan')" style="text-decoration:underline">Pelunasan</a> dengan ID ini.</p>` : ''}
-        ${mode === 'resi' ? '' : `<div style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(128,128,128,.35)">
+        ${!d.resi && (pay === 'dp' || pay === 'lunas') ? baris('Resi', 'Belum dikirim') : ''}
+        <div style="margin-top:16px;padding-top:14px;border-top:1px solid rgba(128,128,128,.35)">
             <p style="margin:0 0 14px;font-weight:600">Timeline</p>
             ${events.map((e, k) => pantauStepHTML(e, k === events.length - 1)).join('')}
-        </div>`}
+        </div>
     </div>`;
 }
 async function tampilPantau(kode) {
@@ -2801,9 +2673,9 @@ function renderPantau(list) {
     out.innerHTML = `
     <div class="card-box" style="margin-top:14px">
         <span class="cap">Pilih Pesanan</span>
-        <select id="pantauPilih" onchange="if(this.value)tampilPantau(this.value)" style="width:100%;margin-top:10px;padding:12px;font-size:14px">
+        <select id="pantauPilih" onchange="if(this.value)tampilPantau(this.value)" style="width:100%;margin-top:10px;padding:12px 38px 12px 12px;font-size:14px;text-overflow:ellipsis">
             <option value="">— pilih salah satu (${list.length} pesanan) —</option>
-            ${list.map(d => `<option value="${escH(d.kode)}">${escH(d.kode)} — ${escH((d.poNames && d.poNames.length) ? d.poNames.join(', ') : d.produk)}</option>`).join('')}
+            ${list.map(d => `<option value="${escH(d.kode)}">${escH(d.kode)} — ${escH((d.poNames && d.poNames.length) ? d.poNames.join(', ') : d.produk)} (${{ pending: 'Belum dibayar', dp: 'DP', ditolak: 'Dibatalkan' }[d.pay || 'pending'] || (d.resi ? 'Dikirim' : 'Lunas')})</option>`).join('')}
         </select>
     </div>
     <div id="pantauDetail"></div>`;
@@ -2823,63 +2695,18 @@ async function cekPantau() {
     const btn = document.getElementById('pantauBtn');
     btn.disabled = true; btn.innerText = 'MENCARI...';
     try {
-        const { cariLacak } = await import('./firebase.js?v=20261046');
-        renderPantau(await cariLacak(klasifikasiPantau(val)));
+        const { cariLacak, cariPelunasan } = await import('./firebase.js?v=20261046'), q = klasifikasiPantau(val);
+        const [list, tagihan] = await Promise.all([cariLacak(q), cariPelunasan(q).catch(e => { console.error(e); return []; })]);
+        list.forEach(d => { d.tagihan = tagihan.find(p => p.kode === d.kode); });
+        // order DP lama yang belum punya data pelacakan tetap bisa dilunasi
+        tagihan.filter(p => p.status !== 'pending' && !list.some(d => d.kode === p.kode)).forEach(p => list.push({ kode: p.kode, produk: p.produk, nama: p.nama, total: p.totalAkhir, dpNominal: p.dpNominal, sisa: p.sisa, pay: p.status === 'lunas' ? 'lunas' : 'dp', isPO: false, createdAt: p.createdAt, tagihan: p }));
+        renderPantau(list);
     } catch (e) {
         console.error(e);
         out.innerHTML = '<div class="card-box"><span class="cap">Gagal memuat</span><p style="margin:8px 0 0;font-size:13px">Coba lagi sebentar lagi.</p></div>';
     }
     btn.disabled = false; btn.innerText = 'CEK PESANAN';
 }
-/* ================= CEK RESI ================= */
-let resiList = [];
-async function tampilResi(kode) {
-    const d = resiList.find(x => x.kode === kode);
-    const box = document.getElementById('resiDetail');
-    if (!d || !box) return;
-    box.innerHTML = renderPantauDetail(d, [], 'resi');
-    muatLacak(box);
-}
-function renderResi(list) {
-    const out = document.getElementById('resiResult');
-    resiList = list;
-    if (!list.length) {
-        out.innerHTML = '<div class="card-box"><span class="cap">Pesanan tidak ditemukan</span><p style="margin:8px 0 0;font-size:13px;line-height:1.6">Periksa kembali ID Order, email, atau no. HP yang kamu pakai saat checkout.</p></div>';
-        return;
-    }
-    if (list.length === 1) {
-        out.innerHTML = '<div id="resiDetail"></div>';
-        tampilResi(list[0].kode);
-        return;
-    }
-    out.innerHTML = `
-    <div class="card-box" style="margin-top:14px">
-        <span class="cap">Pilih Pesanan</span>
-        <select id="resiPilih" onchange="if(this.value)tampilResi(this.value)" style="width:100%;margin-top:10px;padding:12px;font-size:14px">
-            <option value="">— pilih salah satu (${list.length} pesanan) —</option>
-            ${list.map(d => `<option value="${escH(d.kode)}">${escH(d.kode)} — ${escH((d.poNames && d.poNames.length) ? d.poNames.join(', ') : d.produk)}</option>`).join('')}
-        </select>
-    </div>
-    <div id="resiDetail"></div>`;
-}
-async function cekResi() {
-    const val = document.getElementById('resiInput').value.trim();
-    const out = document.getElementById('resiResult');
-    if (!val) return triggerAlert('ISI ID ORDER / EMAIL / NO HP DULU!');
-    const btn = document.getElementById('resiBtn');
-    btn.disabled = true; btn.innerText = 'MENCARI...';
-    try {
-        const { cariResi } = await import('./firebase.js?v=20261046');
-        renderResi(await cariResi(klasifikasiPantau(val)));
-    } catch (e) {
-        console.error(e);
-        out.innerHTML = '<div class="card-box"><span class="cap">Gagal memuat</span><p style="margin:8px 0 0;font-size:13px">Coba lagi sebentar lagi.</p></div>';
-    }
-    btn.disabled = false; btn.innerText = 'CEK RESI';
-}
-window.cekResi = cekResi;
-window.tampilResi = tampilResi;
-
 function lacakDariRiwayat(kode) {
     showPage('pantau');
     document.getElementById('pantauInput').value = kode;
@@ -2973,10 +2800,10 @@ function updatePayHint(type) {
     if (!el) return;
     const total = totalBayar(type), min = minDPType(type, total), dp = payState[type].dp;
     let txt, err = false;
-    if (!dp) txt = `DP minimal ${formatRupiah(min)}. Sisanya dilunasi nanti di menu Pelunasan.`;
+    if (!dp) txt = `DP minimal ${formatRupiah(min)}. Sisanya dilunasi nanti di menu Cek Pesanan.`;
     else if (dp < min) { txt = `Kurang dari DP minimal ${formatRupiah(min)}.`; err = true; }
     else if (dp >= total) { txt = 'DP harus kurang dari total. Mau bayar penuh? Pilih LUNAS.'; err = true; }
-    else txt = `Bayar sekarang ${formatRupiah(dp)} · sisa ${formatRupiah(total - dp)} dilunasi di menu Pelunasan.`;
+    else txt = `Bayar sekarang ${formatRupiah(dp)} · sisa ${formatRupiah(total - dp)} dilunasi di menu Cek Pesanan.`;
     el.textContent = txt;
     el.className = 'pay-hint' + (err ? ' err' : '');
 }
@@ -3276,12 +3103,7 @@ async function selesaiBayar(kode, tahap, hasil) {
     try { await payApi('/sync', { kode, tahap }); } catch (e) { console.warn('sync:', e); }   // webhook tetap jalan; ini supaya status langsung terbarui
     ftrEv(hasil === 'success' ? 'bayar_ok' : 'bayar_tunggu', tahap);
     triggerAlert(hasil === 'success' ? 'PEMBAYARAN BERHASIL!' : 'MENUNGGU PEMBAYARAN. SELESAIKAN SEBELUM BATAS WAKTU.');
-    if (halamanAktif('pelunasan') && tahap === 'F' && hasil === 'success') {   // sudah tidak ada di daftar tagihan: tunjukkan statusnya di Cek Pesanan
-        document.getElementById('pantauInput').value = kode;
-        showPage('pantau');
-        cekPantau();
-    } else if (halamanAktif('pelunasan')) cekKodePelunasan();
-    else if (halamanAktif('pantau')) cekPantau();
+    if (halamanAktif('pantau')) { document.getElementById('pantauInput').value = kode; cekPantau(); }
     else { showPage('home'); if (tahap === 'F') setTimeout(() => tampilKodePelunasan(kode), 900); }
 }
 
@@ -3289,8 +3111,8 @@ function tampilPayWait(kode, tahap, pesan) {
     payWaitCtx = { kode, tahap };
     const d = document.getElementById('payWaitDesc');
     if (d) d.textContent = pesan || (tahap === 'P'
-        ? 'Pelunasan belum selesai. Kamu bisa lanjut sekarang atau nanti lewat menu Pelunasan.'
-        : 'Pesananmu sudah tersimpan. Selesaikan pembayarannya sebelum batas waktu, kalau tidak pesanan dibatalkan otomatis. Bisa dilanjutkan lewat menu Cek Pesanan atau Pelunasan.');
+        ? 'Pelunasan belum selesai. Kamu bisa lanjut sekarang atau nanti lewat menu Cek Pesanan.'
+        : 'Pesananmu sudah tersimpan. Selesaikan pembayarannya sebelum batas waktu, kalau tidak pesanan dibatalkan otomatis. Bisa dilanjutkan lewat menu Cek Pesanan.');
     const m = document.getElementById('payWaitModal');
     if (m) m.style.display = 'flex';
 }
@@ -3299,7 +3121,7 @@ function tutupPayWait() {
     const m = document.getElementById('payWaitModal');
     if (m) m.style.display = 'none';
     const c = payWaitCtx; payWaitCtx = null;
-    if (c && c.tahap === 'F' && !halamanAktif('pantau') && !halamanAktif('pelunasan')) { showPage('home'); setTimeout(() => tampilKodePelunasan(c.kode), 400); }
+    if (c && c.tahap === 'F' && !halamanAktif('pantau')) { showPage('home'); setTimeout(() => tampilKodePelunasan(c.kode), 400); }
 }
 function lanjutPayWait() {
     const c = payWaitCtx; if (!c) return;

@@ -42,7 +42,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Gaegu:wght@400;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/style.css?v=pc27">
+    <link rel="stylesheet" href="/style.css?v=pc28">
 <script defer src="/ftr-track.js" data-site="web"></script><meta property="og:description" content="Fuck the Rules">
 <meta name="description" content="Fuck the Rules">
 <meta name="twitter:description" content="Fuck the Rules">
@@ -64,13 +64,11 @@
         <a href="/katalog" data-nav="katalog" onclick="return navLink(event,'katalog')">Katalog</a>
         <a href="/arsip" data-nav="arsip" onclick="return navLink(event,'arsip')">Arsip</a>
         <a href="/galeri" data-nav="galeri" onclick="return navLink(event,'galeri')">Galeri</a>
-        <a href="/tentang" data-nav="tentang" onclick="return navLink(event,'tentang')">Tentang</a>
-        <a href="/pantau" data-nav="pantau" onclick="return navLink(event,'pantau')">Cek Pesanan</a>
-        <a href="/pelunasan" data-nav="pelunasan" onclick="return navLink(event,'pelunasan')">Pelunasan</a>
-        <a href="/resi" data-nav="resi" onclick="return navLink(event,'resi')">Cek Resi</a>
+        <a href="/pantau" data-nav="pantau" onclick="return navLink(event,'pantau')">Cek Pesanan / Resi / Pelunasan</a>
         <span class="spacer"></span>
         <a href="/berita" data-nav="berita" onclick="return navLink(event,'berita')">Berita</a>
         <a href="/diskusi" data-nav="diskusi" onclick="return navLink(event,'diskusi')">Diskusi</a>
+        <a href="/tentang" data-nav="tentang" onclick="return navLink(event,'tentang')">Tentang</a>
     </nav>
 </div>
 
@@ -88,15 +86,14 @@
     <a class="dlink" href="/katalog" data-nav="katalog" onclick="return navLink(event,'katalog',true)">Katalog</a>
     <a class="dlink" href="/arsip" data-nav="arsip" onclick="return navLink(event,'arsip',true)">Arsip</a>
     <a class="dlink" href="/galeri" data-nav="galeri" onclick="return navLink(event,'galeri',true)">Galeri</a>
-    <a class="dlink" href="/tentang" data-nav="tentang" onclick="return navLink(event,'tentang',true)">Tentang Kami</a>
     <p class="dgroup">Journal</p>
     <a class="dlink" href="/berita" data-nav="berita" onclick="return navLink(event,'berita',true)">Berita</a>
     <a class="dlink" href="/diskusi" data-nav="diskusi" onclick="return navLink(event,'diskusi',true)">Diskusi</a>
     <a class="dlink small" href="https://jurnal-fucktherules.my.id/">Buka situs Journal ↗</a>
     <p class="dgroup">Pesanan</p>
-    <a class="dlink" href="/pantau" data-nav="pantau" onclick="return navLink(event,'pantau',true)">Cek Pesanan</a>
-    <a class="dlink" href="/pelunasan" data-nav="pelunasan" onclick="return navLink(event,'pelunasan',true)">Pelunasan</a>
-    <a class="dlink" href="/resi" data-nav="resi" onclick="return navLink(event,'resi',true)">Cek Resi</a>
+    <a class="dlink" href="/pantau" data-nav="pantau" onclick="return navLink(event,'pantau',true)">Cek Pesanan / Resi / Pelunasan</a>
+    <p class="dgroup">Info</p>
+    <a class="dlink" href="/tentang" data-nav="tentang" onclick="return navLink(event,'tentang',true)">Tentang Kami</a>
     <p class="dgroup">Akun</p>
     <a class="dlink small" id="navSignInItem" href="#" onclick="event.preventDefault();openAuthModal()"><span id="authNavText">SIGN IN</span></a>
     <a class="dlink small" id="navProfileItem" href="#" style="display:none" onclick="event.preventDefault();toggleSidebar();openProfileModal()">Profil &amp; Pesanan</a>
@@ -383,12 +380,12 @@
 </div>
 
 <!-- ================= KERANJANG ================= -->
-<!-- ================= CEK PESANAN (PANTAU) ================= -->
+<!-- ================= CEK PESANAN / RESI / PELUNASAN (alamat lama /resi dan /pelunasan juga ke sini) ================= -->
 <div class="page" id="pantau">
     <article class="about">
         <p class="eyebrow">Pesanan</p>
-        <h1 class="page-title">Cek Pesanan</h1>
-        <p class="page-sub">Cek pesananmu dengan ID Order, email, atau nomor HP yang dipakai saat checkout.</p>
+        <h1 class="page-title">Cek Pesanan / Resi / Pelunasan</h1>
+        <p class="page-sub">Satu tempat untuk melihat status pesanan, melacak paket, dan melunasi pembayaran. Isi ID Order, email, atau nomor HP yang dipakai saat checkout.</p>
 
         <div class="input-group" style="margin-top:22px">
             <label>ID Order / Email / Nomor HP</label>
@@ -402,51 +399,13 @@
     </article>
 </div>
 
-<!-- ================= PELUNASAN ================= -->
-<div class="page" id="pelunasan">
-    <article class="about">
-        <p class="eyebrow">Pesanan</p>
-        <h1 class="page-title">Pelunasan</h1>
-        <p class="page-sub">Belum bayar atau baru DP? Cari pesananmu dengan ID Order, email, atau nomor HP yang dipakai saat checkout, lalu selesaikan pembayarannya.</p>
-
-        <div class="input-group" style="margin-top:22px">
-            <label>ID Order / Email / Nomor HP</label>
-            <input type="text" id="pelKode" placeholder="contoh: FVCK-A82K91 atau email@gmail.com atau 08123456789" autocomplete="off" onkeydown="if(event.key==='Enter'){cekKodePelunasan()}">
-        </div>
-        <div class="btn-container" style="margin-top:14px;">
-            <button type="button" id="pelBtnCek" onclick="cekKodePelunasan()">CARI PESANAN</button>
-        </div>
-
-        <div id="pelResult" style="margin-top:8px"></div>
-    </article>
-</div>
-
-<!-- ================= CEK RESI ================= -->
-<div class="page" id="resi">
-    <article class="about">
-        <p class="eyebrow">Pesanan</p>
-        <h1 class="page-title">Cek Resi</h1>
-        <p class="page-sub">Cek resi pengiriman pesananmu dengan ID Order, email, atau nomor HP yang dipakai saat checkout.</p>
-
-        <div class="input-group" style="margin-top:22px">
-            <label>ID Order / Email / Nomor HP</label>
-            <input type="text" id="resiInput" placeholder="contoh: FVCK-A82K91 atau email@gmail.com atau 08123456789" autocomplete="off" onkeydown="if(event.key==='Enter'){cekResi()}">
-        </div>
-        <div class="btn-container" style="margin-top:14px;">
-            <button type="button" id="resiBtn" onclick="cekResi()">CEK RESI</button>
-        </div>
-
-        <div id="resiResult" style="margin-top:8px"></div>
-    </article>
-</div>
-
 <!-- MODAL KODE PELUNASAN (tampil setelah checkout) -->
 <div id="kodeModal" class="modal-overlay" style="display:none;">
     <div class="modal-card center">
         <i class="fas fa-key modal-icon"></i>
         <h3 class="modal-title">Order Berhasil</h3>
         <p class="modal-desc" style="margin:0 0 6px;font-weight:700">ID Pemesanan</p>
-        <p class="modal-desc" style="margin-bottom:14px">Catat atau salin ID ini. Pakai di menu <b>Cek Pesanan</b> dan <b>Cek Resi</b> untuk memantau pesananmu, serta di menu <b>Pelunasan</b> untuk membayar pesanan yang belum dibayar atau melunasi sisa DP.</p>
+        <p class="modal-desc" style="margin-bottom:14px">Catat atau salin ID ini. Pakai di menu <b>Cek Pesanan / Resi / Pelunasan</b> untuk memantau pesanan, melacak paket, dan membayar atau melunasi sisa DP.</p>
         <div id="kodeModalValue" style="font-size:26px;font-weight:700;letter-spacing:.12em;padding:14px;border:2px dashed currentColor;border-radius:12px;word-break:break-all;user-select:all"></div>
         <div class="modal-actions">
             <button type="button" class="btn-ghost" onclick="salinKodePelunasan()">SALIN</button>
@@ -735,7 +694,7 @@
     </div>
 </div>
 
-<script type="module" src="/script.js?v=20261057"></script>
+<script type="module" src="/script.js?v=20261058"></script>
 <script defer src="/gerak.js?v=1"></script>
 <script defer src="/salju.js?v=2"></script>
 <script>
