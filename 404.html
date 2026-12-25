@@ -65,7 +65,7 @@
         <a href="/katalog" data-nav="katalog" onclick="return navLink(event,'katalog')">Katalog</a>
         <a href="/arsip" data-nav="arsip" onclick="return navLink(event,'arsip')">Arsip</a>
         <a href="/galeri" data-nav="galeri" onclick="return navLink(event,'galeri')">Galeri</a>
-        <a href="/pantau" data-nav="pantau" onclick="return navLink(event,'pantau')">Cek Pesanan / Resi / Pelunasan</a>
+        <a href="/pantau" data-nav="pantau" onclick="return navLink(event,'pantau')">Cek Pesanan</a>
         <span class="spacer"></span>
         <a href="/berita" data-nav="berita" onclick="return navLink(event,'berita')">Berita</a>
         <a href="/diskusi" data-nav="diskusi" onclick="return navLink(event,'diskusi')">Diskusi</a>
@@ -87,12 +87,11 @@
     <a class="dlink" href="/katalog" data-nav="katalog" onclick="return navLink(event,'katalog',true)">Katalog</a>
     <a class="dlink" href="/arsip" data-nav="arsip" onclick="return navLink(event,'arsip',true)">Arsip</a>
     <a class="dlink" href="/galeri" data-nav="galeri" onclick="return navLink(event,'galeri',true)">Galeri</a>
+    <a class="dlink" href="/pantau" data-nav="pantau" onclick="return navLink(event,'pantau',true)">Cek Pesanan</a>
     <p class="dgroup">Journal</p>
     <a class="dlink" href="/berita" data-nav="berita" onclick="return navLink(event,'berita',true)">Berita</a>
     <a class="dlink" href="/diskusi" data-nav="diskusi" onclick="return navLink(event,'diskusi',true)">Diskusi</a>
     <a class="dlink small" href="https://jurnal-fucktherules.my.id/">Buka situs Journal ↗</a>
-    <p class="dgroup">Pesanan</p>
-    <a class="dlink" href="/pantau" data-nav="pantau" onclick="return navLink(event,'pantau',true)">Cek Pesanan / Resi / Pelunasan</a>
     <p class="dgroup">Info</p>
     <a class="dlink" href="/tentang" data-nav="tentang" onclick="return navLink(event,'tentang',true)">Tentang Kami</a>
     <p class="dgroup">Akun</p>
@@ -385,7 +384,7 @@
 <div class="page" id="pantau">
     <article class="about">
         <p class="eyebrow">Pesanan</p>
-        <h1 class="page-title">Cek Pesanan / Resi / Pelunasan</h1>
+        <h1 class="page-title">Cek Pesanan</h1>
         <p class="page-sub">Satu tempat untuk melihat status pesanan, melacak paket, dan melunasi pembayaran. Isi ID Order, email, atau nomor HP yang dipakai saat checkout.</p>
 
         <div class="input-group" style="margin-top:22px">
@@ -406,7 +405,7 @@
         <i class="fas fa-key modal-icon"></i>
         <h3 class="modal-title">Order Berhasil</h3>
         <p class="modal-desc" style="margin:0 0 6px;font-weight:700">ID Pemesanan</p>
-        <p class="modal-desc" style="margin-bottom:14px">Catat atau salin ID ini. Pakai di menu <b>Cek Pesanan / Resi / Pelunasan</b> untuk memantau pesanan, melacak paket, dan membayar atau melunasi sisa DP.</p>
+        <p class="modal-desc" style="margin-bottom:14px">Catat atau salin ID ini. Pakai di menu <b>Cek Pesanan</b> untuk memantau pesanan, melacak paket, dan membayar atau melunasi sisa DP.</p>
         <div id="kodeModalValue" style="font-size:26px;font-weight:700;letter-spacing:.12em;padding:14px;border:2px dashed currentColor;border-radius:12px;word-break:break-all;user-select:all"></div>
         <div class="modal-actions">
             <button type="button" class="btn-ghost" onclick="salinKodePelunasan()">SALIN</button>
@@ -695,7 +694,7 @@
     </div>
 </div>
 
-<script type="module" src="/script.js?v=20261058"></script>
+<script type="module" src="/script.js?v=20261059"></script>
 <script defer src="/gerak.js?v=1"></script>
 <script defer src="/salju.js?v=2"></script>
 <script>

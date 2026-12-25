@@ -73,7 +73,7 @@ const META = {
     galeri: { title: 'Galeri | FvcktheRules', desc: 'Galeri foto FvcktheRules Store.' },
     tentang: { title: 'Tentang Kami | FvcktheRules', desc: 'FvcktheRules: soccer culture, street attitude, born to disobey. Clothing label, media platform, publishing space, and community built around football culture.' },
     berita: { title: 'Berita | FvcktheRules Journal', desc: 'Berita football, Indonesia, dan budaya jalanan dari FvcktheRules.' },
-    pantau: { title: 'Cek Pesanan / Resi / Pelunasan | FvcktheRules', desc: 'Lihat status pesanan, lacak paket, dan lunasi sisa pembayaran dengan ID Order, email, atau nomor HP.' },
+    pantau: { title: 'Cek Pesanan | FvcktheRules', desc: 'Lihat status pesanan, lacak paket, dan lunasi sisa pembayaran dengan ID Order, email, atau nomor HP.' },
     diskusi: { title: 'Diskusi | FvcktheRules Journal', desc: 'Diskusi komunitas FvcktheRules: post tim, reaksi, dan balasan.' }
 };
 
