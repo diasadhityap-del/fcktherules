@@ -1437,17 +1437,6 @@ body:has(#pantau.active) .fab-cart { display: none !important; }
 #home .sec-title { background:none; border:0; border-radius:0; padding:0; transform:none; }
 #home .sec-title small { color:var(--ink); opacity:.65; letter-spacing:.14em; }
 
-/* Banner: gambar tampil utuh di HP, tulisan pindah ke bawahnya supaya tidak menimpa gambar */
-#home .banner-slide { display:flex; flex-direction:column; }
-#home .banner-slide img { width:100%; height:auto; aspect-ratio:3/2; max-height:min(640px, 70vh); flex:none; }
-#home .banner-content { position:static; display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:18px; align-items:center; flex:1; width:100%; max-width:1120px; margin:0 auto; padding:16px 20px; box-sizing:border-box; }
-#home .banner-content h3 { margin:0; font-size:clamp(24px,4vw,36px); text-shadow:none; }
-#home .banner-content p { margin:2px 0 0; font-size:14px; text-shadow:none; opacity:.8; }
-#home .banner-content :is(h3,p) { grid-column:1; }
-#home .banner-content a { grid-column:2; grid-row:1 / span 2; white-space:nowrap; padding:13px 22px; font-size:13px; }
-#home .banner-dots { top:16px; bottom:auto; right:16px; }
-.banner-dots .dot:only-child { display:none; }
-
 /* Gerak halus (gerak.js) */
 .gerak-tunggu { opacity:0; }
 .kata-gerak { display:inline-block; overflow:hidden; overflow:clip; padding:.12em .06em .22em; margin:-.12em -.06em -.22em; vertical-align:bottom; }
