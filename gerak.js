@@ -68,12 +68,29 @@
         masuk(); new MutationObserver(masuk).observe(T, { childList: true });
     }
 
+    /* ---------- Gulir mulus (Lenis) untuk mouse dan trackpad. Layar sentuh sudah mulus sendiri, jadi tidak ikut mengunduh ---------- */
+    function gulirMulus(H) {
+        if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+        const js = document.createElement('script'); js.src = '/lenis.min.js?v=1.3.32';
+        js.onload = () => {
+            let lenis = null;
+            // Tiap halaman punya gulirannya sendiri. Dibuat ulang saat berpindah supaya sisa gerak halaman lama tidak terbawa
+            const pasang = () => {
+                if (lenis) lenis.destroy(); const h = H.find(p => p.classList.contains('active'));
+                lenis = h ? new window.Lenis({ wrapper: h, content: h, naiveDimensions: true, allowNestedScroll: true, autoRaf: true, lerp: .11 }) : null;
+            };
+            const o = new MutationObserver(l => { if (l.some(m => !/\bactive\b/.test(m.oldValue || '') && m.target.classList.contains('active'))) pasang(); });
+            H.forEach(p => o.observe(p, { attributes: true, attributeFilter: ['class'], attributeOldValue: true })); pasang();
+        };
+        document.head.append(js);
+    }
+
     function mulai() {
         const H = $$('.page'); let antre = 0;
         const segarkan = () => { if (!antre) antre = requestAnimationFrame(() => { antre = 0; const h = H.find(p => p.classList.contains('active')); if (h) siapkan(h); }); };
         // Halaman lain tertumpuk di tempat yang sama, jadi hanya yang sedang aktif yang disiapkan
         H.forEach(p => { new MutationObserver(segarkan).observe(p, { attributes: true, attributeFilter: ['class'] }); $$('.products, .gallery-grid, #homeJurnalBody, #homeDiskusiBody', p).forEach(w => new MutationObserver(segarkan).observe(w, { childList: true })); });
-        segarkan(); banner(); document.addEventListener('click', dariKartu, true); keKeranjang();
+        segarkan(); banner(); document.addEventListener('click', dariKartu, true); keKeranjang(); gulirMulus(H);
     }
     // Tunggu layar pembuka selesai supaya gerakan pertamanya kelihatan
     const tirai = $('#loader');
