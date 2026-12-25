@@ -99,3 +99,15 @@ test('jalur /kirim hanya untuk domain admin', async () => {
   assert.equal((await m('https://asing.tes')).status, 403); assert.equal((await m('https://admin.tes')).status, 401);
   assert.match((await m('https://admin.tes', 'OPTIONS')).headers.get('Access-Control-Allow-Headers'), /Authorization/);
 });
+test('ubah alamat pengirim: yang baru dipakai walau alamat lama masih default, yang sama tidak dibuat dobel', async () => {
+  const list = [{ id: 1, is_default: true, contact_name: 'Toko Lama', contact_phone: '081200000000', district_code: '340411', address_line: 'Jl. Lama Sekali 1', postal_code: '55584' }];
+  jawab = x => { if (x.path === '/v1/balance') return ok({ balance: 5 }); if (x.method === 'POST') { list.push({ ...x.body, id: 2, is_default: false }); return ok({ id: 2 }); } return ok(list); };
+  assert.equal((await minta('info')).alamat.teks, 'Jl. Lama Sekali 1');
+  const isi = { nama: 'Toko Baru', hp: '+62 812-1111-1111', pos: '55584', alamat: 'Jl. Baru Sekali 2' };
+  await minta('alamat', isi); await minta('alamat', isi);
+  assert.equal(list.length, 2);
+  assert.deepEqual((await minta('info')).alamat, { id: 2, nama: 'Toko Baru', teks: 'Jl. Baru Sekali 2', hp: '081211111111', pos: '55584' });
+  await minta('alamat', { nama: 'Toko Lama', hp: '081200000000', pos: '55584', alamat: 'Jl. Lama Sekali 1' });
+  assert.equal(list.length, 2); assert.equal((await minta('info')).alamat.id, 1);
+  await assert.rejects(minta('alamat', { ...isi, alamat: 'x' }), { status: 400 });
+});

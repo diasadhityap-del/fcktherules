@@ -81,15 +81,21 @@ export async function kirim(env, jalur, req, { HttpError, getDocRaw, commit, wUp
   const b = await req.json().catch(() => ({}));
   const api = async (...a) => { try { return await panggil(env, ...a); } catch (e) { throw new HttpError(e.status >= 400 && e.status < 500 ? 422 : 502, pesan(e)); } };
 
+  const pilihan = 'kirimApi/_alamat_' + mode;                                       // alamat pengirim yang dipakai
   if (jalur === '/kirim/info') {
-    const [s, a] = await Promise.all([api('GET', '/v1/balance'), api('GET', '/v1/addresses')]);
-    const x = (a || []).find(v => v.is_default) || (a || [])[0];
-    return { mode, saldo: Number(s && s.balance) || 0, alamat: x ? { id: x.id, nama: x.contact_name, teks: x.address_line } : null };
+    const [s, a, p] = await Promise.all([api('GET', '/v1/balance'), api('GET', '/v1/addresses'), getDocRaw(env, pilihan)]);
+    const x = (a || []).find(v => p && String(v.id) === p.data.alamatId) || (a || []).find(v => v.is_default) || (a || [])[0];
+    return { mode, saldo: Number(s && s.balance) || 0, alamat: x ? { id: x.id, nama: x.contact_name, teks: x.address_line, hp: x.contact_phone || '', pos: x.postal_code || '' } : null };
   }
   if (jalur === '/kirim/alamat') {
     const kec = String(env.ASAL_ONGKIR), isi = { label: 'FvcktheRules', contact_name: teks(b.nama, 30), contact_phone: hp(b.hp), province_code: kec.slice(0, 2), city_code: kec.slice(0, 4), district_code: kec, address_line: teks(b.alamat), postal_code: teks(b.pos, 5), is_default: true };
     if (isi.contact_name.length < 3 || isi.contact_phone.length < 9 || isi.address_line.length < 10) throw new HttpError(400, 'Nama, nomor HP, dan alamat pengirim harus lengkap.');
-    await api('POST', '/v1/addresses', isi);
+    // api.co.id tidak punya "ubah alamat": alamat yang sama dipakai lagi, yang berbeda dibuat baru, lalu pilihannya dicatat di sini
+    const cari = async () => (await api('GET', '/v1/addresses') || []).find(v => ['contact_name', 'contact_phone', 'district_code', 'address_line', 'postal_code'].every(k => String(v[k] || '') === isi[k]));
+    let x = await cari();
+    if (!x) { x = await api('POST', '/v1/addresses', isi); if (!x || !x.id) x = await cari(); }
+    if (!x || !x.id) throw new HttpError(502, 'Alamat terkirim tetapi belum terbaca dari api.co.id. Muat ulang halaman ini sebentar lagi.');
+    await commit(env, [wUpdate(env, pilihan, { alamatId: String(x.id), waktu: Date.now() })]);
     return { ok: true };
   }
 
