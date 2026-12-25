@@ -11,17 +11,19 @@
      POST /voucher/pakai -> {kode: ID pesanan}  potong kuota voucher milik pesanan itu (sekali per pesanan)
      POST /ongkir   -> {kode: kode kecamatan Kemendagri, berat (gram)}  tarif J&T dari api.co.id. Tanpa data pembeli
      POST /resi     -> {kode: ID pesanan}  perjalanan paket J&T untuk Cek Resi dan Cek Pesanan, lihat resi.js
+     POST /kirim/*  -> buat resi J&T dari panel admin, wajib login admin, lihat kirim.js
      POST /notify   -> webhook dari Midtrans (diverifikasi signature + dicek ulang ke API Midtrans)
      POST /wfactory/snap, /wfactory/status, /wfactory/ongkir -> pembayaran dan langganan ongkir toko Wfactory, lihat wfactory.js
    Terjadwal (cron di wrangler.toml):
      bersihkanPending -> order yang lewat batas bayar tanpa transaksi: ditolak + stok dikembalikan
 
    Secret (dari GitHub Secrets, TIDAK ada di kode):
-     MIDTRANS_SERVER_KEY, MIDTRANS_CLIENT_KEY, FIREBASE_SERVICE_ACCOUNT, APICOID_KEY, RAJAONGKIR_KEY
+     MIDTRANS_SERVER_KEY, MIDTRANS_CLIENT_KEY, FIREBASE_SERVICE_ACCOUNT, APICOID_KEY, APICOID_TEST_KEY, RAJAONGKIR_KEY
    ========================================================================== */
 
 import { wfactory } from './wfactory.js';
 import { lacakResi } from './resi.js';
+import { kirim, cariJnt } from './kirim.js';
 
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
@@ -520,9 +522,7 @@ async function cekOngkir(env, b, ip) {
 
   const d = await apiCoId(env, `/v2/rates?origin_district_code=${asal}&destination_district_code=${tujuan}&weight=${berat / 1000}`);
   const rates = (d && d.rates) || [];
-  // Ditulis "JNT Express" atau "J&T Express". J&T Cargo adalah layanan lain dan tidak boleh ikut.
-  const jnt = rates.find(x => /^j\s*(&|n)\s*t\b/i.test(x.courier_name || '') && !/cargo/i.test([x.courier_name, x.courier_code, x.service_name, x.service_code].join(' '))
-    && /\bEZ\b/i.test([x.service_code, x.service_name, x.service_type].join(' ')));
+  const jnt = cariJnt(rates);
   // normal_price = tarif resmi J&T, sama dengan yang dipakai toko lewat RajaOngkir. price = tarif potongan mitra, tidak dipakai supaya ongkir tidak kurang bayar.
   const harga = jnt && Math.round(Number(jnt.normal_price));
   if (!(harga > 0)) {
@@ -541,9 +541,10 @@ export default {
     const url = new URL(req.url);
     const origin = req.headers.get('Origin') || '';
     const voucherPath = url.pathname === '/voucher' || url.pathname === '/voucher/pakai';
-    const allowed = String((env.ALLOWED_ORIGINS || '') + (voucherPath ? ',' + (env.VOUCHER_ORIGINS || '') : '')).split(',').map(s => s.trim()).filter(Boolean);
+    const kirimPath = url.pathname.startsWith('/kirim/');
+    const allowed = String((env.ALLOWED_ORIGINS || '') + (voucherPath ? ',' + (env.VOUCHER_ORIGINS || '') : '') + (kirimPath ? ',' + (env.ADMIN_ORIGINS || '') : '')).split(',').map(s => s.trim()).filter(Boolean);
     const cors = origin && allowed.includes(origin)
-      ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', Vary: 'Origin' } : {};
+      ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Allow-Headers': kirimPath ? 'Content-Type, Authorization' : 'Content-Type', Vary: 'Origin' } : {};
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
 
     try {
@@ -582,6 +583,12 @@ export default {
         if (!origin) return json({ error: 'Origin tidak diizinkan' }, 403);
         const b = await req.json().catch(() => ({}));
         return json(await lacakResi(env, bersihKode(b.kode), req.headers.get('CF-Connecting-IP') || '-', { HttpError, getDocRaw, commit, wUpdate }), 200, cors);
+      }
+
+      if (kirimPath && req.method === 'POST') {
+        if (!origin) return json({ error: 'Origin tidak diizinkan' }, 403);
+        const h = await kirim(env, url.pathname, req, { HttpError, getDocRaw, commit, wUpdate });
+        return h instanceof ArrayBuffer ? new Response(h, { headers: { 'Content-Type': 'application/pdf', ...cors } }) : json(h, 200, cors);
       }
 
       if ((url.pathname === '/snap' || url.pathname === '/sync') && req.method === 'POST') {

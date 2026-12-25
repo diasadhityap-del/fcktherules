@@ -35,6 +35,15 @@ test('belum dikirim dan pesanan tidak ada: penyedia tidak dihubungi', async () =
   assert.deepEqual(await minta('FVCK-2'), { ada: false });
   await assert.rejects(minta('X-0'), { status: 404 }); assert.equal(tanya.length, 0);
 });
+test('api.co.id dipakai lebih dulu; resi yang tidak dikenal diteruskan ke RajaOngkir atau tautan J&T', async () => {
+  const e = { APICOID_KEY: 'c' }, co = { is_success: true, data: { status: 'shipping', history: [{ status: 'processing', message: 'Order dibuat', occurred_at: '2026-08-07T14:03:00+07:00' }, { status: 'shipping', message: 'Paket dijemput kurir', occurred_at: '2026-08-08T09:20:00+07:00' }] } };
+  jawab = { body: co };
+  const r = await lacakResi(e, 'FVCK-1', 'co1', alat); assert.equal(r.tahap, 1); assert.equal(r.riwayat[0].waktu, '2026-08-08 09:20'); assert.match(tanya[0][0], /orders\/track\/JP1234567890$/);
+  db.delete('resiSimpan/FVCK-1'); co.data.status = 'delivered'; assert.equal((await lacakResi(e, 'FVCK-1', 'co2', alat)).tahap, 3);
+  db.delete('resiSimpan/FVCK-1'); jawab = { status: 404, body: { is_success: false } }; tanya = [];
+  await assert.rejects(lacakResi(e, 'FVCK-1', 'co3', alat), { status: 503 }); assert.equal(tanya.length, 1);
+  await lacakResi({ ...e, RAJAONGKIR_KEY: 'k' }, 'FVCK-1', 'co4', alat); assert.equal(tanya.length, 3);
+});
 test('resi belum dipindai: riwayat kosong, bukan galat', async () => {
   jawab = { status: 404, body: { meta: { code: 404, message: 'Waybill not found' } } };
   const r = await minta(); assert.equal(r.ada, true); assert.equal(r.riwayat.length, 0);

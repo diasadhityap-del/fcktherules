@@ -20,6 +20,12 @@ PEMBERSIHAN_SEJAK = "2026-12-23T12:00:00Z"
 # Kecamatan asal pengiriman untuk cek ongkir: kode Kemendagri Ngemplak, Sleman (sama dengan asal pickup di admin)
 ASAL_ONGKIR = "340411"
 
+# Buat resi dari panel admin (kirim.js). "uji" = kunci uji, tidak ada paket atau biaya sungguhan. "live" = saldo api.co.id terpotong.
+KIRIM_MODE = "uji"
+ADMIN_ORIGINS = "https://admin.fucktherules.my.id"
+# Sama dengan isAdmin() di firestore.rules
+ADMIN_EMAIL = "diasadhityap@gmail.com,fvcktherules3404@gmail.com"
+
 # Toko Wfactory (repo gloriammakestand/Wfactory) membayar lewat Worker ini, lihat wfactory.js.
 # WFACTORY_KUNCI = kunci umum untuk memeriksa tanda tangan permintaannya. Bukan rahasia.
 WFACTORY_SITUS = "https://web.fucktherules.my.id"

@@ -3,7 +3,9 @@
    Browser hanya mengirim ID pesanan. Nomor resinya dibaca dari lacak/{kode}, jadi alamat ini tidak bisa dipakai orang lain
    untuk melacak resi sembarangan dan menghabiskan jatah. Hasil disimpan di resiSimpan/{kode} (tertutup untuk publik):
    30 menit selama paket berjalan, selamanya setelah diterima.
-   Penyedia: RajaOngkir (Komerce), secret RAJAONGKIR_KEY. Tanpa key balasannya 503 dan toko menampilkan tautan J&T seperti dulu. */
+   Penyedia: api.co.id dulu (gratis, pasti mengenal resi yang dibuat lewat kirim.js), lalu RajaOngkir bila RAJAONGKIR_KEY dipasang.
+   Bila keduanya tidak mengenal resinya, balasannya 503 dan toko menampilkan tautan J&T seperti dulu. */
+const SUMBER_CO = 'https://use.api.co.id/courier/v1/orders/track/';
 const SUMBER = 'https://rajaongkir.komerce.id/api/v1/track/waybill';
 const SIMPAN = 30 * 60000, PER_IP = 40, JEDA_GALAT = 5 * 60000;
 const ipResi = new Map();
@@ -27,6 +29,25 @@ export function rapikan(d) {
   return { tahap, retur, status, riwayat: mentah.slice(0, 40).map(m => ({ teks: samarkan(m.asli) || 'Status diperbarui', waktu: m.waktu, kota: m.kota })) };
 }
 
+// Jawaban api.co.id: {status, history:[{status, message, occurred_at}]}
+export function rapikanCo(d) {
+  const status = teks(d && d.status).toLowerCase(), jam = v => { const t = Date.parse(v); return t ? new Date(t + 7 * 3600e3).toISOString().slice(0, 16).replace('T', ' ') : ''; };
+  const riwayat = ((d && Array.isArray(d.history) && d.history) || []).map(h => ({ teks: samarkan(h.message) || 'Status diperbarui', waktu: jam(h.occurred_at), kota: '' }))
+    .sort((a, b) => b.waktu.localeCompare(a.waktu)).slice(0, 40);
+  const retur = /return|retur/.test(status), kini = riwayat[0] ? riwayat[0].teks : '';
+  const tahap = retur ? 1 : /^(delivered|completed)$/.test(status) ? 3 : /alamat penerima|sedang diantar|akan diantar|out for delivery/i.test(kini) ? 2 : /^(shipping|problem)$/.test(status) ? 1 : 0;
+  return { tahap, retur, status, riwayat };
+}
+async function tanyaCo(env, resi) {   // null = tidak dikenal atau gangguan, lanjut ke penyedia berikutnya
+  try {
+    const r = await fetch(SUMBER_CO + encodeURIComponent(resi), { headers: { 'x-api-co-id': env.APICOID_KEY, Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok && d.is_success !== false && d.data) return rapikanCo(d.data);
+    if (r.status !== 404) console.error('lacak api.co.id', r.status);
+  } catch (e) { console.error('lacak api.co.id', e && e.name); }
+  return null;
+}
+
 async function tanya(env, resi, HttpError) {
   if (Date.now() < matiSampai) throw new HttpError(503, 'Layanan lacak resi sedang penuh.');
   let r, d;
@@ -45,7 +66,7 @@ async function tanya(env, resi, HttpError) {
 
 export async function lacakResi(env, kode, ip, { HttpError, getDocRaw, commit, wUpdate }) {
   if (!kode) throw new HttpError(400, 'Kode pesanan kosong.');
-  if (!env.RAJAONGKIR_KEY) throw new HttpError(503, 'Layanan lacak resi belum dipasang.');
+  if (!env.RAJAONGKIR_KEY && !env.APICOID_KEY) throw new HttpError(503, 'Layanan lacak resi belum dipasang.');
   const jam = Math.floor(Date.now() / 3600e3), n = ipResi.get(ip);
   if (n && n.jam === jam) { if (++n.n > PER_IP) throw new HttpError(429, 'Terlalu banyak permintaan, coba lagi nanti.'); }
   else { if (ipResi.size > 5000) ipResi.clear(); ipResi.set(ip, { jam, n: 1 }); }
@@ -60,7 +81,11 @@ export async function lacakResi(env, kode, ip, { HttpError, getDocRaw, commit, w
   const balas = (hasil, dicek) => ({ ada: true, resi, ...hasil, dicek });
   if (simpan && (simpan.hasil.tahap === 3 || Date.now() - simpan.dicek < SIMPAN)) return balas(simpan.hasil, simpan.dicek);
   let hasil;
-  try { hasil = await tanya(env, resi, HttpError); }
+  try {
+    hasil = env.APICOID_KEY ? await tanyaCo(env, resi) : null;
+    if (!hasil && !env.RAJAONGKIR_KEY) throw new HttpError(503, 'Resi ini belum bisa dilacak di sini.');
+    if (!hasil) hasil = await tanya(env, resi, HttpError);
+  }
   catch (e) { if (simpan) return balas(simpan.hasil, simpan.dicek); throw e; }   // lebih baik data terakhir daripada kosong
   const dicek = Date.now();
   if (simpan && !hasil.riwayat.length && simpan.hasil.riwayat.length) hasil = simpan.hasil;
