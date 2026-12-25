@@ -39,3 +39,14 @@ jobs:
         run: |
           if [ -z "$APICOID_KEY" ]; then echo "::warning::APICOID_KEY belum ada di GitHub Secrets, /ongkir belum aktif."; exit 0; fi
           printf '%s' "$APICOID_KEY" | npx --yes wrangler@3 secret put APICOID_KEY
+
+      # Lacak resi di toko. Sama seperti di atas: tanpa key, toko tetap jalan dan menampilkan tautan J&T.
+      - name: Pasang key lacak resi (RajaOngkir)
+        working-directory: payment-worker
+        env:
+          RAJAONGKIR_KEY: ${{ secrets.RAJAONGKIR_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$RAJAONGKIR_KEY" ]; then echo "::warning::RAJAONGKIR_KEY belum ada di GitHub Secrets, lacak resi belum aktif."; exit 0; fi
+          printf '%s' "$RAJAONGKIR_KEY" | npx --yes wrangler@3 secret put RAJAONGKIR_KEY

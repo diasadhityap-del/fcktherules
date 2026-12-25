@@ -1037,9 +1037,9 @@ function injectFooters() {
                     <img src="https://res.cloudinary.com/dfbxrouwf/image/upload/f_auto,q_auto,c_limit,w_600/v1788256148/Tak_berjudul26_20260901160311_g4gy1e.png" alt="FvcktheRules" class="foot-logo">
                     <div class="footer-slogan">BORN TO DISOBEY</div>
                     <div class="footer-socials">
-                        <a href="https://www.instagram.com/fucktherules.exe?igsi=cDYyZDRnenR3MTY0" target="_blank" onclick="vibrate(30)"><i class="fab fa-instagram"></i></a>
-                        <a href="https://wa.me/6285725706337" target="_blank" onclick="vibrate(30)"><i class="fab fa-whatsapp"></i></a>
-                        <a href="https://shopee.co.id/fvcktherules__" target="_blank" onclick="vibrate(30)"><i class="fas fa-shopping-bag"></i></a>
+                        <a href="https://www.instagram.com/fucktherules.exe?igsi=cDYyZDRnenR3MTY0" target="_blank" aria-label="Instagram" onclick="vibrate(30)"><i class="fab fa-instagram"></i></a>
+                        <a href="https://wa.me/6285725706337" target="_blank" aria-label="WhatsApp" onclick="vibrate(30)"><i class="fab fa-whatsapp"></i></a>
+                        <a href="https://shopee.co.id/fvcktherules__" target="_blank" aria-label="Shopee" onclick="vibrate(30)"><i class="fas fa-shopping-bag"></i></a>
                     </div>
                     <div class="footer-contact-title">KONTAK KAMI :</div>
                     <div class="footer-contact-info">
@@ -1933,7 +1933,7 @@ function renderBannerSlider(banners) {
     bannerAktif = banners;
     track.innerHTML = banners.map((b, i) => `
         <div class="banner-slide">
-            <img src="${gambar(b.image, 1200)}" alt="">
+            <div class="banner-foto"><img src="${gambar(b.image, 1200)}" alt=""></div>
             <div class="banner-content">
                 ${b.title ? `<h3>${b.title}</h3>` : ''}
                 ${b.subtitle ? `<p>${b.subtitle}</p>` : ''}
@@ -2693,15 +2693,47 @@ function pantauStepHTML(s, last) {
 const PAY_LABEL = { pending: 'Pending', dp: 'DP', lunas: 'Lunas', ditolak: 'Ditolak' };
 const baris = (k, v) => `<div style="display:flex;justify-content:space-between;gap:12px;font-size:13px;padding:4px 0"><span style="opacity:.7">${k}</span><b style="text-align:right;word-break:break-word">${v}</b></div>`;
 
+// Perjalanan paket dibaca langsung lewat API toko (payment-worker /resi). Tautan J&T hanya muncul kalau API-nya gagal.
+const TAHAP_RESI = ['Dikirim', 'Di jalan', 'Diantar', 'Diterima'];
+const STATUS_RESI = ['Paket diserahkan ke J&amp;T', 'Paket dalam perjalanan', 'Paket diantar ke alamatmu', 'Paket sudah diterima'];
 function resiBoxHTML(d, mode) {
-    if (d.resi) return `<div style="margin:0 0 14px;padding:12px 14px;border:1px solid currentColor;border-radius:12px">
-            <span class="cap">Resi Anda</span>
-            <p style="margin:6px 0 4px;font-size:18px;font-weight:700;letter-spacing:.06em;word-break:break-all;user-select:all">${escH(d.resi)}</p>
-            <p style="margin:0;font-size:12px;opacity:.8;line-height:1.5">Paket sudah diserahkan ke pihak pengirim. Cek progres pengiriman melalui resi ini.</p>
-            <a class="btn-ghost" href="https://jet.co.id/track" target="_blank" rel="noopener" data-resi="${escH(d.resi)}" onclick="salinResiJnt(this)" style="display:inline-block;margin-top:12px;padding:10px 16px;border:1px solid currentColor;border-radius:999px;font-size:13px;font-weight:600;text-decoration:none;color:inherit">LACAK DI J&amp;T ↗</a>
-            <p style="margin:8px 0 0;font-size:11px;opacity:.7">Resi otomatis tersalin, tinggal tempel di kolom pelacakan J&amp;T.</p>
-        </div>`;
+    if (d.resi) return `<section class="lacak" aria-label="Lacak paket">
+            <div class="lacak-atas"><div><span class="cap">Resi J&amp;T</span><span class="lacak-no">${escH(d.resi)}</span></div>
+            <button type="button" class="lacak-salin" data-resi="${escH(d.resi)}" onclick="salinResiJnt(this)">Salin</button></div>
+            <div class="lacak-isi" data-kode="${escH(d.kode)}" aria-live="polite"><div class="lacak-memuat"></div><div class="lacak-memuat" style="width:62%"></div><p class="sr-only">Memuat perjalanan paket...</p></div>
+        </section>`;
     return mode === 'resi' ? `<p style="margin:0 0 14px;font-size:14px;font-weight:600">Pesanan anda belum dikirim.</p>` : '';
+}
+function fmtWaktuResi(w) {   // "2026-12-21 08:30" sudah waktu setempat dari J&T, tidak digeser zona waktu
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}:\d{2}))?/.exec(w || '');
+    if (!m) return w || '';
+    const bulan = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][m[2] - 1] || '';
+    return `${Number(m[3])} ${bulan} ${m[1]}${m[4] ? ', ' + m[4] : ''}`;
+}
+function lacakHTML(r) {
+    const t = Math.min(3, Math.max(0, Number(r.tahap) || 0)), n = r.riwayat || [], AWAL = 4;
+    return `<h3 class="lacak-status">${r.retur ? 'Paket dikembalikan' : STATUS_RESI[t]}</h3>
+        ${r.retur ? '<p>Hubungi kami lewat WhatsApp supaya paketnya bisa dikirim ulang.</p>' : `<div class="lacak-jalan" style="--maju:${t / 3}" aria-hidden="true">${TAHAP_RESI.map((_, i) => `<i style="--n:${i}" class="${i <= t ? 'lewat' : ''}${i === t && t < 3 ? ' kini' : ''}"></i>`).join('')}</div>
+        <div class="lacak-label" aria-hidden="true">${TAHAP_RESI.map((x, i) => `<span style="--n:${i}" class="${i === t ? 'kini' : ''}">${x}</span>`).join('')}</div>`}
+        ${n.length ? `<ol class="lacak-riwayat">${n.map((e, i) => `<li style="--i:${i}" class="${i >= AWAL ? 'lama' : ''}">${escH(e.teks)}<small>${escH([e.kota, fmtWaktuResi(e.waktu)].filter(Boolean).join(' · '))}</small></li>`).join('')}</ol>${n.length > AWAL ? `<button type="button" class="lacak-semua" onclick="this.previousElementSibling.classList.add('semua');this.remove()">Lihat ${n.length - AWAL} riwayat sebelumnya</button>` : ''}`
+            : '<p style="margin-top:14px">Belum ada catatan perjalanan. Biasanya muncul beberapa jam setelah paket dipindai J&amp;T.</p>'}
+        ${r.dicek ? `<p class="lacak-dicek">Dicek ${escH(fmtWaktu(new Date(r.dicek).toISOString()))}</p>` : ''}`;
+}
+async function muatLacak(box) {
+    const el = box && box.querySelector('.lacak-isi');
+    if (!el) return;
+    try {
+        const { PAYMENT_API } = await import('./payment-config.js?v=2');
+        const res = await fetch(PAYMENT_API + '/resi', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kode: el.dataset.kode }), signal: AbortSignal.timeout(20000) });
+        if (!res.ok) throw new Error('resi ' + res.status);
+        const r = await res.json();
+        if (!r.ada) throw new Error('resi kosong');
+        el.innerHTML = lacakHTML(r);
+    } catch (e) {
+        console.warn('Lacak resi:', e.message);
+        el.innerHTML = `<p style="margin-top:14px">Paket sudah diserahkan ke J&amp;T. Perjalanannya belum bisa dimuat di sini, coba lagi sebentar lagi.</p>
+            <a class="lacak-jnt" href="https://jet.co.id/track" target="_blank" rel="noopener">Lacak di situs J&amp;T</a>`;
+    }
 }
 async function salinResiJnt(el) {
     const resi = el.getAttribute('data-resi') || '';
@@ -2752,6 +2784,7 @@ async function tampilPantau(kode) {
         tl = tl.concat(art).sort((a, b) => (tsMillis(a.createdAt) - tsMillis(b.createdAt)) || (a.kind === 'created' ? -1 : 0));
     } catch (e) { console.error(e); }
     box.innerHTML = renderPantauDetail(d, tl);
+    muatLacak(box);
 }
 function renderPantau(list) {
     const out = document.getElementById('pantauResult');
@@ -2805,6 +2838,7 @@ async function tampilResi(kode) {
     const box = document.getElementById('resiDetail');
     if (!d || !box) return;
     box.innerHTML = renderPantauDetail(d, [], 'resi');
+    muatLacak(box);
 }
 function renderResi(list) {
     const out = document.getElementById('resiResult');

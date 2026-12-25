@@ -10,16 +10,18 @@
      POST /voucher  -> {kode}  cek 1 kode voucher (daftar voucher tidak pernah dikirim ke browser)
      POST /voucher/pakai -> {kode: ID pesanan}  potong kuota voucher milik pesanan itu (sekali per pesanan)
      POST /ongkir   -> {kode: kode kecamatan Kemendagri, berat (gram)}  tarif J&T dari api.co.id. Tanpa data pembeli
+     POST /resi     -> {kode: ID pesanan}  perjalanan paket J&T untuk Cek Resi dan Cek Pesanan, lihat resi.js
      POST /notify   -> webhook dari Midtrans (diverifikasi signature + dicek ulang ke API Midtrans)
      POST /wfactory/snap, /wfactory/status, /wfactory/ongkir -> pembayaran dan langganan ongkir toko Wfactory, lihat wfactory.js
    Terjadwal (cron di wrangler.toml):
      bersihkanPending -> order yang lewat batas bayar tanpa transaksi: ditolak + stok dikembalikan
 
    Secret (dari GitHub Secrets, TIDAK ada di kode):
-     MIDTRANS_SERVER_KEY, MIDTRANS_CLIENT_KEY, FIREBASE_SERVICE_ACCOUNT, APICOID_KEY
+     MIDTRANS_SERVER_KEY, MIDTRANS_CLIENT_KEY, FIREBASE_SERVICE_ACCOUNT, APICOID_KEY, RAJAONGKIR_KEY
    ========================================================================== */
 
 import { wfactory } from './wfactory.js';
+import { lacakResi } from './resi.js';
 
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
@@ -574,6 +576,12 @@ export default {
       if (url.pathname === '/ongkir' && req.method === 'POST') {
         if (!origin) return json({ error: 'Origin tidak diizinkan' }, 403);
         return json(await cekOngkir(env, await req.json().catch(() => ({})), req.headers.get('CF-Connecting-IP') || '-'), 200, cors);
+      }
+
+      if (url.pathname === '/resi' && req.method === 'POST') {
+        if (!origin) return json({ error: 'Origin tidak diizinkan' }, 403);
+        const b = await req.json().catch(() => ({}));
+        return json(await lacakResi(env, bersihKode(b.kode), req.headers.get('CF-Connecting-IP') || '-', { HttpError, getDocRaw, commit, wUpdate }), 200, cors);
       }
 
       if ((url.pathname === '/snap' || url.pathname === '/sync') && req.method === 'POST') {
