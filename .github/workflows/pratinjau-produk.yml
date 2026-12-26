@@ -10,6 +10,7 @@ on:
     branches: [main]
     paths:
       - 'tools/pratinjau-produk.mjs'
+      - 'tools/katalog-meta*.mjs'
       - 'index.html'
 
 permissions:
@@ -30,6 +31,9 @@ jobs:
           node-version: 20
       - name: Buat halaman pratinjau
         run: node tools/pratinjau-produk.mjs
+      - name: Buat katalog Meta (katalog-meta.csv)
+        continue-on-error: true
+        run: node tools/katalog-meta.mjs
       - name: Simpan jika ada perubahan
         id: simpan
         run: |
