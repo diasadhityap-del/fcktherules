@@ -1035,7 +1035,6 @@ function injectFooters() {
                     <div class="footer-socials">
                         <a href="https://www.instagram.com/fucktherules.exe?igsi=cDYyZDRnenR3MTY0" target="_blank" aria-label="Instagram" onclick="vibrate(30)"><i class="fab fa-instagram"></i></a>
                         <a href="https://wa.me/6285725706337" target="_blank" aria-label="WhatsApp" onclick="vibrate(30)"><i class="fab fa-whatsapp"></i></a>
-                        <a href="https://shopee.co.id/fvcktherules__" target="_blank" aria-label="Shopee" onclick="vibrate(30)"><i class="fas fa-shopping-bag"></i></a>
                     </div>
                     <div class="footer-contact-title">KONTAK KAMI :</div>
                     <div class="footer-contact-info">
