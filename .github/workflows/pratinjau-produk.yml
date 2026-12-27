@@ -12,6 +12,7 @@ on:
       - 'tools/pratinjau-produk.mjs'
       - 'tools/katalog-meta*.mjs'
       - 'index.html'
+      - 'script.js'
 
 permissions:
   contents: write

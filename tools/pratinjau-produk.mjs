@@ -72,8 +72,32 @@ function bangun(templat, p, slug) {
   return h;
 }
 
+/* ---- halaman tetap (katalog, berita, tentang, dst) ----
+   GitHub Pages melayani /katalog dari katalog.html dengan status 200. Tanpa file ini alamatnya jatuh ke 404.html:
+   pengunjung tetap melihat toko, tetapi Google membaca status 404 dan tidak memasukkannya ke hasil pencarian.
+   Judul dan deskripsinya diambil dari META di script.js, supaya hanya ditulis di satu tempat. */
+const HALAMAN = ['katalog', 'preorder', 'arsip', 'galeri', 'tentang', 'berita', 'diskusi'];
+function buatHalaman(templat) {
+  const blok = fs.readFileSync(path.join(ROOT, 'script.js'), 'utf8').match(/const META = (\{[\s\S]*?\n\});/);
+  if (!blok) throw new Error('META tidak ditemukan di script.js');
+  const META = new Function(`return ${blok[1]}`)();
+  for (const nama of HALAMAN) {
+    if (!META[nama]) throw new Error(`META.${nama} tidak ada di script.js`);
+    const { title, desc } = META[nama], url = `${SITE}/${nama}`;
+    let h = templat.replace(/<title>[^<]*<\/title>/, `<title>${esc(title)}</title>`);
+    h = h.replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${esc(url)}$2`);
+    for (const [attr, tag, isi] of [
+      ['name', 'description', desc], ['property', 'og:title', title], ['property', 'og:description', desc],
+      ['property', 'og:url', url], ['name', 'twitter:title', title], ['name', 'twitter:description', desc]
+    ]) h = setMeta(h, attr, tag, isi);
+    const file = path.join(ROOT, `${nama}.html`);
+    if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== h) fs.writeFileSync(file, h);
+  }
+}
+
 async function main() {
   const templat = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  buatHalaman(templat);
   const fixture = process.env.PRATINJAU_FIXTURE;
   const semua = fixture ? JSON.parse(fs.readFileSync(fixture, 'utf8')) : [...await baca('produk'), ...await baca('aksesoris')];
   const lama = fs.existsSync(MANIFEST) ? JSON.parse(fs.readFileSync(MANIFEST, 'utf8')) : [];
