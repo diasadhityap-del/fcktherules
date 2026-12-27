@@ -1560,7 +1560,13 @@ body:not(:has(#detail.active)) .fab-cart { display:none !important; }
 .fab-badge { top:-6px; right:-6px; font-size:11px; }
 #detail .steps { display:none; }
 
-.drawer-head img { filter:invert(1) brightness(1.6); }
+/* ---------- menu samping: tidak penuh selebar layar, halaman di belakangnya blur ---------- */
+.sidebar { width:min(340px, 80vw); padding:22px 22px 36px; box-shadow:none; border-radius:0 28px 28px 0; overscroll-behavior:contain; }
+.drawer-head { gap:14px; margin-bottom:24px; }
+.drawer-head img { width:auto; height:auto; max-width:190px; flex:0 1 190px; min-width:0; }
+.drawer-head button { flex:none; margin:0; }
+.sidebar-overlay { display:block; background:rgba(17,17,17,.3); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); opacity:0; visibility:hidden; transition:opacity .28s ease, visibility 0s .28s; }
+.sidebar-overlay.show { opacity:1; visibility:visible; transition:opacity .28s ease; }
 
 /* ---------- pesan singkat: tidak menimpa tombol kembali, dan bisa ditap ---------- */
 .toast { max-width:calc(100vw - 32px); width:max-content; text-align:center; }
