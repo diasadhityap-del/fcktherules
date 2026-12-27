@@ -48,7 +48,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Gaegu:wght@400;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/style.css?v=pc30">
+    <link rel="stylesheet" href="/style.css?v=pc31">
 <script defer src="ftr-track.js" data-site="web"></script></head>
 <body>
 <noscript><p style="padding:24px;font-family:Arial,sans-serif">FvcktheRules — Soccer culture. Street attitude. Born to Disobey. Aktifkan JavaScript untuk membuka toko.</p></noscript>
@@ -57,19 +57,22 @@
     <div class="mast-in">
         <button class="burger" type="button" onclick="toggleSidebar()" aria-label="Buka menu" aria-controls="sidebar"><span class="bar"></span><span class="bar"></span><span class="bar"></span></button>
         <a class="logo" href="/" onclick="return navLink(event,'home')" aria-label="FvcktheRules beranda">FVCKTHERULES<i>STORE</i></a>
-        <button class="auth-btn" id="mastAuthBtn" type="button" onclick="mastAuthClick()">SIGN IN</button>
+        <div class="mast-kanan">
+            <button class="auth-btn" id="mastAuthBtn" type="button" onclick="mastAuthClick()" aria-label="Masuk ke akun"><i class="far fa-user" aria-hidden="true"></i><span id="mastAuthText">SIGN IN</span></button>
+            <button class="mast-tas" id="mastTas" type="button" onclick="openCart()" aria-label="Keranjang"><i class="fas fa-bag-shopping" aria-hidden="true"></i><b id="mastTasN" hidden>0</b></button>
+        </div>
     </div>
     <nav class="cats" aria-label="Bagian situs">
         <a href="/" data-nav="home" aria-current="page" onclick="return navLink(event,'home')">Beranda</a>
         <a href="/preorder" data-nav="preorder" onclick="return navLink(event,'preorder')">Pre Order</a>
         <a href="/katalog" data-nav="katalog" onclick="return navLink(event,'katalog')">Katalog</a>
-        <a href="/arsip" data-nav="arsip" onclick="return navLink(event,'arsip')">Arsip</a>
-        <a href="/galeri" data-nav="galeri" onclick="return navLink(event,'galeri')">Galeri</a>
+        <a class="lain" href="/arsip" data-nav="arsip" onclick="return navLink(event,'arsip')">Arsip</a>
+        <a class="lain" href="/galeri" data-nav="galeri" onclick="return navLink(event,'galeri')">Galeri</a>
         <a href="/pantau" data-nav="pantau" onclick="return navLink(event,'pantau')">Cek Pesanan</a>
         <span class="spacer"></span>
-        <a href="/berita" data-nav="berita" onclick="return navLink(event,'berita')">Berita</a>
-        <a href="/diskusi" data-nav="diskusi" onclick="return navLink(event,'diskusi')">Diskusi</a>
-        <a href="/tentang" data-nav="tentang" onclick="return navLink(event,'tentang')">Tentang</a>
+        <a class="lain" href="/berita" data-nav="berita" onclick="return navLink(event,'berita')">Berita</a>
+        <a class="lain" href="/diskusi" data-nav="diskusi" onclick="return navLink(event,'diskusi')">Diskusi</a>
+        <a class="lain" href="/tentang" data-nav="tentang" onclick="return navLink(event,'tentang')">Tentang</a>
     </nav>
 </div>
 
@@ -126,16 +129,16 @@
             <section class="home-sec" id="homeProduk">
                 <div class="sec-head">
                     <h2 class="sec-title">Latest Release</h2>
-                    <a class="sec-link" href="/katalog" onclick="return navLink(event,'katalog')">View catalog</a>
+                    <a class="sec-link" href="/katalog" onclick="return navLink(event,'katalog')">Lihat katalog</a>
                 </div>
-                <div class="products" id="list-home"></div>
+                <div class="products" id="list-home"><div class="kartu-tunggu" aria-hidden="true"></div><div class="kartu-tunggu" aria-hidden="true"></div></div>
             </section>
 
             <!-- Jurnal & Diskusi: hanya cuplikan (top 1), diisi oleh journal.js -->
             <section class="home-sec" id="homeJurnal" hidden>
                 <div class="sec-head">
                     <h2 class="sec-title"><small>Journal</small>Latest Journal</h2>
-                    <a class="sec-link" href="/berita" onclick="return navLink(event,'berita')">All stories</a>
+                    <a class="sec-link" href="/berita" onclick="return navLink(event,'berita')">Semua berita</a>
                 </div>
                 <div id="homeJurnalBody"></div>
             </section>
@@ -143,7 +146,7 @@
             <section class="home-sec" id="homeDiskusi" hidden>
                 <div class="sec-head">
                     <h2 class="sec-title"><small>Community</small>Discussion</h2>
-                    <a class="sec-link" href="/diskusi" onclick="return navLink(event,'diskusi')">Open discussion</a>
+                    <a class="sec-link" href="/diskusi" onclick="return navLink(event,'diskusi')">Buka diskusi</a>
                 </div>
                 <div id="homeDiskusiBody"></div>
             </section>
@@ -157,21 +160,21 @@
     <div class="back-btn" onclick="navBack()">← Kembali</div>
     <div class="detail-container">
         <div class="steps"><span class="on">Pilih</span><i></i><span>Alamat</span><i></i><span>Ringkasan</span></div>
-        <div class="img-slider" id="detImgs"></div>
+        <div class="det-foto"><div class="img-slider" id="detImgs"></div><span class="det-hitung" id="detHitung" hidden></span></div>
         <h2 class="det-name" id="detName">Product</h2>
         <p class="det-price" id="detPrice"></p>
-        <ul class="det-info">
-            <li id="detDp" hidden></li>
-            <li>Ongkir J&amp;T dihitung dari alamatmu</li>
-            <li><a id="detWa" href="https://wa.me/6285725706337" target="_blank" rel="noopener">Tanya via WhatsApp</a></li>
-        </ul>
+        <p class="det-dp" id="detDp" hidden></p>
         <div id="colorArea"></div>
         <div id="sizeArea"></div>
-        <button type="button" class="link-btn det-guide" onclick="openSize()">Panduan ukuran (Size Guide)</button>
+        <p class="det-pilihan" id="detPilihan" hidden></p>
         <div class="btn-row">
             <button type="button" class="btn-icon" id="detTas" onclick="addToCart()" aria-label="Tambah ke keranjang"><i class="fas fa-bag-shopping"></i></button>
             <button type="button" class="btn-main" id="detBeli" onclick="validateDetail()">BELI SEKARANG</button>
         </div>
+        <ul class="det-info">
+            <li>Ongkir J&amp;T dihitung dari alamatmu</li>
+            <li><a id="detWa" href="https://wa.me/6285725706337" target="_blank" rel="noopener">Tanya via WhatsApp</a></li>
+        </ul>
 
         <div class="specs" id="detSpecsArea">
             <div class="section-label" style="margin-top:0">Spesifikasi produk</div>
@@ -185,56 +188,55 @@
     <div class="back-btn" onclick="vibrate(30); history.back()">← Kembali</div>
     <div class="detail-container">
         <div class="steps"><span>Pilih</span><i></i><span class="on">Alamat</span><i></i><span>Ringkasan</span></div>
-        <h2 class="form-title">Shipping Info</h2>
-        <p class="form-sub">Isi data pengiriman dengan lengkap agar pesananmu sampai dengan tepat.</p>
+        <h2 class="form-title">Kirim ke mana?</h2>
+        <div class="ringkas" data-ringkas></div>
 
         <div class="form-block first">Data penerima</div>
         <div class="input-group">
-            <label>Nama lengkap</label>
-            <input type="text" id="inName" placeholder="Nama lengkap...">
+            <label for="inName">Nama lengkap</label>
+            <input type="text" id="inName" autocomplete="name" placeholder="Nama penerima">
         </div>
         <div class="input-group">
-            <label>WhatsApp</label>
-            <input type="tel" inputmode="tel" autocomplete="tel" id="inPhone" placeholder="08xxx">
+            <label for="inPhone">Nomor WhatsApp</label>
+            <input type="tel" inputmode="tel" autocomplete="tel" id="inPhone" placeholder="081234567890">
             <p class="hint salah" id="inPhoneMsg" hidden>Tulis nomor WhatsApp yang aktif, contoh 081234567890.</p>
         </div>
         <div class="input-group">
-            <label>Email <span id="emailNote" class="opt">(opsional)</span></label>
-            <input type="email" id="inEmail" placeholder="email@example.com">
+            <label for="inEmail">Email <span id="emailNote" class="opt">(opsional)</span></label>
+            <input type="email" id="inEmail" autocomplete="email" placeholder="email@example.com">
         </div>
 
-        <div class="form-block">Alamat pengiriman</div>
+        <div class="form-block">Alamat</div>
         <input type="hidden" id="inAreaId">
         <div class="row2">
             <div class="input-group">
-                <label>Provinsi</label>
+                <label for="inProvinsi">Provinsi</label>
                 <select id="inProvinsi" onchange="onProvinsiChange(false)"><option value="">Pilih provinsi...</option></select>
             </div>
             <div class="input-group">
-                <label>Kota / Kab</label>
-                <select id="inKota" disabled onchange="onKotaChange(false)"><option value="">Pilih kota/kab...</option></select>
+                <label for="inKota">Kota / Kab</label>
+                <select id="inKota" disabled onchange="onKotaChange(false)"><option value="">Pilih provinsi dulu</option></select>
             </div>
         </div>
         <div class="row2">
             <div class="input-group">
-                <label>Kecamatan</label>
-                <select id="inKecamatan" disabled onchange="onKecamatanChange(false)"><option value="">Pilih kecamatan...</option></select>
+                <label for="inKecamatan">Kecamatan</label>
+                <select id="inKecamatan" disabled onchange="onKecamatanChange(false)"><option value="">Pilih kota dulu</option></select>
             </div>
             <div class="input-group">
-                <label>Kelurahan</label>
-                <select id="inKelurahan" disabled onchange="onKelurahanChange(false)"><option value="">Pilih kelurahan...</option></select>
+                <label for="inKelurahan">Kelurahan</label>
+                <select id="inKelurahan" disabled onchange="onKelurahanChange(false)"><option value="">Pilih kecamatan dulu</option></select>
             </div>
         </div>
-        <div class="input-group">
-            <label>Kode pos</label>
-            <input type="text" id="inKodePos" readonly placeholder="Otomatis">
+        <div class="input-group kode-pos">
+            <label for="inKodePos">Kode pos</label>
+            <input type="text" id="inKodePos" readonly tabindex="-1" placeholder="Otomatis">
         </div>
         <div class="input-group">
-            <label>Alamat detail</label>
-            <textarea id="inAddress" rows="3" placeholder="Nama jalan, RT/RW, No. rumah..."></textarea>
-            <p class="hint">Mohon diisi selengkap mungkin untuk memudahkan pengiriman.</p>
+            <label for="inAddress">Alamat detail</label>
+            <textarea id="inAddress" rows="3" autocomplete="street-address" placeholder="Nama jalan, nomor rumah, RT/RW, patokan"></textarea>
         </div>
-        <div class="ongkir" id="tampilOngkir">Tunggu Ongkir Muncul...</div>
+        <div class="ongkir" id="tampilOngkir">Ongkir J&amp;T muncul setelah kelurahan dipilih.</div>
         <div class="btn-container"><button type="button" onclick="validateForm()">LANJUT</button></div>
     </div>
 </div>
@@ -244,12 +246,16 @@
     <div class="back-btn" onclick="vibrate(30); history.back()">← Kembali</div>
     <div class="detail-container">
         <div class="steps"><span>Pilih</span><i></i><span>Alamat</span><i></i><span class="on">Ringkasan</span></div>
-        <h2 class="form-title">Order Summary</h2>
-        <p class="form-sub">Periksa kembali pesananmu sebelum melakukan pembayaran.</p>
+        <h2 class="form-title">Cek pesananmu</h2>
 
         <div class="card-box paper" style="margin-top:0">
-            <h3 class="sum-name" id="sumProd">-</h3>
-            <p class="sum-var" id="sumVar">-</p>
+            <div class="sum-atas">
+                <img id="sumFoto" alt="" hidden>
+                <div>
+                    <h3 class="sum-name" id="sumProd">-</h3>
+                    <p class="sum-var" id="sumVar">-</p>
+                </div>
+            </div>
 
             <div class="sum-line" style="margin-top:20px"><span>Harga</span><b id="sumPrice">-</b></div>
             <div class="sum-line"><span>Ongkos Kirim (J&amp;T)</span><b id="sumOngkir">-</b></div>
@@ -268,7 +274,7 @@
                 <button type="button" class="voucher-open" id="btnOpenVoucher_single" onclick="openVoucherModal('single')"><i class="fas fa-ticket-alt"></i> Gunakan voucher promo</button>
             </div>
 
-            <div class="form-block" style="margin:22px 0 0;padding-top:20px">Data pengiriman</div>
+            <div class="cap cap-ubah" style="margin-top:24px"><span>Dikirim ke</span><button type="button" class="link-btn" onclick="vibrate(30); history.back()">Ubah</button></div>
             <p class="sum-cust" id="sumCust"></p>
         </div>
 
@@ -287,7 +293,7 @@
         <section class="feed">
             <h1 class="page-title">Pre Order</h1>
             <p class="page-sub">Produk yang sedang dibuka untuk pre order.</p>
-            <div class="products" id="list-preorder"></div>
+            <div class="products" id="list-preorder"><div class="kartu-tunggu" aria-hidden="true"></div><div class="kartu-tunggu" aria-hidden="true"></div></div>
         </section>
     </main>
     <div id="footer-pre"></div>
@@ -297,7 +303,7 @@
         <section class="feed">
             <h1 class="page-title">Katalog</h1>
             <p class="page-sub">Semua produk yang bisa kamu pesan sekarang, ready stock dan pre order.</p>
-            <div class="products" id="list-katalog"></div>
+            <div class="products" id="list-katalog"><div class="kartu-tunggu" aria-hidden="true"></div><div class="kartu-tunggu" aria-hidden="true"></div></div>
         </section>
     </main>
     <div id="footer-kat"></div>
@@ -314,7 +320,7 @@
 </div>
 <div class="page" id="galeri">
     <div class="wrap layout">
-        <h1 class="page-title">Gallery</h1>
+        <h1 class="page-title">Galeri</h1>
         <p class="page-sub">Football. Streets. Born to Disobey.</p>
         <div class="gallery-grid" id="gallery-container"></div>
     </div>
@@ -385,11 +391,11 @@
     <article class="about">
         <p class="eyebrow">Pesanan</p>
         <h1 class="page-title">Cek Pesanan</h1>
-        <p class="page-sub">Satu tempat untuk melihat status pesanan, melacak paket, dan melunasi pembayaran. Isi ID Order, email, atau nomor HP yang dipakai saat checkout.</p>
+        <p class="page-sub">Lihat status, lacak paket, atau lunasi sisa DP. Isi salah satu data yang kamu pakai saat checkout.</p>
 
         <div class="input-group" style="margin-top:22px">
-            <label>ID Order / Email / Nomor HP</label>
-            <input type="text" id="pantauInput" placeholder="contoh: FVCK-A82K91 atau email@gmail.com atau 08123456789" autocomplete="off" onkeydown="if(event.key==='Enter'){cekPantau()}">
+            <label for="pantauInput">ID Order, email, atau nomor HP</label>
+            <input type="text" id="pantauInput" placeholder="FVCK-A82K91" autocomplete="off" onkeydown="if(event.key==='Enter'){cekPantau()}">
         </div>
         <div class="btn-container" style="margin-top:14px;">
             <button type="button" id="pantauBtn" onclick="cekPantau()">CEK PESANAN</button>
@@ -418,7 +424,6 @@
     <div class="back-btn" onclick="vibrate(30); history.back()">← Kembali</div>
     <div class="detail-container">
         <h2 class="form-title">Keranjang</h2>
-        <p class="form-sub">Tinjau produk pilihanmu sebelum checkout.</p>
         <div id="cartList"></div>
         <div class="cart-total" id="cartTotalArea">
             <span>TOTAL</span>
@@ -428,6 +433,7 @@
             <div class="btn-container" style="margin-top:16px;">
                 <button type="button" onclick="goToCartCheckout()">CHECKOUT</button>
             </div>
+            <p class="cart-catatan">Ongkir dihitung di langkah berikutnya. <button type="button" class="link-btn" onclick="showPage('katalog')">Tambah produk lain</button></p>
         </div>
     </div>
 </div>
@@ -436,56 +442,55 @@
     <div class="back-btn" onclick="vibrate(30); history.back()">← Kembali</div>
     <div class="detail-container">
         <div class="steps"><span>Keranjang</span><i></i><span class="on">Alamat</span><i></i><span>Ringkasan</span></div>
-        <h2 class="form-title">Shipping Info</h2>
-        <p class="form-sub">Isi data pengiriman dengan lengkap agar pesananmu sampai dengan tepat.</p>
+        <h2 class="form-title">Kirim ke mana?</h2>
+        <div class="ringkas" data-ringkas></div>
 
         <div class="form-block first">Data penerima</div>
         <div class="input-group">
-            <label>Nama lengkap</label>
-            <input type="text" id="cartInName" placeholder="Nama lengkap...">
+            <label for="cartInName">Nama lengkap</label>
+            <input type="text" id="cartInName" autocomplete="name" placeholder="Nama penerima">
         </div>
         <div class="input-group">
-            <label>WhatsApp</label>
-            <input type="tel" inputmode="tel" autocomplete="tel" id="cartInPhone" placeholder="08xxx">
+            <label for="cartInPhone">Nomor WhatsApp</label>
+            <input type="tel" inputmode="tel" autocomplete="tel" id="cartInPhone" placeholder="081234567890">
             <p class="hint salah" id="cartInPhoneMsg" hidden>Tulis nomor WhatsApp yang aktif, contoh 081234567890.</p>
         </div>
         <div class="input-group">
-            <label>Email <span id="cartEmailNote" class="opt">(opsional)</span></label>
-            <input type="email" id="cartInEmail" placeholder="email@example.com">
+            <label for="cartInEmail">Email <span id="cartEmailNote" class="opt">(opsional)</span></label>
+            <input type="email" id="cartInEmail" autocomplete="email" placeholder="email@example.com">
         </div>
 
-        <div class="form-block">Alamat pengiriman</div>
+        <div class="form-block">Alamat</div>
         <input type="hidden" id="cartInAreaId">
         <div class="row2">
             <div class="input-group">
-                <label>Provinsi</label>
+                <label for="cartInProvinsi">Provinsi</label>
                 <select id="cartInProvinsi" onchange="onProvinsiChange(true)"><option value="">Pilih provinsi...</option></select>
             </div>
             <div class="input-group">
-                <label>Kota / Kab</label>
-                <select id="cartInKota" disabled onchange="onKotaChange(true)"><option value="">Pilih kota/kab...</option></select>
+                <label for="cartInKota">Kota / Kab</label>
+                <select id="cartInKota" disabled onchange="onKotaChange(true)"><option value="">Pilih provinsi dulu</option></select>
             </div>
         </div>
         <div class="row2">
             <div class="input-group">
-                <label>Kecamatan</label>
-                <select id="cartInKecamatan" disabled onchange="onKecamatanChange(true)"><option value="">Pilih kecamatan...</option></select>
+                <label for="cartInKecamatan">Kecamatan</label>
+                <select id="cartInKecamatan" disabled onchange="onKecamatanChange(true)"><option value="">Pilih kota dulu</option></select>
             </div>
             <div class="input-group">
-                <label>Kelurahan</label>
-                <select id="cartInKelurahan" disabled onchange="onKelurahanChange(true)"><option value="">Pilih kelurahan...</option></select>
+                <label for="cartInKelurahan">Kelurahan</label>
+                <select id="cartInKelurahan" disabled onchange="onKelurahanChange(true)"><option value="">Pilih kecamatan dulu</option></select>
             </div>
         </div>
-        <div class="input-group">
-            <label>Kode pos</label>
-            <input type="text" id="cartInKodePos" readonly placeholder="Otomatis">
+        <div class="input-group kode-pos">
+            <label for="cartInKodePos">Kode pos</label>
+            <input type="text" id="cartInKodePos" readonly tabindex="-1" placeholder="Otomatis">
         </div>
         <div class="input-group">
-            <label>Alamat detail</label>
-            <textarea id="cartInAddress" rows="3" placeholder="Nama jalan, RT/RW, No. rumah..."></textarea>
-            <p class="hint">Mohon diisi selengkap mungkin untuk memudahkan pengiriman.</p>
+            <label for="cartInAddress">Alamat detail</label>
+            <textarea id="cartInAddress" rows="3" autocomplete="street-address" placeholder="Nama jalan, nomor rumah, RT/RW, patokan"></textarea>
         </div>
-        <div class="ongkir" id="cartTampilOngkir">Tunggu Ongkir Muncul...</div>
+        <div class="ongkir" id="cartTampilOngkir">Ongkir J&amp;T muncul setelah kelurahan dipilih.</div>
         <div class="btn-container"><button type="button" onclick="validateCartForm()">LANJUT</button></div>
     </div>
 </div>
@@ -494,8 +499,7 @@
     <div class="back-btn" onclick="vibrate(30); history.back()">← Kembali</div>
     <div class="detail-container">
         <div class="steps"><span>Keranjang</span><i></i><span>Alamat</span><i></i><span class="on">Ringkasan</span></div>
-        <h2 class="form-title">Order Summary</h2>
-        <p class="form-sub">Periksa kembali pesananmu sebelum melakukan pembayaran.</p>
+        <h2 class="form-title">Cek pesananmu</h2>
 
         <div class="card-box paper" style="margin-top:0">
             <div id="cartSumItems"></div>
@@ -518,7 +522,7 @@
         </div>
 
         <div class="card-box">
-            <span class="cap">Data pengiriman</span>
+            <div class="cap cap-ubah"><span>Dikirim ke</span><button type="button" class="link-btn" onclick="vibrate(30); history.back()">Ubah</button></div>
             <p class="sum-cust" id="cartSumCust"></p>
         </div>
 
@@ -551,8 +555,8 @@
     <div class="modal-card wide" onclick="event.stopPropagation()">
         <button type="button" class="modal-x" onclick="closeSize()" aria-label="Tutup"><i class="fas fa-times"></i></button>
         <h3 class="modal-title">Panduan Ukuran</h3>
-        <p class="modal-desc">Bandingkan dengan tabel ukuran berikut sebelum memilih.</p>
-        <img class="size-img" src="/size.jpg" alt="Panduan ukuran">
+        <p class="modal-desc">Ukur kaos yang biasa kamu pakai, lalu cari angka yang paling dekat.</p>
+        <table class="tabel-ukuran"><thead><tr><th scope="col">Ukuran</th><th scope="col">Lebar (cm)</th><th scope="col">Panjang (cm)</th></tr></thead><tbody><tr data-ukuran="S"><th scope="row">S</th><td>47</td><td>65</td></tr><tr data-ukuran="M"><th scope="row">M</th><td>49</td><td>69</td></tr><tr data-ukuran="L"><th scope="row">L</th><td>51</td><td>71</td></tr><tr data-ukuran="XL"><th scope="row">XL</th><td>54</td><td>74</td></tr><tr data-ukuran="XXL"><th scope="row">XXL</th><td>56</td><td>76</td></tr><tr data-ukuran="XXXL"><th scope="row">XXXL</th><td>58</td><td>78</td></tr></tbody></table>
     </div>
 </div>
 
@@ -655,17 +659,17 @@
             </div>
             <div class="input-group">
                 <label>Kota / Kab</label>
-                <select id="profKota" disabled onchange="onKotaChange('profile')"><option value="">Pilih kota/kab...</option></select>
+                <select id="profKota" disabled onchange="onKotaChange('profile')"><option value="">Pilih provinsi dulu</option></select>
             </div>
         </div>
         <div class="row2">
             <div class="input-group">
                 <label>Kecamatan</label>
-                <select id="profKecamatan" disabled onchange="onKecamatanChange('profile')"><option value="">Pilih kecamatan...</option></select>
+                <select id="profKecamatan" disabled onchange="onKecamatanChange('profile')"><option value="">Pilih kota dulu</option></select>
             </div>
             <div class="input-group">
                 <label>Kelurahan</label>
-                <select id="profKelurahan" disabled onchange="onKelurahanChange('profile')"><option value="">Pilih kelurahan...</option></select>
+                <select id="profKelurahan" disabled onchange="onKelurahanChange('profile')"><option value="">Pilih kecamatan dulu</option></select>
             </div>
         </div>
         <div class="input-group">
@@ -694,8 +698,8 @@
     </div>
 </div>
 
-<script type="module" src="/script.js?v=20261059"></script>
-<script defer src="/gerak.js?v=3"></script>
+<script type="module" src="/script.js?v=20261060"></script>
+<script defer src="/gerak.js?v=4"></script>
 <script>
     setTimeout(() => {
         const loader = document.getElementById('loader');
@@ -703,7 +707,7 @@
             loader.classList.add('hide');
             console.warn("Loader disembunyikan secara paksa oleh sistem darurat.");
         }
-    }, 4000);
+    }, 9000);
 </script>
 
 <script>

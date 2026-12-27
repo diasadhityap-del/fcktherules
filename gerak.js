@@ -45,7 +45,7 @@
             w.style.opacity = '0';
             luncur(r, { left: t.left, top: Math.max(60, t.top), width: lebar, height: lebar * 1.25 }, src, { lama: 700, pudar: 0, usai() { } });
             setTimeout(() => { w.style.opacity = ''; w.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420, easing: 'ease-out' }); }, 400);
-            $$('.detail-container > :not(.steps):not(.img-slider)', d).forEach((x, i) => x.animate([{ opacity: 0, transform: 'translateY(20px)' }, { opacity: 1, transform: 'none' }], { duration: 800, delay: 220 + i * 60, easing: HALUS, fill: 'backwards' }));
+            $$('.detail-container > :not(.steps):not(.det-foto)', d).forEach((x, i) => x.animate([{ opacity: 0, transform: 'translateY(20px)' }, { opacity: 1, transform: 'none' }], { duration: 800, delay: 220 + i * 60, easing: HALUS, fill: 'backwards' }));
         });
     }
     function keKeranjang() {
