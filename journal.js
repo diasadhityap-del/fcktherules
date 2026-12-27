@@ -51,6 +51,8 @@ const rowHTML = (a) => `<article class="row"><div>
 let articles = [], articlesState = 'loading', articlesErr = null;   // loading | ok | error
 let latestPost = null;
 let cat = 'all';
+const PER_MUAT = 10;
+let tampil = PER_MUAT;   // jumlah berita yang sudah ditampilkan
 let user = null, ju = null, isAdmin = false;   // user = akun toko, ju = akun bayangan di project jurnal
 let discLoaded = false, discToken = 0;
 const posts = new Map();
@@ -88,12 +90,13 @@ function renderBerita() {
         feed.innerHTML = `<div class="empty"><strong>Belum ada berita</strong>Berita baru muncul setelah editor menyetujuinya. Cek lagi sebentar lagi.</div>`;
         return;
     }
-    const [lead, ...rest] = items;
+    const [lead, ...rest] = items.slice(0, tampil), sisa = items.length - tampil;
     feed.innerHTML = `
     <a class="feature" href="${articleUrl(lead.id)}">${coverHTML(lead)}
       <div class="feature-body"><div class="meta">${tagHTML(lead)}<time>${fmtDate(lead.publishedAt)}</time></div>
       <h3>${esc(lead.title)}</h3><p>${esc(lead.summary)}</p><span class="more-link">Baca selengkapnya →</span></div></a>
-    ${rest.map(rowHTML).join('')}`;
+    ${rest.map(rowHTML).join('')}
+    ${sisa > 0 ? `<button type="button" class="btn ghost berita-lagi" data-lagi>Tampilkan ${Math.min(sisa, PER_MUAT)} berita lagi</button>` : ''}`;
 }
 
 /* ---------- cuplikan di beranda toko: 1 jurnal + 1 diskusi terbaru ---------- */
@@ -264,7 +267,10 @@ function bindChips() {
     const chips = $('#beritaChips');
     chips?.addEventListener('click', (e) => {
         const b = e.target.closest('[data-cat]'); if (!b) return;
-        cat = b.dataset.cat; renderBerita();
+        cat = b.dataset.cat; tampil = PER_MUAT; renderBerita();
+    });
+    $('#beritaFeed')?.addEventListener('click', (e) => {
+        if (e.target.closest('[data-lagi]')) { tampil += PER_MUAT; renderBerita(); }
     });
 }
 
@@ -276,6 +282,7 @@ function pageShown(id) {
 export function initJournal() {
     bindChips(); bindDiscussion();
     window.journalPageShown = pageShown;
+    pageShown(document.querySelector('.page.active')?.id);   // /diskusi bisa sudah terbuka sebelum modul ini siap
 
     // akun toko: menentukan siapa yang login di web utama
     onAuthStateChanged(auth, (u) => {
