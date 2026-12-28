@@ -110,6 +110,7 @@ function renderHome() {
             bodyJ.innerHTML = `<a class="feature" href="${articleUrl(a.id)}">${coverHTML(a)}
                 <div class="feature-body"><div class="meta">${tagHTML(a)}<time>${fmtDate(a.publishedAt || a.createdAt)}</time></div>
                 <h3>${esc(a.title)}</h3><p>${esc(a.summary)}</p><span class="more-link">Baca selengkapnya →</span></div></a>`;
+            if ((document.documentElement.dataset.tema || 'default') !== 'default') bodyJ.innerHTML += articles.slice(1, 5).map(rowHTML).join('');   // tema lain menampilkan 5 berita
             secJ.hidden = false;
         } else secJ.hidden = true;   // sedang memuat / gagal / belum ada berita: seksi disembunyikan
     }
@@ -128,6 +129,8 @@ function renderHome() {
         } else secD.hidden = true;
     }
 }
+
+window.addEventListener('tema-ganti', renderHome);
 
 /* ---------- diskusi ---------- */
 const count = (q) => getCountFromServer(q).then((s) => s.data().count);

@@ -1,0 +1,94 @@
+/* Tema ANGIN: terang dan ringan, huruf tipis besar, langit biru, produk miring seperti tertiup. */
+:root { --bg:#fff; --paper:#e4eff9; --ink:#14283c; --aksen:#1379d2; --r:18px; --r-lg:28px; --font-display:'Ysabeau',Georgia,sans-serif; --font-ui:'Ysabeau',-apple-system,sans-serif; --muted:#48617a; --ink-2:#48617a; --line:rgba(20,40,60,.14); --line-2:rgba(20,40,60,.26); --tepi:22px; }
+@media (min-width:900px) { :root { --tepi:56px; } }
+body { font-size:17px; font-weight:500; font-variant-numeric:lining-nums; }
+h1, h2, h3, .sec-title, .page-title, .footer-slogan { font-family:var(--font-display); font-weight:300; letter-spacing:-.03em; line-height:1; }
+.mast .logo { font-weight:500; font-size:24px; letter-spacing:.03em; }
+button, .btn, .mast .auth-btn, .cats a, .mast .cats a, .sec-link, .chip, .meta, .tag, .section-label, .input-group > label, .foot-cols a, .foot-cols b, .copyright, .det-info, .form-block, .option-box div, .pay-opt, #barAtas, #barBawah, .footer-contact-info, .page-sub, .card .price, .badge { font-size:17px; }
+.btn-main, .btn-container button, .btn, .chip, .auth-btn { border-radius:40px; }
+input, textarea, select { border-radius:18px; font-size:17px; }
+.btn-main, .btn-container button { background:var(--aksen); color:#fff; border-color:var(--aksen); }
+
+html:not(.mast-ringkas):has(#home.active .pentas) .mast { background:transparent; }
+html:has(#home.active .pentas) #barAtas { position:absolute; left:0; right:0; z-index:2; }
+.pentas { position:relative; height:clamp(620px,90svh,790px); overflow:hidden; background:linear-gradient(180deg,#9cccf6 0%,#cfe5f8 55%,#edf5fc 100%); }
+.ombak { position:absolute; left:0; bottom:-1px; width:100%; height:92px; fill:#fff; display:block; }
+.pentas .besar { position:relative; margin:0; padding:118px 0 0 18px; font-size:min(calc(168vw / var(--n)), 30vw); line-height:.88; letter-spacing:-.05em; }
+.pentas .besar i { display:block; padding-left:.55em; }
+.pentas .tokoh { position:absolute; left:50%; top:37%; width:min(116vw,54svh); transform:translateX(-50%) rotate(-11deg); }
+.pentas.foto .tokoh { width:min(62vw,36svh); aspect-ratio:3/4; object-fit:cover; border-radius:40vw; top:41%; transform:translateX(-50%); }
+.pentas .ket { position:absolute; left:22px; right:22px; bottom:104px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:4px 16px; }
+.pentas .ket > b { font-weight:500; font-size:21px; }
+.pentas .btn { width:auto; padding:12px 24px 13px; border:0; background:var(--aksen); color:#fff; text-decoration:none; }
+.jejak { width:100%; display:flex; justify-content:center; order:3; margin-bottom:-36px; }
+.jejak button { width:30px; height:36px; padding:0; border:0; background:none; display:grid; place-items:center; }
+.jejak button::before { content:''; width:9px; height:9px; border-radius:50%; background:var(--ink); opacity:.28; }
+.jejak button[aria-current]::before { opacity:1; }
+.bisik { margin:0; padding:26px 22px 0; text-align:right; font-style:italic; font-weight:300; font-size:45px; line-height:1; letter-spacing:-.02em; color:var(--aksen); }
+
+/* produk beranda: zigzag tanpa kotak */
+#home .sec-title, .page-title { font-size:clamp(58px,7vw,96px); font-style:italic; color:var(--aksen); margin:0; letter-spacing:-.04em; }
+#home #homeProduk { padding-top:30px; }
+#list-home { display:block; }
+#list-home .card { display:block; position:relative; margin-bottom:26px; }
+#list-home .card-media { background:none; overflow:visible; display:block; aspect-ratio:auto; }
+#list-home .card-media > img { width:72%; aspect-ratio:3/4; object-fit:cover; border-radius:40vw; display:block; }
+#list-home .card-media.potong > img { width:min(96vw,470px); aspect-ratio:auto; border-radius:0; margin-left:-46px; transform:rotate(8deg); }
+#list-home .card-media[data-p="scraf"] > img { width:min(78vw,420px); }
+#list-home .card-body { margin-top:4px; text-align:right; }
+#list-home .card h3, #list-home .card h3 a { font-family:var(--font-display); font-size:44px; font-weight:300; letter-spacing:-.035em; line-height:1; }
+#list-home .card:nth-child(even) .card-media > img { margin-left:auto; margin-right:-26px; transform:rotate(-7deg); }
+#list-home .card:nth-child(even) .card-media:not(.potong) > img { transform:none; margin-right:0; }
+#list-home .card:nth-child(even) .card-body { text-align:left; }
+#list-home .badge { top:0; left:0; }
+.card h3, .card h3 a { font-size:21px; }
+.card-media { border-radius:28px; }
+.products:not(#list-home) .card-media { aspect-ratio:4/5; }
+.products:not(#list-home) .card-media > img { width:100%; height:100%; object-fit:cover; }
+.products:not(#list-home) .potong > img { width:92%; height:auto; transform:rotate(-7deg); }
+
+/* jurnal: foto oval bergantian kiri dan kanan */
+#homeJurnalBody > * { display:grid; grid-template-columns:128px minmax(0,1fr); gap:18px; align-items:center; border:0; padding:0; margin:30px 0 0; }
+#homeJurnalBody h3 { font-size:clamp(26px,2.6vw,38px); font-weight:400; line-height:1.08; letter-spacing:-.01em; margin:0; }
+#homeJurnalBody .meta, #homeJurnalBody p, #homeJurnalBody .more-link { display:none; }
+#homeJurnalBody .cover, #homeJurnalBody .row-thumb .cover { aspect-ratio:128/158; min-height:0; border-radius:200px; overflow:hidden; }
+#homeJurnalBody .row-thumb { order:-1; }
+#homeJurnalBody > :nth-child(even) { grid-template-columns:minmax(0,1fr) 128px; text-align:right; }
+#homeJurnalBody > :nth-child(even) .row-thumb { order:2; }
+
+.panggung { background:linear-gradient(180deg,#9cccf6 0%,#cfe5f8 60%,#edf5fc 100%); aspect-ratio:390/450; }
+#detail .panggung img { width:98%; transform:rotate(7deg); }
+#detail .img-slider > img { background:#fff; }
+#detail .det-name { font-weight:300; font-size:clamp(60px,6vw,96px); letter-spacing:-.045em; }
+.det-price { font-size:23px; font-weight:500; }
+.option-box div { border:0; background:var(--paper); }
+#colorArea .option-box { display:flex; flex-wrap:wrap; gap:12px; }
+#colorArea .option-box div { width:86px; height:86px; padding:6px; border-radius:50%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; font-weight:500; }
+#colorArea .option-box div.active:nth-child(n), #colorArea .option-box div.active:nth-child(n):hover { background:#8fc5f4 !important; color:var(--ink) !important; }
+#sizeArea .option-box:not(.addon-box) { display:flex; flex-wrap:wrap; gap:8px; }
+#sizeArea .option-box:not(.addon-box) div { width:51px; height:51px; padding:0; border-radius:50%; display:grid; place-items:center; font-weight:600; font-size:16px; }
+#sizeArea .option-box.addon-box div { border-radius:28px; }
+#detail .btn-row .btn-main { font-size:19px; }
+#detail .btn-row .btn-icon { border-radius:50%; flex:none; }
+.foot { background:#d3e6f7; }
+.footer-slogan { font-size:clamp(62px,10vw,150px); font-style:italic; color:var(--aksen); text-transform:lowercase; letter-spacing:-.04em; line-height:.95; }
+@media (min-width:900px) {
+    .mast .logo { font-size:32px; }
+    .pentas .besar { padding:86px 0 0 52px; font-size:min(calc(112vw / var(--n)), 38svh); }
+    .pentas .tokoh { left:auto; right:3%; top:13%; width:min(53vw,88svh); transform:rotate(-11deg); }
+    .pentas.foto .tokoh { right:10%; top:17%; width:min(28vw,46svh); transform:none; }
+    .ombak { height:150px; }
+    .pentas .ket { left:62px; right:auto; bottom:150px; gap:30px; }
+    .pentas .ket > b { font-size:26px; }
+    .jejak { width:auto; margin:0; }
+    .bisik { font-size:96px; padding:20px 56px 0; }
+    #list-home { display:grid; grid-template-columns:1.1fr 1fr; gap:30px 60px; }
+    #list-home .card:nth-child(even) { margin-top:180px; }
+    #list-home .card-media.potong > img { width:112%; margin-left:-60px; }
+    #list-home .card-media[data-p="scraf"] > img { width:88%; }
+    #list-home .card h3, #list-home .card h3 a { font-size:74px; }
+    .products:not(#list-home) { grid-template-columns:repeat(4,minmax(0,1fr)); gap:40px 20px; }
+    #homeJurnalBody { display:grid; grid-template-columns:1fr 1fr; gap:20px 60px; }
+    #homeJurnalBody > *, #homeJurnalBody > :nth-child(even) { grid-template-columns:190px minmax(0,1fr); text-align:left; }
+    #homeJurnalBody > :nth-child(even) .row-thumb { order:-1; }
+}
