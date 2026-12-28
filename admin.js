@@ -14,11 +14,11 @@ import {
     adminBackfillOrder, turunanPO, tsMillis,
     getPaymentSettings, savePaymentSettings, hitungMinDP,
     listenPoUpdates, adminTambahUpdatePo, adminHapusUpdatePo, adminBackfillPoUpdates
-} from './firebase.js?v=20261046';
+} from './firebase.js?v=20261228';
 
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-auth.js";
 import { deleteDoc, doc, updateDoc } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";
-import { adminDb } from "./firebase.js?v=20261046";
+import { adminDb } from "./firebase.js?v=20261228";
 
 let allOrders = [];
 let allProduk = [];
