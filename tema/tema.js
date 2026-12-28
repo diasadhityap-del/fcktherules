@@ -126,12 +126,12 @@
         foto.prepend(d); foto.scrollLeft = 0; foto.dispatchEvent(new Event('scroll'));
     }
     amati(foto, panggung); panggung();
-    amati($('#colorArea'), () => {
+    new MutationObserver(() => {
         const g = $('.panggung', foto), p = potong($('#detName').textContent.trim());
         if (!g || !p) return;
         const n = pilihWarna(p);
         if (g.dataset.p !== n) { g.dataset.p = n; $('img', g).src = berkas(n); }
-    });
+    }).observe($('#colorArea'), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
 
     /* ---------- Tanda "sedang melihat contoh" dari tombol Lihat dulu di admin ---------- */
     let contoh = null;
