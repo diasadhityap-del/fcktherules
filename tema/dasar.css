@@ -990,3 +990,4 @@ html, body, .page { scrollbar-width:none; }
 #homeJurnalBody > :has(.pitch) .row-thumb { display:none; }
 #home .sec-head .sec-link { font-size:inherit; padding:0 0 2px; border-color:currentColor; }
 .banner-dots:not(:has(:nth-child(2))) { display:none; }
+#detail .back-btn { background:var(--bg); padding:7px 13px; border-radius:calc(var(--r) * 3); left:calc(var(--tepi) - 4px); top:14px; }
