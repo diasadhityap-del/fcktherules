@@ -984,4 +984,4 @@ html.tema-tunggu .loader.hide { opacity:1; pointer-events:auto; transform:none; 
 .steps, .steps * { letter-spacing:0; text-transform:none; }
 html, body, .page { scrollbar-width:none; }
 *::-webkit-scrollbar { display:none; }
-.card-media:not(.potong) .badge { background:var(--bg); color:var(--ink); }
+.card-media:not(.potong) .badge { background:var(--bg); color:var(--ink); padding:3px 9px; }
