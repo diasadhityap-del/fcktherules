@@ -49,7 +49,7 @@
         // Banner pertama di admin menentukan produk pertama dan kalimatnya
         const b = $('#bannerTrack .banner-slide'), url = b && $('a', b)?.getAttribute('href');
         const n = ada.findIndex(x => x.url === url);
-        if (n >= 0) { const x = ada.splice(n, 1)[0]; x.kalimat = $('p', b)?.textContent.trim(); ada.unshift(x); }
+        if (n >= 0) { const x = ada.splice(n, 1)[0]; const t = $('p', b)?.textContent.trim(); x.kalimat = t === x.nama ? '' : t; ada.unshift(x); }
         return ada.slice(0, 4);
     }
     function wadahPembuka(kelas) {
