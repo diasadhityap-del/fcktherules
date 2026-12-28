@@ -985,6 +985,7 @@ window.onload = async () => {
             document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
             const pHome = document.getElementById('home');
             if (pHome) pHome.classList.add('active');
+            aturHeader();
             if (menuBtn) menuBtn.style.display = 'flex';
             return;
         }
@@ -1190,8 +1191,20 @@ function showPage(id) {
     onPageChanged(id);
 }
 
+// Header mengecil begitu halaman digulir. Tiap .page punya gulirannya sendiri, jadi didengar lewat fase capture.
+// Batas mengecil dan membesar dibuat berbeda supaya header tidak bolak-balik di satu titik
+function aturHeader() {
+    const y = document.querySelector('.page.active')?.scrollTop || 0;
+    const akar = document.documentElement.classList;
+    const kecil = akar.contains('mast-ringkas');
+    if (!kecil && y > 40) akar.add('mast-ringkas');
+    else if (kecil && y < 12) akar.remove('mast-ringkas');
+}
+document.addEventListener('scroll', e => { if (e.target.classList?.contains('page')) aturHeader(); }, { capture: true, passive: true });
+
 // Tandai menu aktif (masthead + drawer) dan kabari modul Journal
 function onPageChanged(id) {
+    aturHeader();
     window.tutupCartToast();
     document.querySelectorAll('[data-nav]').forEach(a => {
         if (a.dataset.nav === id) a.setAttribute('aria-current', 'page');
