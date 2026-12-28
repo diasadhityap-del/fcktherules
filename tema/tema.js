@@ -18,7 +18,7 @@
         'city-series-1-sleman': { utama: 'sleman' },
     };
     const kunci = n => String(n).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    const berkas = n => `/tema/potongan/${n}.webp`;
+    const berkas = n => `${window.__akar}tema/potongan/${n}.webp`;
     const potong = nama => POTONG[kunci(nama)];
     const utama = p => T === 'angin' && p.terang || p.utama;
     // "City series #1- Sleman" jadi Sleman, "Fuck The Rules #1" jadi Rules

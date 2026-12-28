@@ -766,7 +766,7 @@ function hapusBukti(inputId, chipId, imgId, labelId) {
 function handleInitialRoute(dataLengkap) {
     if (routed) return;
 
-    const path = window.location.pathname.replace(/^\//, '').replace(/\/$/, '').toLowerCase();
+    const path = window.__jalur.replace(/^\//, '').replace(/\/$/, '').toLowerCase();
 
     if (path === '' || SLUG_TO_PAGE[path] !== undefined) {
         const targetPage = SLUG_TO_PAGE[path] || 'home';
@@ -777,7 +777,7 @@ function handleInitialRoute(dataLengkap) {
 
     if (path === 'keranjang' || path.startsWith('keranjang/')) {
         if (keranjangTertunda.length && !dataLengkap) return;
-        history.replaceState({ page: 'home' }, '', '/');
+        history.replaceState({ page: 'home' }, '');
         if (!cartItems.length) return showPage('home');
         openCart();
         if (path !== 'keranjang') goToCartCheckout();   // ringkasan dimulai lagi dari alamat, karena ongkir harus dihitung ulang
@@ -801,8 +801,8 @@ function handleInitialRoute(dataLengkap) {
             goDetailSilent(found);
             showPageSilent('detail');
             if (!document.referrer.includes(window.location.hostname)) {
-                history.replaceState({ page: 'home' }, '', '/');
-                history.pushState({ page: 'detail', product: productSlug }, '', `/${productSlug}`);
+                history.replaceState({ page: 'home' }, '');
+                history.pushState({ page: 'detail', product: productSlug }, '');
             }
             // Muat ulang di halaman alamat/ringkasan: lanjutkan dengan warna & ukuran yang tadi dipilih
             const pilihan = bacaSimpanan('sessionStorage', KUNCI_PILIHAN);
@@ -816,13 +816,13 @@ function handleInitialRoute(dataLengkap) {
         if (!dataLengkap) return;
     }
 
-    history.replaceState({ page: 'home' }, '', '/');
+    history.replaceState({ page: 'home' }, '');
     showPage('home');
 }
 
 // Halaman seperti /katalog atau /pantau tidak butuh data produk untuk dibuka, jadi tidak menunggunya.
 function bukaHalamanTetap() {
-    const path = window.location.pathname.replace(/^\/|\/$/g, '').toLowerCase();
+    const path = window.__jalur.replace(/^\/|\/$/g, '').toLowerCase();
     if (path && SLUG_TO_PAGE[path] !== undefined) handleInitialRoute(false);
 }
 // Layar pembuka diangkat begitu halaman yang dituju siap dilihat. Dulu selalu 1 detik, jadi link produk di jaringan lambat
@@ -830,7 +830,7 @@ function bukaHalamanTetap() {
 function angkatTirai() {
     const loader = document.getElementById('loader'), mulai = Date.now();
     if (!loader) return;
-    const jalur = window.location.pathname.replace(/^\/|\/$/g, '').toLowerCase();
+    const jalur = window.__jalur.replace(/^\/|\/$/g, '').toLowerCase();
     const produk = !!jalur && SLUG_TO_PAGE[jalur] === undefined;
     const cek = () => {
         const lama = Date.now() - mulai, siap = produk ? routed : products.length > 0;
@@ -842,7 +842,7 @@ function angkatTirai() {
 
 window.onload = async () => {
     try {
-        history.replaceState({ page: 'home' }, '', window.location.pathname);
+        history.replaceState({ page: 'home' }, '');
         bukaHalamanTetap();
         loadPaySettings().catch(() => { });   // info "Bisa DP" di halaman produk langsung ada, tidak menyusul
         initProvinsiDropdown();
@@ -985,7 +985,7 @@ window.onload = async () => {
         const invalidCart = butuhIsiKeranjang(page) && cartItems.length === 0;
 
         if (invalidProduct || invalidCart) {
-            history.replaceState({ page: 'home' }, '', '/');
+            history.replaceState({ page: 'home' }, '');
             document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
             const pHome = document.getElementById('home');
             if (pHome) pHome.classList.add('active');
@@ -1133,7 +1133,7 @@ function injectFooters() {
             <p class="copyright">© 2026 FVCKTHERULES. All rights reserved.</p>
             <a class="foot-powered" href="https://web.fucktherules.my.id/" target="_blank" rel="noopener">
                 <span>Powered by</span>
-                <img src="/logo-ftr.webp" alt="FucktheRules" width="225" height="330" loading="lazy">
+                <img src="logo-ftr.webp" alt="FucktheRules" width="225" height="330" loading="lazy">
                 <b>Wfactory by FucktheRules</b>
             </a>
         </footer>`;
@@ -1164,17 +1164,17 @@ function showPage(id) {
     const mainMenus = ['home', 'preorder', 'katalog', 'arsip', 'galeri', 'tentang', 'berita', 'diskusi', 'pantau'];
 
     if (PRODUCT_PAGES.includes(id) && !cart.prod) {
-        history.pushState({ page: 'home' }, '', '/');
+        history.pushState({ page: 'home' }, '');
         id = 'home';
     } else if (butuhIsiKeranjang(id) && cartItems.length === 0) {
-        history.pushState({ page: 'home' }, '', '/');
+        history.pushState({ page: 'home' }, '');
         id = 'home';
     }
 
     if (mainMenus.includes(id)) {
         lastPage = id;
         const slug = PAGE_SLUGS[id] || '/';
-        history.pushState({ page: id }, '', slug);
+        history.pushState({ page: id }, '');
     }
 
     if (PRODUCT_PAGES.includes(id) && cart.prod) {
@@ -1182,11 +1182,11 @@ function showPage(id) {
         let url = `/${productSlug}`;
         if (id === 'form') url = `/${productSlug}/form`;
         if (id === 'summary') url = `/${productSlug}/summary`;
-        history.pushState({ page: id, product: productSlug }, '', url);
+        history.pushState({ page: id, product: productSlug }, '');
     }
 
     if (CART_PAGES.includes(id)) {
-        history.pushState({ page: id }, '', CART_SLUGS[id]);
+        history.pushState({ page: id }, '');
     }
 
     if (menuBtn) menuBtn.style.display = ORDER_PAGES.includes(id) ? 'none' : 'flex';
@@ -1722,7 +1722,7 @@ async function fetchWilayah(path) {
 // API tetap dipakai untuk kelurahan, dan sebagai cadangan bila berkas itu belum selesai atau gagal dimuat.
 let _wilLokal = null, _wilJalan = null;
 function muatWilayahLokal() {
-    if (!_wilJalan) _wilJalan = fetch('/wilayah.json?v=1').then(r => r.ok ? r.json() : null).then(d => (_wilLokal = d)).catch(() => { _wilJalan = null; return null; });
+    if (!_wilJalan) _wilJalan = fetch(window.__akar+'wilayah.json?v=1').then(r => r.ok ? r.json() : null).then(d => (_wilLokal = d)).catch(() => { _wilJalan = null; return null; });
     return _wilJalan;
 }
 function cariWilayahLokal(path) {

@@ -1,6 +1,11 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
+<script>
+(function(){var m=location.pathname.match(/^\/[^/]+\/[^/]+\/[^/]+\//);var A=location.origin+(m?m[0]:'/');window.__akar=A;var q=new URLSearchParams(location.search);window.__jalur='/'+(q.get('jalur')||'');
+document.write('<base href="'+A+'">');var u=q.get('uji');if(q.get('bersih'))localStorage.removeItem('tema');if(q.get('simpan')){if(!window.name)window.name='t='+q.get('simpan');var gi=Storage.prototype.getItem,si=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='tema')window.name='t='+v;else si.call(this,k,v)};Storage.prototype.getItem=function(k){return k==='tema'?(window.name==='t=kosong'?null:window.name.slice(2)):k==='temaContoh'?q.get('contoh'):gi.call(this,k)}}
+var f=window.fetch;window.fetch=function(x,o){if(String(x).indexOf('/settings/tema')>0&&u){if(u==='gagal')return Promise.reject(new Error('uji'));return new Promise(function(r){setTimeout(function(){r(new Response(JSON.stringify({fields:{aktif:{stringValue:u.replace('lambat-','')}}}),{status:200}))},u.indexOf('lambat')===0?3000:300)})}return f.apply(this,arguments)};})();
+</script>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
@@ -44,7 +49,7 @@
     <meta name="theme-color" content="#111111">
     <meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests">
 
-    <link rel="manifest" href="/manifest.json">
+    <link rel="manifest" href="manifest.json">
     <!-- Tema web (Default, Warna, Angin, Lapang). Pilihan admin ada di settings/tema {aktif} di Firestore toko.
          Tidak terbaca atau kosong = Default, yaitu tampilan style.css yang biasa. -->
     <script>
@@ -62,10 +67,10 @@
         contoh = baca(sessionStorage, 'temaContoh') || (minta && minta !== 'tutup' ? sah(minta) : null);
         var lama = baca(localStorage, 'tema'), kini = sah(contoh || lama);
         H.dataset.tema = kini;
-        function gaya(t) { return [G + HURUF[t], '/tema/dasar.css?v=' + V, '/tema/' + t + '.css?v=' + V]; }
+        function gaya(t) { return [G + HURUF[t], window.__akar+'tema/dasar.css?v=' + V, window.__akar+'tema/' + t + '.css?v=' + V]; }
         if (kini !== 'default') {
             D.write('<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">' + gaya(kini).map(function (h) { return '<link rel="stylesheet" href="' + h + '">'; }).join('')
-                + '<script defer src="/tema/tema.js?v=' + V + '"><\/script><!' + '-- gaya bawaan dilewati:');   // komentar ini ditutup sesudah tautan style.css
+                + '<script defer src="' + window.__akar + 'tema/tema.js?v=' + V + '"><\/script><!' + '-- gaya bawaan dilewati:');   // komentar ini ditutup sesudah tautan style.css
         }
         if (contoh) return;
 
@@ -97,7 +102,7 @@
                 if (gagal) { baru.forEach(function (l) { l.remove(); }); return lepas(); }
                 H.dataset.tema = t;
                 baru.forEach(function (l) { l.media = 'all'; }); asli.forEach(function (l) { l.remove(); });
-                var s = D.createElement('script'); s.src = '/tema/tema.js?v=' + V; s.onload = s.onerror = lepas; D.head.appendChild(s);
+                var s = D.createElement('script'); s.src = window.__akar+'tema/tema.js?v=' + V; s.onload = s.onerror = lepas; D.head.appendChild(s);
                 window.dispatchEvent(new Event('tema-ganti'));
             }
         }
@@ -106,9 +111,9 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Gaegu:wght@400;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/style.css?v=pc38">
+    <link rel="stylesheet" href="style.css?v=pc38">
     <!-- akhir gaya bawaan -->
-<script defer src="ftr-track.js" data-site="web"></script></head>
+</head>
 <body>
 <noscript><p style="padding:24px;font-family:Arial,sans-serif">FvcktheRules — Soccer culture. Street attitude. Born to Disobey. Aktifkan JavaScript untuk membuka toko.</p></noscript>
 <!-- MASTHEAD -->
@@ -140,7 +145,7 @@
 <!-- MENU SAMPING -->
 <nav class="sidebar" id="sidebar" aria-label="Menu">
     <div class="drawer-head">
-        <img src="/logo-menu.webp" width="570" height="91" alt="FvcktheRules">
+        <img src="logo-menu.webp" width="570" height="91" alt="FvcktheRules">
         <button type="button" onclick="toggleSidebar()">Tutup</button>
     </div>
     <p class="dgroup first">Store</p>
@@ -763,8 +768,8 @@
     </div>
 </div>
 
-<script type="module" src="/script.js?v=20270101"></script>
-<script defer src="/gerak.js?v=4"></script>
+<script type="module" src="script.js?v=20270101"></script>
+<script defer src="gerak.js?v=4"></script>
 <script>
     setTimeout(() => {
         const loader = document.getElementById('loader');
@@ -778,7 +783,7 @@
 <script>
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
-            navigator.serviceWorker.register('/sw.js').catch(function (err) {
+            navigator.serviceWorker.register('/tidak-ada.js').catch(function (err) {
                 console.warn('Service worker gagal didaftarkan:', err);
             });
         });
