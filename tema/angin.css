@@ -74,7 +74,8 @@ html:has(#home.active .pentas) #barAtas { position:absolute; left:0; right:0; z-
 .footer-slogan { font-size:clamp(62px,10vw,150px); font-style:italic; color:var(--aksen); text-transform:lowercase; letter-spacing:-.04em; line-height:.95; }
 @media (min-width:900px) {
     .mast .logo { font-size:32px; }
-    .pentas .besar { padding:86px 0 0 52px; font-size:min(calc(112vw / var(--n)), 38svh); }
+    .pentas .besar { padding:92px 0 0 52px; font-size:min(calc(88vw / var(--n)), 29svh, 250px); }
+    .pentas .besar i { padding-left:.32em; }
     .pentas .tokoh { left:auto; right:3%; top:13%; width:min(53vw,88svh); transform:rotate(-11deg); }
     .pentas.foto .tokoh { right:10%; top:17%; width:min(28vw,46svh); transform:none; }
     .ombak { height:150px; }
