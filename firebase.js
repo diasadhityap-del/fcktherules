@@ -547,6 +547,19 @@ export function listenTataLetak(cb) {
 }
 export async function saveTataLetak(data) { await setDoc(doc(adminDb, "settings", "tataLetak"), { ...data, updatedAt: new Date().toISOString() }); return true; }
 
+/* ============== TABEL UKURAN (Panduan Ukuran di toko dan game) ==============
+   Dokumen settings/tabelUkuran: { baris: [{ u: 'S', l: 47, p: 65 }, ...] }   u = nama ukuran, l = lebar cm, p = panjang cm.
+   Diisi dari admin (Toko > Tabel Ukuran). Game memakai fungsi ini juga lewat firebase.js.
+   cb hanya dipanggil kalau isinya benar; belum ada, rusak, atau gagal dibaca = angka bawaan di halaman tetap tampil. */
+export function rapikanTabelUkuran(d) {
+    const cm = n => typeof n === 'number' && n > 0 && n <= 200;
+    return (d && Array.isArray(d.baris) ? d.baris : []).filter(b => b && typeof b.u === 'string' && b.u.trim() && cm(b.l) && cm(b.p)).slice(0, 15)
+        .map(b => ({ u: b.u.trim().slice(0, 10), l: b.l, p: b.p }));
+}
+export function listenTabelUkuran(cb) {
+    return onSnapshot(doc(db, "settings", "tabelUkuran"), d => { const t = rapikanTabelUkuran(d.data()); if (t.length) cb(t); }, e => console.warn('Tabel ukuran tidak dimuat:', e));
+}
+
 /* ============== VOUCHER ============== */
 export async function saveVoucher(data) { await addDoc(collection(adminDb, "vouchers"), { ...data, createdAt: new Date().toISOString() }); return true; }
 export async function deleteVoucher(id) { await deleteDoc(doc(adminDb, "vouchers", id)); return true; }
