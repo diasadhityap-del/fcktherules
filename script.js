@@ -891,6 +891,7 @@ window.onload = async () => {
                 colors: p.warna ? p.warna.split('/').map(c => c.trim()) : [],
                 stock: p.stok ? p.stok.split('/').map(s => s.trim()) : [],
                 thumbnail: p.thumbnail || '',
+                desain: p.desain || '',
                 details: p.details || [],
                 specs: p.specs || '',
                 showcase: p.showcase || 'no',
@@ -1338,6 +1339,35 @@ document.addEventListener('keydown', e => {   // pilihan berupa div: Enter dan s
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.option-box > [tabindex]')) { e.preventDefault(); e.target.click(); }
 });
 
+/* ---- Coba di badanmu (coba.js) ----
+   Tombolnya muncul kalau produk punya gambar desain transparan (admin, "Desain") dan nama warnanya dikenal di WARNA. */
+const hexWarna = nama => String(nama).toLowerCase().split(/[\s-]+/).map(k => WARNA[k]).find(Boolean);
+const bisaDicoba = p => !p.acc && !!p.desain && !produkHabis(p) && p.colors.length > 0 && p.colors.every(hexWarna);
+async function cobaBadan() {
+    const p = cart.prod;
+    if (!p || !bisaDicoba(p)) return;
+    vibrate(20); ftrEv('coba', p.name);
+    if (!cart.color) selOpt('color', p.colors.find(c => warnaTersedia(p, c)) || p.colors[0], document.querySelector('#colorArea .option-box > :not(.disabled)'));
+    try {
+        const { bukaCoba } = await import('./coba.js?v=1');
+        await bukaCoba({
+            keadaan: () => ({
+                nama: p.name, harga: formatRupiah(hargaItem(p, cart.addons)), foto: gambar(p.thumbnail, 600), desain: gambar(p.desain, 1200), hex: hexWarna(cart.color || p.colors[0]),
+                warna: p.colors.map(c => ({ nama: c, aktif: cart.color === c, ada: warnaTersedia(p, c), contoh: contohWarna(c) })),
+                ukuran: STOK_SIZES.map(s => ({ nama: s, aktif: cart.size === s, ada: sizeTersedia(p, cart.color, s) })).filter(s => s.ada)
+            }),
+            pilih: (jenis, nilai) => {
+                const tipe = jenis === 'warna' ? 'color' : 'size', el = [...document.querySelectorAll(`#${tipe}Area .option-box:not(.addon-box) > div`)].find(d => d.innerText.trim() === nilai);
+                if (el) selOpt(tipe, nilai, el);
+            },
+            beli: validateDetail,
+            catat: x => ftrEv('coba_' + (x === 'foto' ? 'foto' : 'jalan'), x),
+            dalamAplikasi: DALAM_APLIKASI, namaLuar: `Buka di ${DI_ANDROID ? 'Chrome' : 'browser HP'}`, bukaLuar: () => window.bukaLuar()
+        });
+    } catch (e) { console.warn('coba:', e); triggerAlert('BELUM BISA DIBUKA. PERIKSA INTERNETMU.'); }
+}
+window.cobaBadan = cobaBadan;
+
 // Pilihan warna & ukuran (+ info stok). Dipanggil saat buka detail, saat pilih opsi, dan saat stok berubah realtime.
 function renderVarianOptions(p, selectedColor) {
     if (p.acc) {   // aksesoris: tanpa pilihan warna/ukuran, hanya info stok
@@ -1372,6 +1402,7 @@ function renderVarianOptions(p, selectedColor) {
         sHTML += `<div class="${cart.size === sz && ok ? 'active' : ''} ${ok ? '' : 'disabled'}" ${pil(cart.size === sz, ok)} onclick="${ok ? `selOpt('size','${sz}',this)` : ''}">${sz}</div>`;
     });
     sHTML += `</div><div class="stok-info" id="stokInfo"></div>`;
+    if (bisaDicoba(p)) sHTML += `<button type="button" class="btn-coba" onclick="cobaBadan()"><i class="fas fa-camera" aria-hidden="true"></i>Coba di badanmu</button>`;
     if ((p.addons || []).length) {
         const dipilih = (cart.prod && cart.prod.id === p.id) ? (cart.addons || []) : [];
         sHTML += `<div class="section-label" style="margin-top:22px">TAMBAHAN (OPSIONAL)</div><div class="option-box addon-box">` +
