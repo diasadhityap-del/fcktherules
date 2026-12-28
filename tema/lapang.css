@@ -45,7 +45,7 @@ html:has(#home.active) #barAtas { position:absolute; left:0; right:0; z-index:4;
 #homeJurnalBody > :nth-child(5) { display:none; }
 #homeJurnalBody h3 { font-size:15px; font-weight:600; letter-spacing:-.01em; line-height:1.3; margin:0; }
 #homeJurnalBody .meta, #homeJurnalBody p, #homeJurnalBody .more-link { display:none; }
-#homeJurnalBody .row-thumb { order:-1; }
+#homeJurnalBody .row-thumb { order:-1; align-self:stretch; }
 #homeJurnalBody .cover, #homeJurnalBody .row-thumb .cover { aspect-ratio:169/214; min-height:0; }
 
 .cek { text-align:center; padding:96px var(--tepi) 0; }

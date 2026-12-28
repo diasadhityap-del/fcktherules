@@ -985,3 +985,8 @@ html.tema-tunggu .loader.hide { opacity:1; pointer-events:auto; transform:none; 
 html, body, .page { scrollbar-width:none; }
 *::-webkit-scrollbar { display:none; }
 .card-media:not(.potong) .badge { background:var(--bg); color:var(--ink); padding:3px 9px; }
+.page.active:has(.foot) { padding-bottom:0; }
+#homeJurnalBody > :has(.pitch) { grid-template-columns:minmax(0,1fr) !important; }
+#homeJurnalBody > :has(.pitch) .row-thumb { display:none; }
+#home .sec-head .sec-link { font-size:inherit; padding:0 0 2px; border-color:currentColor; }
+.banner-dots:not(:has(:nth-child(2))) { display:none; }
