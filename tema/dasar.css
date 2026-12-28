@@ -982,3 +982,5 @@ body:has(#detail.active) .fab-cart { background:none; right:calc(var(--tepi) - 1
 .tema-contoh button { width:auto; padding:9px 15px; border:0; border-radius:99px; background:#fff; color:#111; font:600 13px/1 var(--font-ui); }
 html.tema-tunggu .loader.hide { opacity:1; pointer-events:auto; transform:none; }
 .steps, .steps * { letter-spacing:0; text-transform:none; }
+html, body, .page { scrollbar-width:none; }
+*::-webkit-scrollbar { display:none; }
