@@ -26,6 +26,7 @@
     --font-read: 'Inter', 'Inter Fallback', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
 
     --mast-h: 108px;
+    --mast-kecil: 90px; /* tinggi header setelah digulir */
     --maxw: 1120px;
 }
 
@@ -1708,3 +1709,19 @@ body:has(.page.active > .back-btn) .toast.show { top:72px; }
 .footer-slogan { font-size:12px; }
 .footer-contact-info { font-size:13.5px; line-height:2; }
 .copyright { font-size:11px; }
+
+/* ---------- header mengecil saat digulir ----------
+   Halaman mulai tepat di bawah header kecil, sisanya diisi padding. Jadi saat header mengecil
+   isi halaman tidak ikut bergeser, hanya terbuka sedikit lebih banyak. Kelasnya dipasang di script.js */
+.page:not(#detail, #form, #summary, #cartPage, #cartForm, #cartSummary) { top:var(--mast-kecil); padding-top:calc(var(--mast-h) - var(--mast-kecil)); }
+.mast, .mast-in, .cats { transition:height .3s cubic-bezier(.22,.7,.16,1); }
+.mast .logo, .mast .burger, .mast-kanan > button { transition:transform .3s cubic-bezier(.22,.7,.16,1), background .2s, border-color .2s, color .2s; }
+.mast .burger { transform-origin:left center; }
+.mast-kanan > button { transform-origin:right center; }
+.mast-ringkas .mast { height:var(--mast-kecil); }
+.mast-ringkas .mast-in { height:50px; }
+.mast-ringkas .cats { height:40px; }
+.mast-ringkas .mast .logo { transform:scale(.84); }
+.mast-ringkas .mast .burger, .mast-ringkas .mast-kanan > button { transform:scale(.88); }
+.mast-ringkas .mast-kanan > .auth-btn { transform:translateX(5px) scale(.88); }  /* jaraknya ke keranjang tetap sama */
+.mast-ringkas .cats a[aria-current="page"] { margin-block:6px; }
