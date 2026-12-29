@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fvcktherules-v51';
+const CACHE_NAME = 'fvcktherules-v52';
 const ASSETS = [
   'index.html',
   'style.css',
@@ -10,7 +10,12 @@ const ASSETS = [
   'admin-sandbox.js',
   'admin-kirim.js',
   'admin.css',
-  'manifest.json'
+  'manifest.json',
+  'tema/dasar.css',
+  'tema/warna.css',
+  'tema/angin.css',
+  'tema/lapang.css',
+  'tema/tema.js'
 ];
 
 // Install Service Worker
