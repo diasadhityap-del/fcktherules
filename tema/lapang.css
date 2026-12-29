@@ -56,7 +56,6 @@ html:has(#home.active) #barAtas { position:absolute; left:0; right:0; z-index:4;
 .cek button { width:auto; height:100%; padding:0 18px; border:0; border-radius:0; background:#111; color:#fff; white-space:nowrap; }
 
 .panggung { background:#fff; }
-#detail .img-slider > img { background:#fff; }
 #detail .det-name { font-size:26px; font-weight:700; text-transform:uppercase; letter-spacing:-.04em; text-align:center; line-height:1.1; margin-top:22px; }
 .det-price, .det-dp { text-align:center; }
 .det-price { font-size:16px; font-weight:400; color:#444; }
