@@ -47,6 +47,18 @@ export async function pastikanAdmin(env, req, HttpError) {
 
 /* ---------- api.co.id ---------- */
 const live = env => env.KIRIM_MODE === 'live';
+
+/* Hitungan jatah cek ongkir untuk halaman Pemakaian Kuota di admin. api.co.id tidak punya API pemakaian, jadi dihitung di sini:
+   hanya /v2/rates yang berhasil dengan kunci asli yang memotong jatah, dan jatahnya penuh lagi tiap tanggal 1 (WIB). */
+export const hitungTarif = { n: 0 };
+export const hitungJatah = path => { if (path.startsWith('/v2/rates')) hitungTarif.n++; };
+const bulanWib = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 7);
+export async function simpanHitungan(env, { commit, wUpdate }) {
+  const n = hitungTarif.n; if (!n) return;
+  hitungTarif.n = 0;
+  try { await commit(env, [wUpdate(env, 'kirimApi/_pakai_' + bulanWib(), { waktu: Date.now() }, { increment: { n } })]); }
+  catch (e) { hitungTarif.n += n; console.error('hitungan ongkir', String(e && e.message).slice(0, 120)); }   // dicoba lagi di permintaan berikutnya
+}
 class GalatApi extends Error { constructor(status, m) { super(m); this.status = status; } }   // status 0 = tidak ada jawaban
 async function panggil(env, method, path, body) {
   const key = live(env) ? env.APICOID_KEY : env.APICOID_TEST_KEY;
@@ -59,7 +71,7 @@ async function panggil(env, method, path, body) {
     if (r.ok && /pdf/i.test(r.headers.get('Content-Type') || '')) return await r.arrayBuffer();
   } catch { throw new GalatApi(0, 'api.co.id tidak menjawab.'); }
   const d = await r.json().catch(() => null);
-  if (r.ok && d && d.is_success !== false) return d.data;
+  if (r.ok && d && d.is_success !== false) { if (live(env)) hitungJatah(path); return d.data; }
   console.error('kirim', r.status, method, path.split('?')[0]);                 // tanpa isi: bisa memuat data penerima
   throw new GalatApi(r.ok && !d ? 0 : r.ok ? 422 : r.status, teks(d && d.message, 200) || 'api.co.id membalas ' + r.status);
 }
@@ -77,6 +89,10 @@ const barang = o => {
 export async function kirim(env, jalur, req, { HttpError, getDocRaw, commit, wUpdate }) {
   await pastikanAdmin(env, req, HttpError);
   const mode = live(env) ? 'live' : 'uji';
+  if (jalur === '/kirim/pemakaian') {                                               // hanya membaca, tidak memotong jatah atau saldo
+    const bulan = bulanWib(), [x, s] = await Promise.all([getDocRaw(env, 'kirimApi/_pakai_' + bulan), env.APICOID_KEY && live(env) ? panggil(env, 'GET', '/v1/balance').catch(() => null) : null]);
+    return { bulan, n: (x ? Number(x.data.n) || 0 : 0) + hitungTarif.n, sejak: (x && x.createTime) || null, waktu: (x && Number(x.data.waktu)) || null, saldo: s ? Number(s.balance) || 0 : null };
+  }
   if (!(live(env) ? env.APICOID_KEY : env.APICOID_TEST_KEY)) throw new HttpError(503, `Kunci api.co.id mode ${mode} belum dipasang di GitHub Secrets.`);
   const b = await req.json().catch(() => ({}));
   const api = async (...a) => { try { return await panggil(env, ...a); } catch (e) { throw new HttpError(e.status >= 400 && e.status < 500 ? 422 : 502, pesan(e)); } };
