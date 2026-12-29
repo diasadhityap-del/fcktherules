@@ -1,6 +1,6 @@
 /* Dialog "Coba di badanmu" di halaman produk. script.js memanggil bukaCoba() saat tombolnya ditekan.
    Kamera diolah di HP pembeli (coba/mesin.js); tidak ada gambar yang dikirim. */
-import { Mesin, siapkanModel } from './coba/mesin.js?v=1';
+import { Mesin, siapkanModel, keCPU } from './coba/mesin.js?v=1';
 
 const css = new Promise(ok => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('coba.css?v=1', import.meta.url).href; l.onload = l.onerror = ok; document.head.append(l); });
 const $ = s => dlg.querySelector(s);
@@ -26,7 +26,7 @@ function buatDialog() {
             <p class="coba-catatan">Gambaran desain dan warna saja. Untuk ukuran, lihat tabel ukuran.</p>
         </div></div>`;
     document.body.append(dlg);
-    video = Object.assign(document.createElement('video'), { muted: true, playsInline: true });
+    video = Object.assign(document.createElement('video'), { muted: true, playsInline: true }); video.className = 'coba-kamera'; $('.coba-layar').prepend(video);
     $('[data-tutup]').onclick = () => fotoBlob ? hapusFoto() : dlg.close();
     $('[data-putar]').onclick = () => { depan = !depan; nyalakanKamera(aktif).catch(gagal); };
     $('.coba-jepret').onclick = () => fotoBlob ? simpanFoto() : jepret();
@@ -90,17 +90,21 @@ async function nyalakanKamera(n) {
 function matikanKamera() { arus?.getTracks().forEach(t => t.stop()); arus = null; if (video) video.srcObject = null; }
 
 function putaran(n, m) {
-    let lalu = -1, sejak = performance.now(), hilang = performance.now();
+    let lalu = -1, sejak = performance.now(), hilang = sejak, akhir = 0;
     const satu = () => {
         if (n !== aktif) return;
         requestAnimationFrame(satu);
-        if (fotoBlob || !arus || video.readyState < 2 || document.hidden || video.currentTime === lalu) return;
-        lalu = video.currentTime; const kini = performance.now();
+        const kini = performance.now();
+        // ada HP yang jam videonya tidak berjalan: gambarnya tetap diambil 4 kali per detik
+        if (m.rusak || fotoBlob || !arus || video.readyState < 2 || document.hidden || video.currentTime === lalu && kini - akhir < 250) return;
+        lalu = video.currentTime; akhir = kini;
         mesin.tirai = mesin.mulaiTirai ? Math.min(1, (kini - mesin.mulaiTirai) / 650) : 1;
-        mesin.proses(video, m, kini);
-        if (!dlg.classList.contains('nyala')) { dlg.classList.add('nyala'); tunggu(); $('.coba-jepret').disabled = false; mesin.mulaiTirai = performance.now(); sejak = kini; }
+        try { mesin.proses(video, m, kini); }
+        catch (e) { if (m.delegate === 'CPU') return gagal(e); console.warn('coba: pindah ke CPU', e); m.rusak = true; keCPU(m).then(() => { m.rusak = false; opsi.catat('CPU'); }, gagal); return; }
+        if (mesin.kosong > 5 && m.delegate === 'GPU' && !m.pindah) { console.warn('coba: kaos tidak terbaca di GPU, pindah ke CPU'); keCPU(m).then(() => { mesin.kosong = 0; opsi.catat('CPU'); }, gagal); }
+        if (!dlg.classList.contains('nyala')) { dlg.classList.add('nyala'); tunggu(); $('.coba-jepret').disabled = false; sejak = kini; }
         if (mesin.badan) hilang = kini;
-        pesan(kini - hilang > 900 ? 'Mundur sedikit sampai bahumu terlihat' : kini - sejak < 5000 ? 'Paling pas kalau kamu memakai kaos polos' : '');
+        pesan(kini - hilang > 900 ? 'Mundur sedikit sampai bahumu terlihat' : mesin.kosong > 5 ? m.delegate === 'CPU' ? 'Kaosmu belum terbaca. Coba tempat yang lebih terang' : 'Menyesuaikan dengan HP ini' : kini - sejak < 5000 ? 'Paling pas kalau kamu memakai kaos polos' : '');
     };
     satu();
 }
@@ -113,6 +117,7 @@ function gagal(e) {
     if (e.name === 'NotAllowedError' || e.name === 'SecurityError') return tunggu('Izin kamera belum aktif', 'Ketuk ikon di sebelah alamat web, izinkan Kamera, lalu coba lagi.', undefined, lagi);
     if (e.name === 'NotReadableError' || e.name === 'AbortError') return tunggu('Kamera sedang dipakai aplikasi lain', 'Tutup aplikasi kamera atau panggilan video, lalu coba lagi.', undefined, lagi);
     if (e.kamera) return tunggu('Kamera tidak ditemukan', 'Buka halaman ini di HP atau laptop yang punya kamera.', undefined, lagi);
+    if (e.message === 'webgl2') return tunggu('Belum didukung di sini', 'Buka halaman ini di Chrome versi terbaru atau di HP lain.', undefined, lagi);
     tunggu('Belum bisa dibuka', 'Periksa internetmu, lalu coba lagi.', undefined, lagi);
 }
 

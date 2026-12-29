@@ -35,6 +35,35 @@ async function unduh(b, lapor) {
     return new Blob(potong, { type: b.tipe || 'application/octet-stream' });
 }
 
+/* Kanvas untuk model di GPU. Banyak GPU HP tidak bisa membaca balik satu saluran (RED, FLOAT) dan diam-diam memberi nol,
+   sehingga kaosnya tidak pernah ditemukan. RGBA selalu bisa, jadi dibaca lewat itu. */
+function kanvasGPU() {
+    const k = typeof OffscreenCanvas === 'undefined' ? document.createElement('canvas') : new OffscreenCanvas(1, 1), gl = k.getContext('webgl2', { antialias: false });
+    if (!gl) return undefined;
+    const baca = gl.readPixels.bind(gl); let s = null;
+    gl.readPixels = (x, y, w, h, bentuk, tipe, isi, ...lain) => {
+        if (bentuk !== gl.RED || tipe !== gl.FLOAT || !(isi instanceof Float32Array)) return baca(x, y, w, h, bentuk, tipe, isi, ...lain);
+        if (s?.length !== w * h * 4) s = new Float32Array(w * h * 4);
+        baca(x, y, w, h, gl.RGBA, gl.FLOAT, s); for (let i = 0, n = w * h; i < n; i++) isi[i] = s[i * 4];
+    };
+    return k;
+}
+
+// Sebelum memakai GPU: isi satu tekstur pecahan dengan 0,5 lalu baca balik. Kalau tidak kembali 0,5, pakai prosesor.
+function gpuTerbaca() {
+    const gl = document.createElement('canvas').getContext('webgl2'); if (!gl) return false;
+    const penuh = gl.getExtension('EXT_color_buffer_float'); gl.getExtension('EXT_color_buffer_half_float');
+    const baik = [gl.R16F, ...(penuh ? [gl.R32F] : [])].every(f => {
+        const s = new Float32Array(4);
+        gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texStorage2D(gl.TEXTURE_2D, 1, f, 1, 1); gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gl.getParameter(gl.TEXTURE_BINDING_2D), 0);
+        gl.clearColor(.5, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, s);
+        return Math.abs(s[0] - .5) < .01;
+    });
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return baik;
+}
+
 let model = null;   // dipakai lagi kalau tombolnya ditekan lagi
 export function siapkanModel(lapor = () => { }) {
     model ||= (async () => {
@@ -45,16 +74,19 @@ export function siapkanModel(lapor = () => { }) {
         const fileset = { wasmLoaderPath: URL.createObjectURL(isi.loader), wasmBinaryPath: URL.createObjectURL(isi.wasm) };
         const bufBaju = new Uint8Array(await isi.baju.arrayBuffer()), bufPose = new Uint8Array(await isi.pose.arrayBuffer());
         const buat = async delegate => ({
-            segmen: await ImageSegmenter.createFromOptions(fileset, { baseOptions: { modelAssetBuffer: bufBaju.slice(), delegate }, runningMode: 'VIDEO', outputConfidenceMasks: true, outputCategoryMask: false }),
+            buat, segmen: await ImageSegmenter.createFromOptions(fileset, { baseOptions: { modelAssetBuffer: bufBaju.slice(), delegate }, runningMode: 'VIDEO', outputConfidenceMasks: true, outputCategoryMask: false, ...(delegate === 'GPU' && { canvas: kanvasGPU() }) }),
             pose: await PoseLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetBuffer: bufPose.slice(), delegate }, runningMode: 'VIDEO', numPoses: 1 }),
             delegate
         });
-        if (new URLSearchParams(location.search).get('mesin') === 'cpu') return buat('CPU');
+        if (new URLSearchParams(location.search).get('mesin') === 'cpu' || !gpuTerbaca()) return buat('CPU');
         try { return await buat('GPU'); } catch (e) { console.warn('GPU tidak dipakai:', e); return buat('CPU'); }
     })();
     model.catch(() => { model = null; });
     return model;
 }
+
+/* GPU HP ini tidak memberi hasil yang benar: ganti isi m dengan model di prosesor. */
+export function keCPU(m) { return m.pindah ||= m.buat('CPU').then(x => { m.segmen = x.segmen; m.pose = x.pose; m.delegate = 'CPU'; }); }
 
 /* ---------- penghalus gerak (one euro) ---------- */
 class Halus {
@@ -111,7 +143,7 @@ void main(){
   // tepi: pisahkan warna kaos asli dari latar (atau kulit) di belakangnya, supaya tidak ada garis sisa warna lama
   float tepi=smoothstep(.01,.06,m)*(1.-smoothstep(.93,.99,m)); vec3 fb=F-Bg; float jauh=dot(fb,fb);
   float al=clamp(dot(c-Bg,fb)/max(jauh,1e-4),0.,1.), pas=smoothstep(.002,.02,jauh)*step(.02,lt.a)*step(.02,texture(uHalus,q).a);
-  float am=smoothstep(.2,.6,m); am=mix(am,mix(al,1.,smoothstep(.8,.98,m)),tepi*pas);
+  float am=smoothstep(.2,.6,m); am=mix(am,mix(al,1.,smoothstep(.55,.85,m)),tepi*pas);
   // ujung bawah kaos (uUjung dicari di ukurUjung): di sekitar garis itu yang ikut hanya yang warnanya sama dengan kaos
   float t=dot(q*uUk-uBahu,uTurun), s0=dot(q*uUk-uBahu,uSamping), s1=clamp(s0,-.55,.55);
   if(uUjung.x>0.){ float d=t-uUjung.x-s1*uUjung.y-s1*s1*uUjung.z, ikut=1.-smoothstep(.3,.6,beda(lin(textureLod(uFrame,q,2.5).rgb),uDasar,.55));
@@ -182,7 +214,7 @@ export class Mesin {
         const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
         return { t, f, w, h };
     }
-    bersih() { this.halus = {}; this.roi = null; this.awal = true; this.ada = 0; this.badan = null; }
+    bersih() { this.halus = {}; this.roi = null; this.awal = true; this.ada = 0; this.badan = null; this.kosong = 0; this.kerah = undefined; }
     ukur(w, h) {
         if (this.W === w && this.H === h) return;
         const gl = this.gl;
@@ -250,7 +282,17 @@ export class Mesin {
             this.dasar = this.dasar ? this.dasar.map((v, i) => v + (t[i] - v) * this.k(.26)) : t; h('rata', .2126 * t[0] + .7152 * t[1] + .0722 * t[2]);
         }
         if (kn > 20) h('cahaya', Math.min(1.12, Math.max(.5, ks / kn / .25)));
-        this.adaKain = n > 60;
+        // dada orangnya harus terbaca sebagai kain; kalau terus kosong, hasil modelnya salah (lihat putaran di coba.js)
+        let dada = 0; if (b) for (let y = 1; y <= 6; y++) for (let x = -3; x <= 3; x++) {
+            const p = (b.b[0] + (b.X[0] * x * .1 * b.lebar + b.D[0] * y * .08 * b.torso) * b.skala - r[0]) / r[2] * 256, q = (b.b[1] + (b.X[1] * x * .1 * b.lebar + b.D[1] * y * .08 * b.torso) * b.skala - r[1]) / r[2] * 256;
+            dada += kain[Math.min(255, Math.max(0, q | 0)) * 256 + Math.min(255, Math.max(0, p | 0))] / 42;
+        }
+        // kerah: dari garis bahu ke bawah, tempat kain mulai terus-menerus (satuan lebar bahu)
+        if (b) for (let y = -.3, urut = 0; y < .7; y += .02) {
+            const p = (b.b[0] + b.D[0] * y * b.lebar * b.skala - r[0]) / r[2] * 256 | 0, q = (b.b[1] + b.D[1] * y * b.lebar * b.skala - r[1]) / r[2] * 256 | 0;
+            urut = p > 0 && q > 0 && p < 255 && q < 256 && kain[q * 256 + p] > .5 ? urut + 1 : 0; if (urut === 4) { h('kerah', y - .06); break; }
+        }
+        this.dada = dada; this.kosong = b && !(dada > .15) ? this.kosong + 1 : 0;
         if (b && b.yakin > .3) this.ukurUjung(d, kain, lin);
     }
     /* Ujung bawah kaos: baris badan (0 = bahu, 1 = pinggul) tempat warnanya paling berubah. Tanpa perubahan jelas dipakai 1,08. */
@@ -336,7 +378,7 @@ export class Mesin {
     }
     gambarSablon({ b, X, D, F, lebar, skala }) {
         const gl = this.gl, [nx, ny] = this.jala, d = this.desain, v = new Float32Array((nx + 1) * (ny + 1) * 5), a = lebar * .56, c = .115, K = Mesin.K;
-        const lk = lebar * K.lebar, ld = lk * d.lebar, tinggi = lk * d.tinggi, atas = K.atas * lebar + lk * d.atas;
+        const lk = lebar * K.lebar, ld = lk * d.lebar, tinggi = lk * d.tinggi, biasa = K.atas * lebar + lk * d.atas, atas = Math.max(biasa, Math.min(biasa + .22 * lebar, ((this.kerah ?? -1) + .09) * lebar));   // tidak pernah menindih kerah
         for (let i = 0; i <= nx; i++) {
             let s = (i / nx - .5) * ld, th = 0; for (let k = 0, n = 12; k < n; k++) th += s / n / Math.hypot(a * Math.cos(th), c * Math.sin(th));   // panjang di permukaan dada -> sudut
             const sx = a * Math.sin(th), sz = c * Math.cos(th), nn = Math.hypot(Math.sin(th) / a, Math.cos(th) / c), n1 = Math.sin(th) / a / nn, n2 = Math.cos(th) / c / nn, hadap = -(X[2] * n1 + F[2] * n2), f = Math.min(1, Math.max(0, (hadap - .08) / .22));
