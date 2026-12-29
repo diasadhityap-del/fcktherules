@@ -2,6 +2,7 @@
 :root { --bg:#fff; --paper:#e4eff9; --ink:#14283c; --aksen:#1379d2; --r:18px; --r-lg:28px; --font-display:'Ysabeau',Georgia,sans-serif; --font-ui:'Ysabeau',-apple-system,sans-serif; --muted:#48617a; --ink-2:#48617a; --line:rgba(20,40,60,.14); --line-2:rgba(20,40,60,.26); --tepi:22px; }
 @media (min-width:900px) { :root { --tepi:56px; } }
 body { font-size:17px; font-weight:500; font-variant-numeric:lining-nums; }
+button, input, select, textarea, .uk .uk-nilai input { font-variant-numeric:lining-nums; }
 h1, h2, h3, .sec-title, .page-title, .footer-slogan { font-family:var(--font-display); font-weight:300; letter-spacing:-.03em; line-height:1; }
 .mast .logo { font-weight:500; font-size:24px; letter-spacing:.03em; }
 button, .btn, .mast .auth-btn, .cats a, .mast .cats a, .sec-link, .chip, .meta, .tag, .section-label, .input-group > label, .foot-cols a, .foot-cols b, .copyright, .det-info, .form-block, .option-box div, .pay-opt, #barAtas, #barBawah, .footer-contact-info, .page-sub, .card .price, .badge { font-size:17px; }
