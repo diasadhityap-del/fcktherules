@@ -30,7 +30,7 @@ function tutupLubang(m) {   // lubang di dalam kaos (misalnya sablon atau bagian
 }
 
 /* asli, hasil: data RGBA 384x512. Mengembalikan topeng 0..1 (1 = ambil dari hasil AI) dan geseran hasil terhadap foto asli. */
-export function topeng(asli, hasil, { tertutup = false } = {}) {
+export function topeng(asli, hasil, { tertutup = false, wajah = null } = {}) {
     // hasil AI kadang bergeser 1-2 piksel dari foto asli
     const abu = d => { const g = new Float32Array(N); for (let i = 0; i < N; i++) g[i] = .3 * d[i * 4] + .59 * d[i * 4 + 1] + .11 * d[i * 4 + 2]; return g; };
     const ga = abu(asli), gh = abu(hasil); let geser = [0, 0], baik = 1e9;
@@ -52,22 +52,33 @@ export function topeng(asli, hasil, { tertutup = false } = {}) {
     for (let i = 0; i < N; i++) if (id[i] && beda[i] > 42) kuat[id[i]]++;
     for (let i = 0; i < N; i++) { const n = id[i]; m[i] = n && luas[n] > N * .004 && kuat[n] > luas[n] * .12 ? 1 : 0; }
     let r = susutkan(lebarkan(m, 5), 5); tutupLubang(r); r = lebarkan(r, 3);
-    const terbuka = tertutup ? kembalikanLengan(r, A, H, beda) : 0;
+    const terbuka = tertutup ? kembalikanLengan(r, A, H, beda, wajah) : 0;
     return { m: kabur(kabur(r, 2), 1), geser, terbuka, luas: r.reduce((a, b) => a + b, 0) / N };
 }
 
 /* Kulit yang baru terbuka di hasil AI (lengan) diganti lagi dengan foto asli, yaitu lengan bajunya sendiri.
-   Warna kulitnya dipelajari dari wajah dan tangan yang sama di kedua gambar. */
-function kembalikanLengan(r, A, H, beda) {
+   Warna kulitnya dipelajari dari wajah; warna jilbab dari sekitar wajah, supaya ujung jilbab tidak dikira kulit.
+   wajah: [atas, kiri, bawah, kanan] dalam 0..1000, boleh kosong. */
+function kembalikanLengan(r, A, H, beda, wajah) {
     const cb = (D, i) => D[2 * N + i] - (.3 * D[i] + .59 * D[N + i] + .11 * D[2 * N + i]), cr = (D, i) => D[i] - (.3 * D[i] + .59 * D[N + i] + .11 * D[2 * N + i]);
     const mirip = (D, i) => { const a = D[i], g = D[N + i], b = D[2 * N + i]; return a > 70 && a > g + 8 && g > b - 4 && a - b > 18 && a - b < 125 && a - g < 85; };
     let n = 0, sb = 0, sr = 0;
     for (let i = 0; i < N * .6; i++) if (beda[i] < 22 && mirip(A, i) && mirip(H, i)) { n++; sb += cb(H, i) / H[i]; sr += cr(H, i) / H[i]; }
     const pb = n > 200 ? sb / n : -.2, pr = n > 200 ? sr / n : .16;
     const kulit = (D, i) => mirip(D, i) && Math.abs(cb(D, i) / D[i] - pb) < .13 && Math.abs(cr(D, i) / D[i] - pr) < .085;
+    let bukanJilbab = () => true;
+    if (wajah && wajah.length === 4) {
+        const [y0, x0, y1, x1] = [wajah[0] * T / 1000, wajah[1] * L / 1000, wajah[2] * T / 1000, wajah[3] * L / 1000], w = x1 - x0, h = y1 - y0;
+        const ciri = (D, i) => [cb(D, i) / (D[i] + 20), cr(D, i) / (D[i] + 20), Math.log(D[i] + 20) * .08];
+        const ambil = (kotak, syarat) => { const v = [[], [], []]; for (const [a, b, c, d] of kotak) for (let y = Math.max(0, b | 0); y < Math.min(T, d); y += 2) for (let x = Math.max(0, a | 0); x < Math.min(L, c); x += 2) { const i = y * L + x; if (syarat(i)) ciri(A, i).forEach((q, j) => v[j].push(q)); } return v[0].length > 12 ? v.map(q => q.sort((p, r) => p - r)[q.length >> 1]) : null; };
+        const muka = ambil([[x0 + w * .3, y0 + h * .4, x1 - w * .3, y1 - h * .2]], i => mirip(A, i)), jarak = (v, k) => (v[0] - k[0]) ** 2 + (v[1] - k[1]) ** 2 + (v[2] - k[2]) ** 2;
+        const jilbab = muka && ambil([[x0 + w * .2, y0 - h * .3, x1 - w * .2, y0 - h * .08], [x0 + w * .2, y1 + h * .08, x1 - w * .2, y1 + h * .35], [x0 - w * .22, y0 + h * .3, x0 - w * .06, y1], [x1 + w * .06, y0 + h * .3, x1 + w * .22, y1]], i => jarak(ciri(A, i), muka) > .0008);
+        if (muka && jilbab) bukanJilbab = i => { const v = ciri(H, i); return jarak(v, muka) < jarak(v, jilbab); };
+    }
     const baru = new Float32Array(N); for (let i = 0; i < N; i++) baru[i] = r[i] && beda[i] > 20 && kulit(H, i) && !kulit(A, i) ? 1 : 0;
-    const { id, luas } = bagian(lebarkan(susutkan(baru, 1), 2)), buang = new Float32Array(N);
-    for (let i = 0; i < N; i++) buang[i] = id[i] && luas[id[i]] > N * .0025 ? 1 : 0;
+    const { id, luas } = bagian(lebarkan(susutkan(baru, 1), 2)), buang = new Float32Array(N), suara = luas.map(() => 0);
+    for (let i = 0; i < N; i++) if (id[i]) suara[id[i]] += bukanJilbab(i) ? 1 : 0;   // diputuskan per bagian, bukan per piksel
+    for (let i = 0; i < N; i++) buang[i] = id[i] && luas[id[i]] > N * .0025 && suara[id[i]] > luas[id[i]] * .6 ? 1 : 0;
     const luar = lebarkan(buang, 5); for (let i = 0; i < N; i++) if (luar[i]) r[i] = 0;
     // sisa kecil yang terpisah dari kaos ikut dikembalikan
     const k = bagian(lebarkan(susutkan(r, 3), 3)); let besar = 0; for (let j = 1; j < k.luas.length; j++) if (k.luas[j] > k.luas[besar] || !besar) besar = j;

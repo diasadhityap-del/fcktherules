@@ -1,11 +1,14 @@
 /* Dialog "Coba di badanmu": pembeli memberi satu foto, server AI (coba-worker) memakaikan kaos dan warna pilihannya.
-   Fotonya hanya ada di memori HP selama dialog ini terbuka dan dikirim sekali untuk diproses; tidak ada yang disimpan. */
-import { topeng, UKURAN } from './gabung.js';
+   Fotonya hanya ada di memori HP selama dialog ini terbuka dan dikirim sekali untuk diproses; tidak ada yang disimpan.
+   Yang diambil dari AI hanya kaosnya (gabung.js), lalu sablonnya diganti sablon asli (sablon.js). Foto kaos per warna dicari sendiri (pilih-kaos.js). */
+import { UKURAN } from './gabung.js';
+import { kaosProduk, alamatKaos } from './pilih-kaos.js';
 
 const css = new Promise(ok => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('coba-foto.css', import.meta.url).href; l.onload = l.onerror = ok; document.head.append(l); });
 const $ = s => dlg.querySelector(s), sentuh = matchMedia('(pointer:coarse)').matches;
 let dlg = null, opsi = null, foto = null, batal = null, nomor = 0, hasil = new Map(), alamat = [], tampil = null;
-const RASIO = 3 / 4;
+const RASIO = 3 / 4, SISI = 1200, MAKS = 10;   // MAKS: gambar per HP per hari, supaya jatah gratisnya terbagi
+let peta = {}, siapPeta = null;
 
 const PESAN = {
     tidak_ada_orang: ['Orangnya tidak kelihatan', 'Pakai foto setengah badan, wajah dan dada menghadap kamera.'],
@@ -13,7 +16,9 @@ const PESAN = {
     tidak_cocok: ['Foto ini tidak bisa dipakai', 'Pakai foto orang dewasa atau remaja yang berpakaian lengkap.'],
     hijab: ['Belum berhasil untuk foto ini', 'Coba foto lain yang menghadap kamera dengan cahaya terang.'],
     jilbab_panjang: ['Desainnya tertutup jilbab', 'Coba foto lain dengan ujung jilbab diselempangkan ke bahu, supaya desain kaosnya kelihatan.'],
-    habis: ['Jatah coba hari ini sudah habis', 'Coba lagi besok, atau tanya lewat WhatsApp.'],
+    habis: ['Jatah coba hari ini sudah habis', 'Coba lagi besok. Kaosnya tetap bisa dibeli sekarang.'],
+    batas: ['Kamu sudah mencoba ' + MAKS + ' kali hari ini', 'Coba lagi besok, supaya pembeli lain juga kebagian.'],
+    terlalu_cepat: ['Sebentar ya', 'Kamu mencoba terlalu cepat. Tunggu satu menit, lalu coba lagi.'],
     baca: ['Foto ini tidak bisa dibuka', 'Pilih foto lain dari galeri atau ambil foto baru.'],
     jaringan: ['Internetnya terputus', 'Periksa koneksimu, lalu coba lagi.'],
     lama: ['Terlalu lama', 'AI-nya sedang ramai. Coba lagi sebentar lagi.'],
@@ -66,10 +71,13 @@ function layar(keadaan, judul, isi) {
     dlg.dataset.keadaan = keadaan;
     $('#cfJudul').textContent = judul; $('.cf-isi').textContent = isi; $('.cf-isi').hidden = !isi;
     $('.cf-awal').hidden = !!foto; $('.cf-sapu').hidden = keadaan !== 'proses'; $('.cf-status').hidden = keadaan !== 'proses'; $('.cf-banding').hidden = keadaan !== 'hasil';
-    $('.cf-catatan').textContent = keadaan === 'hasil' ? 'Gambar buatan AI untuk melihat desain dan warna. Untuk ukuran, lihat tabel ukuran.' : 'Fotomu dipakai sekali untuk membuat gambar ini, lalu hilang. Tidak disimpan di server toko.';
+    $('.cf-catatan').textContent = keadaan === 'hasil' ? 'Gambar buatan AI untuk melihat desain dan warna. Untuk ukuran, lihat tabel ukuran.' : 'Fotomu dikirim sekali ke AI untuk membuat gambar ini, lalu hilang. Tidak disimpan di server toko.';
 }
+/* foto kaos untuk warna yang dipilih; kalau warna itu tidak punya foto, pakai foto warna lain dan sebutkan warnanya ke AI */
+const warnaAktif = s => (s.warna.find(x => x.aktif) || s.warna[0] || {}).nama || '';
+function kaosAktif(s) { const w = warnaAktif(s), k = peta[w]; if (k) return k; const lain = Object.values(peta).find(Boolean); return { ...(lain || { url: s.fotoProduk[0] || s.foto }), warna: w }; }
 function gambarPilihan() {
-    const s = opsi.keadaan(); $('.cf-awal img').src = s.foto;
+    const s = opsi.keadaan(), kaos = kaosAktif(s); $('.cf-awal img').src = kaos.kotak ? alamatKaos(kaos, 600) : s.foto;
     for (const [jenis, daftar] of [['warna', s.warna], ['ukuran', s.ukuran]]) {
         const k = $(`[data-${jenis}]`); k.textContent = ''; k.hidden = !daftar.length;
         for (const x of daftar) {
@@ -83,8 +91,8 @@ function awal() { const s = opsi.keadaan(); layar('awal', 'Lihat kaos ini di bad
 function mulaiLagi() { bersih(); awal(); document.documentElement.style.overflow = 'hidden'; }
 function gagal(kode) {
     const [j, i] = PESAN[kode] || PESAN.ai_gagal; layar('gagal', j, i);
-    const lagi = ['jaringan', 'lama', 'ai_gagal'].includes(kode) && foto;
-    tombol(kode === 'habis' ? [['Tutup', 'cf-utama', () => dlg.close()]] : lagi ? [['Coba lagi', 'cf-utama', proses], ['Foto lain', 'cf-kedua', galeri]] : tombolFoto());
+    const lagi = ['jaringan', 'lama', 'ai_gagal', 'terlalu_cepat'].includes(kode) && foto;
+    tombol(kode === 'habis' || kode === 'batas' ? [['Tutup', 'cf-utama', () => dlg.close()]] : lagi ? [['Coba lagi', 'cf-utama', proses], ['Foto lain', 'cf-kedua', galeri]] : tombolFoto());
     opsi.catat('gagal_' + kode);
 }
 
@@ -104,46 +112,74 @@ async function pakaiFoto(berkas) {
         foto = { k, kirim: await jadiBlob(kecil, .92), url: simpanAlamat(await jadiBlob(k, .92)) };
     } catch (e) { console.warn('coba:', e); if (n === nomor) gagal('baca'); return; }
     if (n !== nomor) return;
+    await siapPeta; if (n !== nomor) return;
     hasil.clear(); tampil = null; $('.cf-gambar').hidden = true; $('.cf-latar').src = foto.url; $('.cf-latar').hidden = false; $('.cf-latar').alt = 'Fotomu';
     proses();
 }
 
-async function minta(kaos, tanda) {
-    const f = new FormData(); f.append('foto', foto.kirim, 'foto.jpg'); f.append('kaos', kaos);
-    let r; try { r = await fetch(opsi.server, { method: 'POST', body: f, signal: tanda }); } catch (e) { throw e.name === 'AbortError' ? e : Object.assign(e, { kode: navigator.onLine === false || e.name === 'TypeError' ? 'jaringan' : 'lama' }); }
-    if (!r.ok) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.kode || r.status), { kode: j.kode || 'ai_gagal' }); }
-    return { gambar: await muat(simpanAlamat(await r.blob())), tertutup: (r.headers.get('x-jalan') || '').includes('tertutup') };
+// hitungan berat dikerjakan Worker; kalau tidak bisa dibuat, dikerjakan di sini
+let pekerja = null, nomorTugas = 0; const janjiTugas = new Map();
+function kerjakan(p, pindah) {
+    if (pekerja === null) try {
+        pekerja = new Worker(new URL('hitung.js', import.meta.url), { type: 'module' });
+        pekerja.onmessage = ({ data }) => { const j = janjiTugas.get(data.id); janjiTugas.delete(data.id); if (j) data.gagal ? j[1](new Error(data.gagal)) : j[0](data.r); };
+        pekerja.onerror = () => { pekerja = false; for (const j of janjiTugas.values()) j[1](new Error('pekerja')); janjiTugas.clear(); };
+    } catch (e) { pekerja = false; }
+    if (!pekerja) return import('./hitung.js').then(m => m.hitung(p));
+    return new Promise((ok, no) => { const id = ++nomorTugas; janjiTugas.set(id, [ok, no]); pekerja.postMessage({ ...p, id }, pindah.map(a => a.buffer)); });
 }
-function satukan({ gambar, tertutup }) {
-    const [L, T] = UKURAN, kecil = s => { const k = kanvas(L, T), c = k.getContext('2d', { willReadFrequently: true }); c.imageSmoothingQuality = 'high'; c.drawImage(s, 0, 0, L, T); return c.getImageData(0, 0, L, T).data; };
-    const t = topeng(kecil(foto.k), kecil(gambar), { tertutup }), m = kanvas(L, T), d = new ImageData(L, T);
-    for (let i = 0; i < t.m.length; i++) d.data[i * 4 + 3] = t.m[i] * 255;
+const kerja = async (buatTugas, pindah) => { const p = buatTugas(); try { return await kerjakan(p, pindah(p)); } catch (e) { if (pekerja !== false) throw e; return kerjakan(buatTugas(), []); } };
+
+async function minta(kaos, tanda) {
+    const f = new FormData(); f.append('foto', foto.kirim, 'foto.jpg'); f.append('kaos', alamatKaos(kaos, 500)); if (kaos.panjang) f.append('panjang', '1'); if (kaos.warna) f.append('warna', kaos.warna);
+    let r; try { r = await fetch(opsi.server + '/coba' + (opsi.kunci || ''), { method: 'POST', body: f, signal: tanda }); } catch (e) { throw e === 'lama' || e.name === 'AbortError' ? Object.assign(new Error('batal'), { kode: 'lama' }) : Object.assign(new Error('jaringan'), { kode: 'jaringan' }); }
+    if (!r.ok) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.kode || r.status), { kode: j.kode || 'ai_gagal' }); }
+    const wajah = (r.headers.get('x-wajah') || '').split(',').filter(Boolean).map(Number);
+    return { gambar: await muat(simpanAlamat(await r.blob())), tertutup: (r.headers.get('x-jalan') || '').includes('tertutup'), wajah };
+}
+const piksel = (sumber, w, h) => { const k = kanvas(w, h), c = k.getContext('2d', { willReadFrequently: true }); c.imageSmoothingQuality = 'high'; c.drawImage(sumber, 0, 0, w, h); return c.getImageData(0, 0, w, h).data; };
+const kaosBesar = new Map();   // foto kaos ukuran besar, sumber sablon aslinya
+function ambilKaos(kaos) { const a = alamatKaos(kaos, SISI); if (!kaosBesar.has(a)) kaosBesar.set(a, new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = no; i.src = a; }).catch(() => { kaosBesar.delete(a); return null; })); return kaosBesar.get(a); }
+
+async function satukan({ gambar, tertutup, wajah }, kaos, aktif) {
+    const [L, T] = UKURAN, { k } = foto, { width: w, height: h } = k;
+    const t = await kerja(() => ({ tugas: 'topeng', asli: piksel(k, L, T), hasil: piksel(gambar, L, T), tertutup, wajah }), p => [p.asli, p.hasil]);
+    if (!aktif()) return null;
+    const m = kanvas(L, T), d = new ImageData(L, T); for (let i = 0; i < t.m.length; i++) d.data[i * 4 + 3] = t.m[i] * 255;
     m.getContext('2d').putImageData(d, 0, 0);
-    const { width: w, height: h } = foto.k, a = kanvas(w, h), c = a.getContext('2d'); c.imageSmoothingQuality = 'high';
+    const a = kanvas(w, h), c = a.getContext('2d'); c.imageSmoothingQuality = 'high';
     c.drawImage(gambar, -t.geser[0] * w / L, -t.geser[1] * h / T, w, h); c.globalCompositeOperation = 'destination-in'; c.drawImage(m, 0, 0, w, h);
-    const o = kanvas(w, h), oc = o.getContext('2d'); oc.drawImage(foto.k, 0, 0); oc.drawImage(a, 0, 0);
+    const o = kanvas(w, h), oc = o.getContext('2d', { willReadFrequently: true }); oc.drawImage(k, 0, 0); oc.drawImage(a, 0, 0);
+    if (kaos.kotak && !kaos.warna && t.terbuka <= .006) try {   // tanpa ini gambarnya tetap jadi, hanya tulisan kecilnya buatan AI
+        const g = await ambilKaos(kaos); if (!aktif()) return null;
+        if (g) { const kunci = alamatKaos(kaos, SISI), r = await kerja(() => ({ tugas: 'sablon', kunci, kaos: piksel(g, SISI, SISI), sisi: SISI, rgba: oc.getImageData(0, 0, w, h).data, w, h, m: Float32Array.from(t.m) }), p => [p.kaos, p.rgba, p.m]); if (r.dipasang) oc.putImageData(new ImageData(new Uint8ClampedArray(r.rgba.buffer), w, h), 0, 0); }
+    } catch (e) { console.warn('coba, sablon:', e); }
     return { kanvas: o, luas: t.luas, terbuka: t.terbuka };
 }
 
+const hariIni = () => new Date().toISOString().slice(0, 10);
+function hitungPakai(tambah) { try { const [h, n] = (localStorage.getItem('ftr_coba') || '').split(':'), v = (h === hariIni() ? +n || 0 : 0) + tambah; if (tambah) localStorage.setItem('ftr_coba', hariIni() + ':' + v); return v; } catch (e) { return 0; } }
+
 async function proses() {
-    batal?.abort(); const tanda = batal = new AbortController(), n = ++nomor, s = opsi.keadaan(), kunci = s.kaos;
+    batal?.abort(); const tanda = batal = new AbortController(), n = ++nomor, s = opsi.keadaan(), kaos = kaosAktif(s), kunci = alamatKaos(kaos, 500) + (kaos.warna || ''), aktif = () => n === nomor;
     if (hasil.has(kunci)) return tunjukkan(hasil.get(kunci));
-    layar('proses', 'Memakaikan kaosnya', s.nama + (s.pilihan ? ', ' + s.pilihan : '')); tombol([['Batal', 'cf-kedua', mulaiLagi]]); $('.cf-gambar').hidden = true; tampil = null;
-    const mulai = Date.now(), jam = setInterval(() => { const d = (Date.now() - mulai) / 1000; $('.cf-status').textContent = d < 9 ? 'Biasanya sekitar 10 detik' : d < 18 ? 'Sebentar lagi selesai' : 'AI-nya sedang ramai, tunggu sebentar'; }, 500), habis = setTimeout(() => tanda.abort('lama'), 60000);
-    $('.cf-status').textContent = 'Biasanya sekitar 10 detik';
+    if (!opsi.kunci && hitungPakai(0) >= MAKS) return gagal('batas');
+    layar('proses', 'Memakaikan kaosnya', [s.nama, warnaAktif(s)].filter(Boolean).join(', ')); tombol([['Batal', 'cf-kedua', mulaiLagi]]); $('.cf-gambar').hidden = true; tampil = null;
+    const mulai = Date.now(), jam = setInterval(() => { const d = (Date.now() - mulai) / 1000; $('.cf-status').textContent = d < 10 ? 'Biasanya sekitar 10 detik' : d < 20 ? 'Sebentar lagi selesai' : 'AI-nya sedang ramai, tunggu sebentar'; }, 500), habis = setTimeout(() => tanda.abort('lama'), 60000);
+    $('.cf-status').textContent = 'Biasanya sekitar 10 detik'; if (kaos.kotak) ambilKaos(kaos);
     try {
-        let r = satukan(await minta(s.kaos, tanda.signal));
-        if (r.terbuka > .006 && n === nomor) r = satukan(await minta(s.kaos, tanda.signal));
+        let r = await satukan(await minta(kaos, tanda.signal), kaos, aktif); hitungPakai(1);
+        if (r && r.terbuka > .006 && aktif()) { r = await satukan(await minta(kaos, tanda.signal), kaos, aktif); hitungPakai(1); }
+        if (!r || !aktif()) return;
         if (r.terbuka > .006) throw Object.assign(new Error('terbuka'), { kode: 'hijab' });
-        if (n !== nomor) return;
-        const b = await jadiBlob(r.kanvas, .92); if (n !== nomor) return;
+        const b = await jadiBlob(r.kanvas, .92); if (!aktif()) return;
         const h = { url: simpanAlamat(b), blob: b }; hasil.set(kunci, h); opsi.catat('jadi'); tunjukkan(h);
     } catch (e) {
-        if (n !== nomor) return; console.warn('coba:', e); gagal(e.kode || (tanda.signal.aborted ? 'lama' : 'ai_gagal'));
+        if (!aktif()) return; console.warn('coba:', e); gagal(e.kode || (tanda.signal.aborted ? 'lama' : 'ai_gagal'));
     } finally { clearInterval(jam); clearTimeout(habis); }
 }
 function tunjukkan(h) {
-    tampil = h; const g = $('.cf-gambar'), s = opsi.keadaan(); g.src = h.url; g.alt = `Kamu memakai ${s.nama}${s.pilihan ? ' ' + s.pilihan : ''}`; g.hidden = false;
+    tampil = h; const g = $('.cf-gambar'), s = opsi.keadaan(); g.src = h.url; g.alt = `Kamu memakai ${s.nama}${s.warna.length > 1 ? ' ' + warnaAktif(s) : ''}`; g.hidden = false;
     layar('hasil', s.nama, s.harga); tombol([['Simpan', 'cf-kedua', simpan], ['Foto lain', 'cf-kedua', galeri], [opsi.teksBeli || 'Beli sekarang', 'cf-utama', () => { dlg.close(); opsi.beli(); }]]);
 }
 async function simpan() {
@@ -152,7 +188,11 @@ async function simpan() {
     Object.assign(document.createElement('a'), { href: tampil.url, download: f.name }).click();
 }
 
+/* o: server (alamat tanpa garis miring di akhir), keadaan() -> { nama, harga, foto, fotoProduk: [alamat], warna: [{ nama, aktif, ada, contoh }], ukuran }, pilih(jenis, nama), beli(), catat(kejadian) */
 export async function bukaCobaFoto(o) {
-    opsi = o; if (!dlg) buat(); await css; bersih(); gambarPilihan(); awal();
+    opsi = o; if (!dlg) buat(); await css; bersih(); peta = {};
+    const s = o.keadaan(), siap = kaosProduk(s.fotoProduk, s.warna.map(x => x.nama)); gambarPilihan(); awal();
     if (!dlg.open) dlg.showModal(); document.documentElement.style.overflow = 'hidden';
+    fetch(o.server + '/sisa').then(r => r.json()).then(j => { if (j.ada === false && dlg.open && opsi === o && dlg.dataset.keadaan === 'awal') gagal('habis'); }).catch(() => {});
+    siapPeta = siap.then(p => { if (opsi === o) { peta = p; if (!foto) gambarPilihan(); } }); await siapPeta;
 }
