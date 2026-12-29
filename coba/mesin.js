@@ -1,5 +1,6 @@
 /* Mesin "Coba di badanmu": memakaikan kaos ke badan orang di kamera, seluruhnya di HP pembeli.
-   Kaos yang sedang dipakai orang itu diwarnai ulang (lipatannya tetap asli), lalu sablon aslinya ditempel mengikuti badan.
+   Kaos polos dari foto sungguhan dipasang mengikuti badan, kaos yang sedang dipakai diwarnai sama supaya tepinya menyatu,
+   lalu sablon aslinya ditempel dengan ukuran dan letak dari game.
    Tidak ada gambar kamera yang dikirim ke mana pun.
 
    Model (Google MediaPipe, Apache-2.0): baju.tflite = selfie_multiclass_256x256 yang dikecilkan ke float16 (16 MB -> 8 MB),
@@ -12,7 +13,7 @@ const BERKAS = {
     loader: { url: GSTATIC + 'vision_wasm_internal.js', ukuran: 345000, tipe: 'text/javascript' },
     wasm: { url: GSTATIC + 'vision_wasm_internal.wasm', ukuran: 13794000, tipe: 'application/wasm' },
     baju: { url: DI_SINI + 'baju.tflite', ukuran: 8285000 },
-    kaos: { url: DI_SINI + 'kaos.bin', ukuran: 115000 }, kain: { url: DI_SINI + 'kaos.webp', ukuran: 33000 },
+    kaos: { url: DI_SINI + 'polos.bin', ukuran: 29000 }, kain: { url: DI_SINI + 'polos.webp', ukuran: 23000 },
     pose: { url: 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task', ukuran: 5778000 }
 };
 const GUDANG = 'coba-v1';   // sw.js tidak menghapus cache berawalan "coba-"
@@ -88,7 +89,7 @@ export function siapkanModel(lapor = () => { }) {
 /* GPU HP ini tidak memberi hasil yang benar: ganti isi m dengan model di prosesor. */
 export function keCPU(m) { return m.pindah ||= m.buat('CPU').then(x => { m.kain.tutup(); m.kain = x.kain; m.pose = x.pose; m.delegate = 'CPU'; }); }
 
-/* Model kain. berkas = Blob, jadi bisa dikirim ke utas lain. Hasilnya 256x256x4: kain, kulit muka, kulit badan, rambut dan benda. */
+/* Model kain. berkas = Blob, jadi bisa dikirim ke utas lain. Hasilnya 256x256x4: kain, kulit muka, kulit badan, rambut (sampai 1) atau benda (sampai 0,5). */
 const berkasModel = isi => ({ loader: isi.loader, wasm: isi.wasm, baju: isi.baju });
 const fileset = b => ({ wasmLoaderPath: b.jalurLoader ||= URL.createObjectURL(b.loader), wasmBinaryPath: b.jalurWasm ||= URL.createObjectURL(b.wasm) });
 export async function buatKain(berkas, delegate) {
@@ -98,7 +99,7 @@ export async function buatKain(berkas, delegate) {
         const b = new Uint8Array(262144);
         s.segmentForVideo(gambar, waktu, x => {
             const [, rambut, badan, muka, kain, lain] = x.confidenceMasks.map(c => c.getAsFloat32Array());
-            for (let i = 0, o = 0; i < 65536; i++) { b[o++] = kain[i] * 255; b[o++] = muka[i] * 255; b[o++] = badan[i] * 255; b[o++] = Math.min(1, rambut[i] + lain[i]) * 255; }
+            for (let i = 0, o = 0; i < 65536; i++) { b[o++] = kain[i] * 255; b[o++] = muka[i] * 255; b[o++] = badan[i] * 255; b[o++] = Math.max(rambut[i], lain[i] * .5) * 255; }
         });
         return b;
     };
@@ -193,25 +194,26 @@ void main(){ float a=texture(uMask,uv).r; vec3 c=lin(textureLod(uFrame,uv,1.).rg
 const FS_KABUR = `#version 300 es
 precision highp float; in vec2 uv; out vec4 o; uniform sampler2D uT; uniform vec2 uD;
 void main(){ vec4 s=vec4(0.); float w=0.; for(int i=-6;i<=6;i++){ float g=exp(-float(i*i)/12.); s+=g*texture(uT,uv+uD*float(i)/3.); w+=g; } o=s/w; }`;
-/* Kaos 3D dari game (kaos.bin = bagian "Tee" di player.glb, satuan meter, pundak di y 1,42) dipasang ke badan orangnya.
-   Keluaran: o0 = sablon (alfa sudah dikalikan), o1 = r terang kain, a tertutup kaos. Sablon dibungkus silinder yang sama dengan tryon.js di game. */
+/* Kaos dari foto kaos putih polos sungguhan (polos.webp = terang kain dan tepinya, polos.bin = jala dengan sendi lengan) dipasang ke badan orangnya.
+   Foto asalnya: images.unsplash.com/photo-1521572163474-6864f9cf17ab (lisensi Unsplash, bebas dipakai untuk usaha).
+   Satuan meter, sendi bahu di x +-0,15 y 1,42, sama dengan karakter di game, jadi ukuran dan letak sablon memakai angka tryon.js game.
+   Keluaran: o0 = sablon (alfa sudah dikalikan), o1 = r terang kain, a tertutup kaos. */
 const VS_KAOS = `#version 300 es
-in vec3 p; in vec2 t; in vec3 n; in vec2 w; out vec2 uv; out vec3 vp,vn; out float vb;
-uniform mat3 uLenganL,uLenganR; uniform vec3 uX,uD,uF; uniform vec2 uBahu,uUk; uniform vec4 uSkala;
+in vec3 p; in vec2 t; in vec2 w; out vec2 uv; out vec3 vp;
+uniform mat3 uLenganL,uLenganR; uniform vec3 uX,uD,uF; uniform vec2 uBahu,uUk; uniform vec4 uSkala; uniform float uKerah;
 void main(){
-  vec3 a=vec3(p.x*.4,1.2+p.y*.4,p.z*.4), jl=vec3(.15,1.42,.006), jr=vec3(-.15,1.42,.006); float b=1.-w.x-w.y;
-  a.y-=.034*smoothstep(1.45,1.525,a.y)*(1.-smoothstep(.05,.13,abs(a.x)))*smoothstep(-.045,.02,a.z);   // kerah depan turun sedikit: leher orang tidak setegak leher karakter game
-  vec3 q=a*b+(jl+uLenganL*(a-jl))*w.x+(jr+uLenganR*(a-jr))*w.y, h=n*b+uLenganL*n*w.x+uLenganR*n*w.y;
-  vec3 P=uX*q.x*uSkala.x+uD*(1.42-q.y)*uSkala.y+uF*q.z*uSkala.x; vn=uX*h.x-uD*h.y+uF*h.z; uv=t; vp=a; vb=b;
+  vec3 a=vec3(p.x*.4,1.2+p.y*.4,p.z*.4), jl=vec3(.15,1.42,.006), jr=vec3(-.15,1.42,.006); float b=1.-w.x-w.y; vp=a;
+  { float u=1.-min(1.,a.x*a.x/.0081); a.y-=uKerah*smoothstep(1.35,1.45,a.y)*u; }   // kerah turun sampai kerah kaos yang dipakai
+  vec3 q=a*b+(jl+uLenganL*(a-jl))*w.x+(jr+uLenganR*(a-jr))*w.y;
+  vec3 P=uX*q.x*uSkala.x+uD*(1.42-q.y)*uSkala.y+uF*q.z*uSkala.x; uv=t;
   gl_Position=vec4((uBahu+P.xy*uSkala.z/(1.+P.z/uSkala.w))/uUk*2.-1.,P.z*.8,1.); }`;
 const FS_KAOS = `#version 300 es
-precision highp float; in vec2 uv; in vec3 vp,vn; in float vb; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
+precision highp float; in vec2 uv; in vec3 vp; layout(location=0) out vec4 o0; layout(location=1) out vec4 o1;
 uniform sampler2D uKain,uDesain; uniform vec4 uKotak; uniform vec3 uCetak; uniform float uCermin;
 void main(){
-  float l=max(dot(normalize(vn),normalize(vec3(.1,-.6,-.8))),0.); o1=vec4(clamp((.42+.6*l)*texture(uKain,uv).r,0.,1.),0.,0.,1.); o0=vec4(0.);
-  vec3 q=vec3(vp.x/1.114,vp.y-1.22,(vp.z+.0055)/.775);
-  if(uCetak.x>0.&&q.z>0.){ vec2 c=vec2(.5+atan(q.x,q.z)*.1625/uCetak.x,(.16-q.y)*uCetak.z/uCetak.x); if(uCermin>.5) c.x=1.-c.x;
-    c=(c-uKotak.xy)/uKotak.zw; vec2 dx=dFdx(c),dy=dFdy(c); if(c.x>0.&&c.y>0.&&c.x<1.&&c.y<1.) o0=textureGrad(uDesain,c,dx,dy); } }`;
+  vec4 k=texture(uKain,uv); vec2 c=vec2(.5+asin(clamp(vp.x/.181,-1.,1.))*.1625/uCetak.x,(.16-vp.y+1.22)*uCetak.z/uCetak.x); if(uCermin>.5) c.x=1.-c.x;
+  c=(c-uKotak.xy)/uKotak.zw; vec2 dx=dFdx(c),dy=dFdy(c); if(k.a<.5) discard;
+  o1=vec4(k.r,0.,0.,1.); o0=uCetak.x>0.&&c.x>0.&&c.y>0.&&c.x<1.&&c.y<1.?textureGrad(uDesain,c,dx,dy):vec4(0.); }`;
 const FS_AKHIR = `#version 300 es
 precision highp float; in vec2 uv; out vec4 o;
 uniform sampler2D uFrame,uMask,uHalus,uLebar,uLatar,uSablon,uKaos;
@@ -227,36 +229,42 @@ void main(){
   // tepi: pisahkan warna kaos asli dari latar (atau kulit) di belakangnya, supaya tidak ada garis sisa warna lama
   float tepi=smoothstep(.01,.06,m)*(1.-smoothstep(.93,.99,m)); vec3 fb=F-Bg; float jauh=dot(fb,fb);
   float al=clamp(dot(c-Bg,fb)/max(jauh,1e-4),0.,1.), pas=smoothstep(.002,.02,jauh)*step(.02,lt.a)*step(.02,texture(uHalus,q).a);
-  float am=smoothstep(.2,.6,m); am=mix(am,mix(al,1.,smoothstep(.55,.85,m)),tepi*pas);
+  float am=smoothstep(.2,.6,m); am=mix(am,min(mix(al,1.,smoothstep(.55,.85,m)),smoothstep(.02,.3,m)),tepi*pas);
   // ujung bawah kaos (uUjung dicari di ukurUjung): di sekitar garis itu yang ikut hanya yang warnanya sama dengan kaos
   float t=dot(q*uUk-uBahu,uTurun), s0=dot(q*uUk-uBahu,uSamping), s1=clamp(s0,-.55,.55);
   if(uUjung.x>0.){ float d=t-uUjung.x-s1*uUjung.y-s1*s1*uUjung.z, ikut=1.-smoothstep(.3,.6,beda(lin(textureLod(uFrame,q,2.5).rgb),uDasar,.55));
     am*=mix(ikut,1.,1.-smoothstep(-.012,-.002,d))*(1.-smoothstep(-.008,.008,d)); }
   // yang jauh di samping badan bukan kaosnya (kursi, orang lain)
   float sx=abs(s0); am*=1.-smoothstep(0.,.15,sx-mix(1.45,.82,smoothstep(.45,.7,t)));
-  // letak kain sudah lama (HP lambat, orangnya bergerak): di luar kaos game, warnanya yang menentukan itu kaosnya atau bukan
-  float mirip=1.-smoothstep(.3,.62,beda(lin(textureLod(uFrame,q,1.5).rgb),uDasar,.4));
+  // letak kain sudah lama (uBasi): di luar kaos game, warnanya yang menentukan itu kaosnya atau bukan
+  vec3 cs=lin(textureLod(uFrame,q,1.5).rgb); float mirip=1.-smoothstep(.45,.85,beda(cs,uDasar,.25)), sama=1.-smoothstep(.3,.6,beda(cs,uDasar,.5));
   // kaos game di atasnya, kecuali di belakang kepala, tangan, dan benda yang dipegang
-  vec2 pq=q*uUk; vec4 k3=kaos3(q); float kt=k3.a, lengan=0.; for(int i=0;i<4;i++){ float r=i<2?.2:.36; lengan=max(lengan,1.-smoothstep(r*.8,r,dekat(pq,uTangan[i]))); }
+  vec2 pq=q*uUk; vec4 k3=kaos3(q); float kt=k3.a, lengan=0.,pegang=0.; for(int i=0;i<4;i++){ float r=i<2?.2:.36, j=dekat(pq,uTangan[i]); lengan=max(lengan,1.-smoothstep(r*.8,r,j)); if(i>1) pegang=max(pegang,1.-smoothstep(.64,.8,j)); }
   // muka menutupi kerah hanya sampai dagu; lehernya masuk ke dalam kerah
   float muka=smoothstep(.35,.7,kelas.g)*(1.-smoothstep(uDagu.w-.08,uDagu.w+.08,dot(pq-uDagu.xy,vec2(uDagu.z,sqrt(max(0.,1.-uDagu.z*uDagu.z))))/uSatuan));
-  float depan=max(max(muka,smoothstep(.35,.7,kelas.a)),lengan*smoothstep(.35,.7,kelas.b)); kt*=1.-depan*(1.-uBasi*mirip);
-  float dekatKaos=smoothstep(.25,.6,w.a)*(1.-smoothstep(.62,.75,sx))*(1.-smoothstep(.9,1.,t));
-  am=mix(am,mirip*max(am,dekatKaos),uBasi);
-  am=max(am,kt)*uKuat; kt*=uKuat; if(uTirai<1.) am*=1.-smoothstep(uTirai*2.2-.25,uTirai*2.2,t+.35);
+  float depan=max(max(muka,max(smoothstep(.55,.8,kelas.a),smoothstep(.15,.35,kelas.a)*pegang)),   // lambang di kaos lama juga terbaca sebagai benda, jadi benda hanya dihitung di dekat tangan
+    lengan*smoothstep(.35,.7,kelas.b)); kt*=1.-depan*(1.-uBasi*mirip);
+  float isi=0.,pakai=0.,orang=0.,sekitar=0.; if(w.a+k3.a+m>.002) for(int i=0;i<18;i++){ float j=float(i)*1.0472+float(i/6)*.35; vec2 z=q+vec2(cos(j),sin(j))*(i<6?.045:i<12?.085:.17)*uSatuan/uUk;
+    float ka=texture(uKaos,z).a/12.; if(i>11){ sekitar+=ka*2.; continue; } vec4 y=texture(uMask,z); isi+=ka; pakai+=y.r/12.; orang+=min(1.,y.r+y.b)/12.; }
+  float dekatKaos=max(smoothstep(.25,.6,w.a),smoothstep(.02,.2,max(isi,sekitar)))*(1.-smoothstep(.85,1.05,sx))*(1.-smoothstep(.9,1.,t)); am=max(am*mix(1.,max(mirip,smoothstep(.1,.5,isi)),uBasi),sama*dekatKaos*uBasi);
+  kt*=mix(smoothstep(.27,.36,orang),1.,uBasi);   // bentuk bahu dan pinggangnya tetap punya orangnya
+  // di tengah: lipatan dan jahitan dari foto kaos. Ke arah tepi, kalau kaos yang dipakai lebih lebar, menyatu dengan lipatan kaos itu tanpa garis
+  float foto=kt*mix(1.,smoothstep(.5,1.,isi),smoothstep(.55,.95,pakai));
+  am=max(am,kt)*uKuat; kt*=uKuat; foto*=uKuat; if(uTirai<1.) am*=1.-smoothstep(uTirai*2.2-.25,uTirai*2.2,t+.35);
   vec3 belakang=mix(c,Bg,tepi*pas*smoothstep(.05,.35,am)*step(am,.995));
   // bayangan kaos di lengan dan celana
-  vec2 bawah=normalize(uTurun)*uSatuan/uUk; float jatuh=0.; for(int i=1;i<=3;i++) jatuh+=texture(uKaos,q-bawah*float(i)*.028).a/3.; belakang*=1.-.42*jatuh*uKuat*(1.-max(muka,lengan))*smoothstep(.02,.1,t);
+  vec2 bawah=normalize(uTurun)*uSatuan/uUk; float jatuh=0.; for(int i=1;i<=3;i++) jatuh+=texture(uKaos,q-bawah*float(i)*.028).a/3.; belakang*=1.-.42*jatuh*uKuat*(1.-max(muka,lengan))*smoothstep(.02,.1,t)*smoothstep(.3,.5,orang);
   float L=lum(c),e=.007,S=lum(F),B=lum(w.rgb)/max(w.a,.004);
   float polos=1.-smoothstep(.45,.85,beda(c,uDasar,.45));
   float serat=mix(1.,clamp((L+.02)/(S+.02),.75,1.25),polos), lipat=clamp((S+e)/(B+e),.5,1.5), luas=clamp((B+e)/(uRata+e),.45,1.7);
-  float gelap=1.-smoothstep(.02,.25,lum(uWarna)), bentuk=mix(mix(mix(.84,.86,gelap),1.,smoothstep(.45,.97,w.a)),1.,kt);
+  float gelap=1.-smoothstep(.02,.25,lum(uWarna)), bentuk=mix(mix(mix(.84,.86,gelap),1.,smoothstep(.45,.97,w.a)),1.,foto);
   // terang kain: dari lipatan asli kalau di situ ada kaos orangnya, dari kaos game kalau tidak ada
-  float percaya=smoothstep(.6,.97,w.a)*smoothstep(.3,.9,m), model=mix(1.,pow(k3.r/max(k3.a,.01)/.86,1.25),kt);
+  float percaya=smoothstep(.6,.97,w.a)*smoothstep(.3,.9,m), sk=k3.r/max(k3.a,.01), model=mix(1.,pow(sk*sk/.92,mix(1.,2.8,gelap)),foto); percaya*=mix(1.,.2,foto);
   luas=mix(1.,luas,smoothstep(.02,.3,w.a)); serat=mix(1.,serat,percaya); lipat=mix(1.,lipat,percaya);
-  float bayang=pow(serat,.75)*pow(lipat,1.3)*pow(luas,.75)*bentuk*mix(model,mix(1.,model,.4),percaya);
+  float jelas=mix(mix(.4,1.,smoothstep(.02,.15,uRata)),1.,gelap);   // kaos gelap jadi terang: bintik kamera jangan ikut dibesarkan
+  float bayang=pow(serat,.75*jelas)*pow(lipat,1.3*jelas)*pow(luas,.75*jelas)*bentuk*mix(model,mix(1.,model,.4),percaya);
   vec3 rona=lin(textureLod(uFrame,vec2(.5),12.).rgb); rona=mix(vec3(1.),rona/max(lum(rona),.02),.3);   // warna lampu ruangan
-  vec3 kain=uWarna*rona*uTerang*bayang; kain+=gelap*uTerang*.012*smoothstep(.95,1.6,lipat*luas*model); kain=mix(kain,1.-exp(-kain*1.35),1.-gelap);
+  vec3 kain=uWarna*mix(1.,.72,gelap)*rona*uTerang*bayang; kain+=gelap*uTerang*.012*smoothstep(.95,1.6,lipat*luas*model); kain=mix(kain,1.-exp(-kain*1.35),1.-gelap);
   // sablon ikut bergeser sedikit mengikuti lipatan
   vec2 px=max(uUk.x,uUk.y)/uUk/140.; vec2 g=vec2(hal(q+vec2(px.x,0.))-hal(q-vec2(px.x,0.)),hal(q+vec2(0.,px.y))-hal(q-vec2(0.,px.y)))/(B+.03);
   g*=(1.-smoothstep(.35,.8,length(g)))*percaya; vec4 s=texture(uSablon,q-clamp(g,-.4,.4)*px*1.2)*smoothstep(0.,.8,kt);
@@ -277,7 +285,7 @@ export class Mesin {
                 if (!gl.getShaderParameter(x, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(x));
                 gl.attachShader(p, x);
             }
-            gl.bindAttribLocation(p, 0, 'p'); gl.bindAttribLocation(p, 1, 't'); gl.bindAttribLocation(p, 3, 'n'); gl.bindAttribLocation(p, 4, 'w');
+            gl.bindAttribLocation(p, 0, 'p'); gl.bindAttribLocation(p, 1, 't'); gl.bindAttribLocation(p, 3, 'w');
             gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
             const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const a = gl.getActiveUniform(p, i); u[a.name] = gl.getUniformLocation(p, a.name); }
             return { p, u };
@@ -309,13 +317,13 @@ export class Mesin {
         const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
         return { t, f, w, h };
     }
-    /* Kaos dari game: 16 byte per titik (posisi, bobot lengan kiri/kanan, arah permukaan, uv), lalu segitiga. */
+    /* Jala kaos: 12 byte per titik (posisi, bobot lengan kiri/kanan, uv), lalu segitiga. */
     pasangKaos({ bin, kain }) {
         const gl = this.gl, [n, k] = new Uint32Array(bin, 0, 2);
         this.vkaos = gl.createVertexArray(); gl.bindVertexArray(this.vkaos);
-        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(bin, 8, n * 16), gl.STATIC_DRAW);
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(bin, 8 + n * 16, k * 6), gl.STATIC_DRAW); this.nkaos = k * 3;
-        for (const [l, b, t, o] of [[0, 3, gl.SHORT, 0], [4, 2, gl.UNSIGNED_BYTE, 6], [3, 3, gl.BYTE, 8], [1, 2, gl.UNSIGNED_SHORT, 12]]) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, b, t, true, 16, o); }
+        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(bin, 8, n * 12), gl.STATIC_DRAW);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(bin, 8 + n * 12, k * 6), gl.STATIC_DRAW); this.nkaos = k * 3;
+        for (const [l, b, t, o] of [[0, 3, gl.SHORT, 0], [3, 2, gl.UNSIGNED_BYTE, 6], [1, 2, gl.UNSIGNED_SHORT, 8]]) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, b, t, true, 12, o); }
         gl.bindVertexArray(null); gl.bindTexture(gl.TEXTURE_2D, this.tKain); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, kain); gl.generateMipmap(gl.TEXTURE_2D);
     }
     layarKaos(w, h) {
@@ -324,7 +332,7 @@ export class Mesin {
         l.z = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, l.z); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, l.w, l.h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, l.z);
         return l;
     }
-    bersih() { this.halus = {}; this.diam = this.kainDiam = this.giliran = 0; this.masa = (this.masa || 0) + 1; this.kain = this.abu = null; this.acuan = null; this.roi = null; this.awal = true; this.ada = 0; this.badan = null; this.kosong = 0; }
+    bersih() { this.halus = {}; this.diam = this.kainDiam = this.giliran = 0; this.masa = (this.masa || 0) + 1; this.kain = this.abu = this.pas = null; this.kerah = undefined; this.acuan = null; this.roi = null; this.awal = true; this.ada = 0; this.badan = null; this.kosong = 0; }
     ukur(w, h) {
         if (this.W === w && this.H === h) return;
         const gl = this.gl;
@@ -382,7 +390,7 @@ export class Mesin {
             let q = [dot(nx) / pj, -dot(D) / pj, dot(F) / pj].map((k, i) => this.f('n' + a + i, k * y + diam[i] * (1 - y), dt, .8, 1)); const pq = Math.hypot(...q); q = q.map(k => k / pq);
             return putar(diam, q);
         });
-        this.badan = { lengan, tangan: [[13, 15], [14, 16], [15, 19], [16, 20]].map(([a, z], i) => {   // lengan bawah mulai sepertiga di bawah siku, lalu telapak tangan
+        this.badan = { lengan, siku: [...px(13), ...px(14)], lihat: [13, 14].map(i => (lm[i].visibility ?? 1) > .6), tangan: [[13, 15], [14, 16], [15, 19], [16, 20]].map(([a, z], i) => {   // lengan bawah mulai sepertiga di bawah siku, lalu telapak tangan
                 if (Math.min(lm[a].visibility ?? 1, lm[z].visibility ?? 1) < .4) return [-1e5, -1e5, -1e5, -1e5];
                 const p = px(a), q = px(z), k = i < 2 ? .35 : 0; return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, ...q];
             }), dagu: (() => { const h = px(0), m = t(px(9), px(10)), v = [m[0] - h[0], m[1] - h[1]], n = Math.hypot(...v) || 1; return [...h, this.f('dg', v[0] / n, dt), this.f('dp', n * 2.6 / (lx * skala), dt)]; })(),
@@ -401,7 +409,7 @@ export class Mesin {
             if (kain[i] > .8 && (i >> 8) < batas) { for (let z = 0; z < 3; z++) hist[z][d[o + z]]++; n++; }
             if (kulit[i] > .8) { ks += .2126 * lin(d[o]) + .7152 * lin(d[o + 1]) + .0722 * lin(d[o + 2]); kn++; }
         }
-        const h = (k, v) => this[k] = this[k] === undefined ? v : this[k] + (v - this[k]) * this.k(.26);
+        const h = (k, v, t = .26) => this[k] = this[k] === undefined ? v : this[k] + (v - this[k]) * this.k(t);
         if (n > 60) {
             const t = hist.map(x => { let q = 0, v = 0; while (q < n / 2) q += x[v++]; return lin(v); });
             this.dasar = this.dasar ? this.dasar.map((v, i) => v + (t[i] - v) * this.k(.26)) : t; h('rata', .2126 * t[0] + .7152 * t[1] + .0722 * t[2]);
@@ -411,6 +419,11 @@ export class Mesin {
         let dada = 0; if (b) for (let y = 1; y <= 6; y++) for (let x = -3; x <= 3; x++) {
             const p = (b.b[0] + (b.X[0] * x * .1 * b.lebar + b.D[0] * y * .08 * b.torso) * b.skala - r[0]) / r[2] * 256, q = (b.b[1] + (b.X[1] * x * .1 * b.lebar + b.D[1] * y * .08 * b.torso) * b.skala - r[1]) / r[2] * 256;
             dada += kain[Math.min(255, Math.max(0, q | 0)) * 256 + Math.min(255, Math.max(0, p | 0))] / 42;
+        }
+        // kerah kaos yang dipakai: dari garis bahu, tempat kain mulai terus-menerus (satuan lebar bahu, negatif = di atas bahu)
+        if (b) for (let y = -.4, urut = 0; y < .5; y += .02) {
+            const p = (b.b[0] + b.D[0] * y * b.lebar * b.skala - r[0]) / r[2] * 256 | 0, q = (b.b[1] + b.D[1] * y * b.lebar * b.skala - r[1]) / r[2] * 256 | 0;
+            urut = p > 0 && q > 0 && p < 255 && q < 256 && kain[q * 256 + p] > .5 ? urut + 1 : 0; if (urut === 4) { const o = (Math.round(q - b.D[1] * 9) * 256 + Math.round(p - b.D[0] * 9)); if (kulit[o] < .5) h('kerah', y - .06, 1); break; }   // tertutup dagu: letak kerahnya tidak diketahui
         }
         this.dada = dada; this.kosong = b && !(dada > .15) ? this.kosong + 1 : 0;
         if (b && b.yakin > .3) this.ukurUjung(d, kain, lin, r, b);
@@ -427,6 +440,12 @@ export class Mesin {
             }
             baris.push(n > 3 ? c.map(v => v / n) : null);
         }
+        // lebar kaos yang dipakai di bawah ketiak dibanding kaos di foto (0,85 lebar bahu): kaos di foto dilebarkan sampai menutupnya
+        const lebar = []; for (let k = 0; k < 9; k++) {
+            const y = (.5 + k * .04) * b.torso, sisi = a => { for (let x = .1; x < .8; x += .02) { const X = a * x * b.lebar, p = Math.round((b.b[0] + (b.X[0] * X + b.D[0] * y) * b.skala - r[0]) / r[2] * 256), q = Math.round((b.b[1] + (b.X[1] * X + b.D[1] * y) * b.skala - r[1]) / r[2] * 256); if (p < 0 || q < 0 || p > 255 || q > 255) return NaN; if (kain[q * 256 + p] < .5) return x; } return NaN; }, w = sisi(1) + sisi(-1);
+            if (w > .5) lebar.push(w / .85);
+        }
+        if (lebar.length > 3) { const v = Math.min(1.45, Math.max(1, lebar.sort((a, b) => a - b)[lebar.length >> 1] * 1.03)); this.pas = this.pas ? this.pas + (v - this.pas) * this.k(1.2) : v; }
         const rata = (a, z) => { const x = baris.slice(a, z).filter(Boolean); return x.length > 2 ? [0, 1, 2].map(i => x.reduce((q, v) => q + v[i], 0) / x.length) : null; };
         let di = 1.08, besar = .22;
         for (let k = 5; k < N - 5; k++) { const p = rata(k - 5, k), q = rata(k, k + 5); if (!p || !q) continue; const g = Math.hypot(...p.map((v, i) => v - q[i])); if (g > besar) { besar = g; di = T0 + k * DT; } }
@@ -491,6 +510,8 @@ export class Mesin {
         const kain = this.fk ||= new Float32Array(65536), kulit = this.fm ||= new Float32Array(65536); for (let i = 0; i < 65536; i++) { kain[i] = b[i * 4] / 255; kulit[i] = b[i * 4 + 1] / 255; }
         this.ukurCahaya(kain, kulit, d, r, badan); this.dt = dt;
     }
+    // 0..1: seberapa jauh badannya sudah pindah sejak letak kainnya dibaca (HP lambat, orangnya bergerak)
+    basi() { const a = this.kain?.badan, b = this.badan; if (!a || !b || this.diam > 2) return 0; const L = b.lebar * b.skala; const siku = Math.max(...b.siku.map((v, i) => b.lihat[i >> 1] && a.lihat[i >> 1] ? Math.abs(v - a.siku[i]) : 0)); return Math.min(1, Math.max(0, (Math.max(siku, Math.hypot(b.b[0] - a.b[0], b.b[1] - a.b[1])) / L + Math.abs(L / (a.lebar * a.skala) - 1) - .06) / .14)); }
     // kotak itu pada gambar sekarang: ikut bergeser dan membesar bersama badannya
     kotakKain() {
         const { r, badan: a } = this.kain, b = this.badan; if (!a || !b || a === b) return r;
@@ -525,7 +546,7 @@ export class Mesin {
         this.gambarKaos(b);
         const sb = b ? this.sumbu(b) : [0, 0, 0, 0];
         this.lukis(this.prog.akhir, null, { uFrame: this.tFrame, uMask: l.m0.t, uHalus: l.h0.t, uLebar: l.b0.t, uLatar: l.l0.t, uSablon: l.s.t, uKaos: l.s.t2 }, {
-            'uTangan[0]': b ? b.tangan.flat() : new Array(16).fill(-1e5), uSatuan: b ? b.lebar * b.skala : 1, uBasi: this.diam > 2 || !this.kain ? 0 : Math.min(1, Math.max(0, (this.lalu - this.kain.waktu - 100) / 200)), uDagu: b ? b.dagu : [0, 0, 0, 0],
+            'uTangan[0]': b ? b.tangan.flat() : new Array(16).fill(-1e5), uSatuan: b ? b.lebar * b.skala : 1, uBasi: this.basi(), uDagu: b ? b.dagu : [0, 0, 0, 0],
             uWarna: this.warna, uDasar: this.dasar || [.2, .2, .2], uTerang: Math.max(this.cahaya ?? .85, this.warna[1] > .4 ? .74 : 0), uRata: this.rata ?? .2, uCermin: this.cermin ? 1 : 0, uKuat: b && this.kain ? this.ada : 0, uTirai: this.tirai ?? 1,
             uUk: [W, H], uBahu: b ? b.b : [0, 0], uTurun: sb.slice(0, 2), uSamping: sb.slice(2), uUjung: b && b.yakin > .3 && this.ujung || [0, 0, 0]
         }); this.segi();
@@ -535,16 +556,14 @@ export class Mesin {
         const gl = this.gl, { W, H, l } = this, d = this.desain;
         gl.bindFramebuffer(gl.FRAMEBUFFER, l.s.f); gl.viewport(0, 0, l.s.w, l.s.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         if (!b || !this.vkaos) return;
-        const sx = b.lebar / .3 * Mesin.K.lebar, turun = Math.max(.2, b.D[0] ** 2 + b.D[1] ** 2), ujung = b.yakin > .3 && this.jelas ? (this.ujung[0] + .03) * b.torso * turun / .534 : 0,   // minimal sepanjang kaos yang dipakai
-            sy = Math.min(1.2 * sx, Math.max(.8 * sx, ujung, b.torso / .56 * b.yakin + sx * .9 * (1 - b.yakin))) * Mesin.K.tinggi, jarak = Math.max(1.2, .78 * Math.max(W, H) / b.skala);
+        const pas = this.pas || 1.18, sx = b.lebar / .3 * pas, turun = Math.max(.2, b.D[0] ** 2 + b.D[1] ** 2), ujung = b.yakin > .3 && this.jelas ? (this.ujung[0] + .03) * b.torso * turun / .387 : 0,   // minimal sepanjang kaos yang dipakai
+            sy = Math.min(1.35 * sx, Math.max(.85 * sx, ujung, b.torso / .4416 * b.yakin + sx * (1 - b.yakin))), jarak = Math.max(1.2, .78 * Math.max(W, H) / b.skala);
         this.lukis(this.prog.kaos, l.s, { uKain: this.tKain, uDesain: this.tDesain }, {
             uLenganL: b.lengan[0], uLenganR: b.lengan[1], uX: b.X, uD: b.D, uF: b.F, uBahu: b.b, uUk: [W, H], uSkala: [sx, sy, b.skala, jarak],
-            uKotak: d ? d.kotak : [0, 0, 1, 1], uCetak: d ? [d.cetak, 0, sy / sx] : [0, 0, 0], uCermin: this.cermin ? 1 : 0
+            uKerah: Math.min(.06, Math.max(-.015, ((this.kerah ?? -.2) * b.lebar / sy + .0607))), uKotak: d ? d.kotak : [0, 0, 1, 1], uCetak: d ? [d.cetak / pas, 0, sy / sx] : [0, 0, 0], uCermin: this.cermin ? 1 : 0
         });
-        gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.frontFace(gl.CW);
+        gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE);
         gl.bindVertexArray(this.vkaos); gl.drawElements(gl.TRIANGLES, this.nkaos, gl.UNSIGNED_SHORT, 0);
-        gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.frontFace(gl.CCW);
+        gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
     }
 }
-// Besar kaos terhadap badan. 1 = perbandingan bahu yang sama dengan karakter di game.
-Mesin.K = { lebar: 1, tinggi: 1 };
