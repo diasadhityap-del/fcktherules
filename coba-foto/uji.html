@@ -27,9 +27,9 @@ h1 { margin:0; font-size:24px; line-height:1.2; letter-spacing:-.02em; } p { mar
 import { bukaCobaFoto } from '/coba-foto.js';
 // produk diambil dari data toko yang terbuka untuk umum, jadi kaos baru langsung ikut
 const isi = x => { const [k, v] = Object.entries(x)[0]; return k === 'arrayValue' ? (v.values || []).map(isi) : k === 'mapValue' ? Object.fromEntries(Object.entries(v.fields || {}).map(([a, b]) => [a, isi(b)])) : v; };
-const HEX = { white: '#fff', black: '#111' }, kunci = '?k=' + encodeURIComponent(new URLSearchParams(location.search).get('k') || ''), $ = i => document.getElementById(i);
+const HEX = { white: '#fff', black: '#111', brown: '#694426' }, kunci = '?k=' + encodeURIComponent(new URLSearchParams(location.search).get('k') || ''), $ = i => document.getElementById(i);
 const kecil = u => String(u).replace('/image/upload/v', '/image/upload/c_limit,w_600,b_white,f_jpg/v'), r = await fetch('https://firestore.googleapis.com/v1/projects/fvcktherules-store/databases/(default)/documents/produk?pageSize=60').then(r => r.json());
-const PRODUK = r.documents.map(d => isi({ mapValue: d })).map(d => ({ nama: d.nama, warna: String(d.warna || '').split('/').map(x => x.trim()).filter(Boolean), foto: d.details && d.details.length ? d.details : [d.thumbnail], sampul: d.thumbnail }));
+const PRODUK = r.documents.map(d => isi({ mapValue: d })).map(d => ({ nama: d.nama, warna: String(d.warna || '').split('/').map(x => x.trim()).filter(Boolean), foto: d.details && d.details.length ? d.details : [d.thumbnail], sampul: d.thumbnail, desain: d.desain || '' }));
 let p = PRODUK.find(x => x.nama === 'Sweet Chaos') || PRODUK[0], w = p.warna[0];
 function gambar() {
     $('gambar').src = kecil(p.sampul); $('gambar').alt = p.nama;
@@ -40,7 +40,7 @@ function gambar() {
 const sisa = () => fetch('/sisa' + kunci).then(r => r.json()).then(s => $('sisa').textContent = `Jatah gratis hari ini masih kira-kira ${Math.max(0, Math.floor((s.batas - s.terpakai) / 130))} kali coba.`).catch(() => {});
 $('coba').onclick = () => bukaCobaFoto({
     server: location.origin, kunci, teksBeli: 'Beli sekarang',
-    keadaan: () => ({ nama: p.nama, harga: '', foto: kecil(p.sampul), fotoProduk: p.foto, ukuran: [], warna: p.warna.map(n => ({ nama: n, ada: true, aktif: n === w, contoh: `<i class="contoh-warna" style="background:${HEX[n.toLowerCase().split(/[^a-z]/)[0]] || '#999'}"></i>` })) }),
+    keadaan: () => ({ nama: p.nama, harga: '', foto: kecil(p.sampul), fotoProduk: p.foto, desain: p.desain, ukuran: [], warna: p.warna.map(n => ({ nama: n, ada: true, aktif: n === w, contoh: `<i class="contoh-warna" style="background:${HEX[n.toLowerCase().split(/[^a-z]/)[0]] || '#999'}"></i>` })) }),
     pilih: (jenis, n) => { if (jenis === 'warna') { w = n; gambar(); } },
     beli: () => open('https://fucktherules.my.id/', '_blank', 'noopener'), catat: x => x === 'jadi' && sisa()
 });

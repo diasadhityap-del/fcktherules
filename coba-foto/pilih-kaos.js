@@ -50,6 +50,7 @@ export function alamatKaos({ url, kotak }, sisi) {   // potongan bajunya saja, d
     const p = .03, x = Math.max(0, kotak[0] - p * kotak[2]), y = Math.max(0, kotak[1] - p * kotak[3]), w = Math.min(1 - x, kotak[2] * (1 + 2 * p)), h = Math.min(1 - y, kotak[3] * (1 + 2 * p));
     return url.replace(DASAR, `$1c_crop,g_north_west,x_${angka(x)},y_${angka(y)},w_${angka(w)},h_${angka(h)}/c_pad,w_${sisi},h_${sisi},b_white,f_jpg,q_90/`);
 }
+export const alamatDesain = u => DASAR.test(u || '') ? u.replace(DASAR, '$1c_limit,w_1000,h_1500,f_auto,q_90/') : '';
 const simpan = new Map();
 export function kaosProduk(foto, warna) {   // foto: alamat foto detail produk; hasilnya diingat selama halaman terbuka
     const kunci = foto.join('|') + '#' + warna.join('|'); if (simpan.has(kunci)) return simpan.get(kunci);
