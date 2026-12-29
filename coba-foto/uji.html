@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+<title>Uji coba kaos lewat foto</title>
+<style>
+:root { --font-ui:Inter, system-ui, -apple-system, 'Segoe UI', Arial, sans-serif; }
+* { box-sizing:border-box; } body { margin:0; background:#fff; color:#111; font-family:var(--font-ui); }
+main { max-width:460px; margin:0 auto; padding:22px 16px 40px; display:grid; gap:18px; }
+h1 { margin:0; font-size:24px; line-height:1.2; letter-spacing:-.02em; } p { margin:0; font-size:15px; line-height:1.55; color:#4a4a47; }
+.kaos { width:100%; aspect-ratio:1; object-fit:contain; background:#f5f4f2; border-radius:18px; mix-blend-mode:multiply; }
+.baris { display:flex; flex-wrap:wrap; gap:8px; } .baris button { min-height:44px; padding:8px 16px; border:1.5px solid #d6d6d4; border-radius:99px; background:#fff; color:#111; font:600 14px var(--font-ui); cursor:pointer; } .baris button[aria-pressed=true] { background:#111; border-color:#111; color:#fff; }
+#coba { min-height:54px; border:0; border-radius:99px; background:#111; color:#fff; font:700 16px var(--font-ui); cursor:pointer; } #sisa { font-size:13px; }
+</style>
+</head>
+<body>
+<main>
+    <h1>Uji coba kaos lewat foto</h1>
+    <p>Halaman ini hanya untukmu, belum ada di toko.</p>
+    <img class="kaos" id="gambar" alt="">
+    <div class="baris" id="produk" role="group" aria-label="Produk"></div>
+    <div class="baris" id="warna" role="group" aria-label="Warna"></div>
+    <button type="button" id="coba">Coba di badanmu</button>
+    <p id="sisa"></p>
+</main>
+<script type="module">
+import { bukaCobaFoto } from '/coba-foto.js';
+// produk diambil dari data toko yang terbuka untuk umum, jadi kaos baru langsung ikut
+const isi = x => { const [k, v] = Object.entries(x)[0]; return k === 'arrayValue' ? (v.values || []).map(isi) : k === 'mapValue' ? Object.fromEntries(Object.entries(v.fields || {}).map(([a, b]) => [a, isi(b)])) : v; };
+const HEX = { white: '#fff', black: '#111' }, kunci = '?k=' + encodeURIComponent(new URLSearchParams(location.search).get('k') || ''), $ = i => document.getElementById(i);
+const kecil = u => String(u).replace('/image/upload/v', '/image/upload/c_limit,w_600,b_white,f_jpg/v'), r = await fetch('https://firestore.googleapis.com/v1/projects/fvcktherules-store/databases/(default)/documents/produk?pageSize=60').then(r => r.json());
+const PRODUK = r.documents.map(d => isi({ mapValue: d })).map(d => ({ nama: d.nama, warna: String(d.warna || '').split('/').map(x => x.trim()).filter(Boolean), foto: d.details && d.details.length ? d.details : [d.thumbnail], sampul: d.thumbnail }));
+let p = PRODUK.find(x => x.nama === 'Sweet Chaos') || PRODUK[0], w = p.warna[0];
+function gambar() {
+    $('gambar').src = kecil(p.sampul); $('gambar').alt = p.nama;
+    for (const [id, daftar, aktif, pilih] of [['produk', PRODUK.map(x => x.nama), p.nama, n => { p = PRODUK.find(x => x.nama === n); w = p.warna[0]; }], ['warna', p.warna, w, n => w = n]]) {
+        $(id).textContent = ''; for (const n of daftar) { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.setAttribute('aria-pressed', n === aktif); b.onclick = () => { pilih(n); gambar(); }; $(id).append(b); }
+    }
+}
+const sisa = () => fetch('/sisa' + kunci).then(r => r.json()).then(s => $('sisa').textContent = `Jatah gratis hari ini masih kira-kira ${Math.max(0, Math.floor((s.batas - s.terpakai) / 130))} kali coba.`).catch(() => {});
+$('coba').onclick = () => bukaCobaFoto({
+    server: location.origin, kunci, teksBeli: 'Beli sekarang',
+    keadaan: () => ({ nama: p.nama, harga: '', foto: kecil(p.sampul), fotoProduk: p.foto, ukuran: [], warna: p.warna.map(n => ({ nama: n, ada: true, aktif: n === w, contoh: `<i class="contoh-warna" style="background:${HEX[n.toLowerCase().split(/[^a-z]/)[0]] || '#999'}"></i>` })) }),
+    pilih: (jenis, n) => { if (jenis === 'warna') { w = n; gambar(); } },
+    beli: () => open('https://fucktherules.my.id/', '_blank', 'noopener'), catat: x => x === 'jadi' && sisa()
+});
+gambar(); sisa();
+</script>
+</body>
+</html>

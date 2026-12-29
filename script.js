@@ -1338,6 +1338,35 @@ document.addEventListener('keydown', e => {   // pilihan berupa div: Enter dan s
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.option-box > [tabindex]')) { e.preventDefault(); e.target.click(); }
 });
 
+/* ---- Coba di badanmu (folder coba-foto) ----
+   Pembeli memberi satu foto, AI memakaikan kaos dan warna pilihannya. Foto kaosnya dicari sendiri dari foto detail produk, jadi kaos baru langsung bisa dicoba. */
+const SERVER_COBA = 'https://fvck-coba-foto.gooletok.workers.dev';
+const bisaDicoba = p => !p.acc && !produkHabis(p) && p.colors.length > 0 && [...p.details, p.thumbnail].some(u => /^https:\/\/res\.cloudinary\.com\//.test(u));
+async function cobaBadan() {
+    const p = cart.prod;
+    if (!p || !bisaDicoba(p)) return;
+    vibrate(20); ftrEv('coba', p.name);
+    if (!cart.color) selOpt('color', p.colors.find(c => warnaTersedia(p, c)) || p.colors[0], document.querySelector('#colorArea .option-box > :not(.disabled)'));
+    try {
+        const { bukaCobaFoto } = await import('./coba-foto/coba-foto.js?v=1');
+        await bukaCobaFoto({
+            server: SERVER_COBA, teksBeli: 'Beli sekarang',
+            keadaan: () => ({
+                nama: p.name, harga: formatRupiah(hargaItem(p, cart.addons)), foto: gambar(p.thumbnail, 600), fotoProduk: p.details.length ? p.details : [p.thumbnail],
+                warna: p.colors.map(c => ({ nama: c, aktif: cart.color === c, ada: warnaTersedia(p, c), contoh: contohWarna(c) })),
+                ukuran: STOK_SIZES.map(s => ({ nama: s, aktif: cart.size === s, ada: sizeTersedia(p, cart.color, s) })).filter(s => s.ada)
+            }),
+            pilih: (jenis, nilai) => {
+                const tipe = jenis === 'warna' ? 'color' : 'size', el = [...document.querySelectorAll(`#${tipe}Area .option-box:not(.addon-box) > div`)].find(d => d.innerText.trim() === nilai);
+                if (el) selOpt(tipe, nilai, el);
+            },
+            beli: validateDetail,
+            catat: x => ftrEv(x === 'jadi' ? 'coba_jadi' : 'coba_gagal', x)
+        });
+    } catch (e) { console.warn('coba:', e); triggerAlert('BELUM BISA DIBUKA. PERIKSA INTERNETMU.'); }
+}
+window.cobaBadan = cobaBadan;
+
 // Pilihan warna & ukuran (+ info stok). Dipanggil saat buka detail, saat pilih opsi, dan saat stok berubah realtime.
 function renderVarianOptions(p, selectedColor) {
     if (p.acc) {   // aksesoris: tanpa pilihan warna/ukuran, hanya info stok
@@ -1372,6 +1401,7 @@ function renderVarianOptions(p, selectedColor) {
         sHTML += `<div class="${cart.size === sz && ok ? 'active' : ''} ${ok ? '' : 'disabled'}" ${pil(cart.size === sz, ok)} onclick="${ok ? `selOpt('size','${sz}',this)` : ''}">${sz}</div>`;
     });
     sHTML += `</div><div class="stok-info" id="stokInfo"></div>`;
+    if (bisaDicoba(p)) sHTML += `<button type="button" class="btn-coba" onclick="cobaBadan()"><i class="fas fa-camera" aria-hidden="true"></i>Coba di badanmu</button>`;
     if ((p.addons || []).length) {
         const dipilih = (cart.prod && cart.prod.id === p.id) ? (cart.addons || []) : [];
         sHTML += `<div class="section-label" style="margin-top:22px">TAMBAHAN (OPSIONAL)</div><div class="option-box addon-box">` +

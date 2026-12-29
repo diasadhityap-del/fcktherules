@@ -1,0 +1,45 @@
+/* Coba di badanmu lewat foto: dialog di halaman produk. Dimuat saat tombolnya ditekan pertama kali. */
+.cf { position:fixed; inset:0; width:100%; height:100%; max-width:none; max-height:none; margin:0; padding:0; border:0; background:#fff; color:#111; font-family:var(--font-ui, system-ui, sans-serif); overflow:hidden; }
+.cf[open] { display:flex; flex-direction:column; }
+.cf::backdrop { background:rgba(17,17,17,.55); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
+.cf [hidden] { display:none !important; }
+.cf button { width:auto; margin:0; box-shadow:none; font-family:inherit; letter-spacing:0; text-transform:none; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.cf button, .cf button:hover, .cf button:active { transform:none; }
+.cf :focus-visible { outline:3px solid #ffd400; outline-offset:2px; }
+.cf-layar { position:relative; container-type:size; flex:1; min-height:0; overflow:hidden; background:#efeeec; }
+.cf[data-keadaan=proses] .cf-layar, .cf[data-keadaan=hasil] .cf-layar { background:#161616; }
+.cf-latar, .cf-gambar { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+@container (min-aspect-ratio:.66) and (max-aspect-ratio:.9) { .cf-latar, .cf-gambar { object-fit:cover; } }   /* tanpa garis hitam tipis di HP */
+.cf-gambar { animation:cf-muncul .45s ease-out; } @keyframes cf-muncul { from { opacity:0; } }
+.cf-awal { position:absolute; inset:0; display:grid; place-items:center; padding:64px 24px 20px; } .cf-awal img { width:100%; height:100%; object-fit:contain; mix-blend-mode:multiply; }
+/* kain putih yang turun pelan selama AI bekerja */
+.cf-sapu { position:absolute; inset:0; background:linear-gradient(180deg, transparent 0 34%, rgba(255,255,255,.38) 49%, rgba(255,255,255,.7) 50%, transparent 50.6%); background-size:100% 200%; animation:cf-sapu 2.2s cubic-bezier(.45,0,.4,1) infinite alternate; }
+@keyframes cf-sapu { from { background-position:0 100%; } to { background-position:0 0; } }
+.cf-status { position:absolute; left:50%; bottom:16px; transform:translateX(-50%); width:max-content; max-width:calc(100% - 32px); margin:0; padding:10px 16px; border-radius:20px; background:rgba(17,17,17,.8); color:#fff; font-size:14px; line-height:1.4; text-align:center; }
+.cf-bulat { position:absolute; z-index:2; top:calc(14px + env(safe-area-inset-top)); right:14px; display:grid; place-items:center; width:46px !important; height:46px; padding:0; border:0; border-radius:50%; background:rgba(17,17,17,.72); color:#fff; }
+.cf-bulat svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; }
+.cf .cf-banding { position:absolute; z-index:2; left:14px; top:calc(14px + env(safe-area-inset-top)); min-height:46px; padding:0 18px; border:0; border-radius:99px; background:rgba(17,17,17,.72); color:#fff; font-size:14px; font-weight:600; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+.cf .cf-banding[aria-pressed=true] { background:#fff; color:#111; }
+.cf-bawah { flex:none; display:grid; gap:13px; padding:18px 16px calc(14px + env(safe-area-inset-bottom)); background:#fff; }
+.cf-kepala h3 { margin:0; font-family:inherit; font-size:19px; font-weight:700; line-height:1.25; letter-spacing:-.01em; text-transform:none; color:#111; }
+.cf-kepala p { margin:4px 0 0; font-size:14.5px; line-height:1.5; color:#4a4a47; }
+.cf-pilih { display:flex; flex-wrap:wrap; gap:8px; }
+.cf-pilih button { display:inline-flex; align-items:center; gap:8px; min-width:46px; min-height:44px; justify-content:center; padding:8px 15px; border:1.5px solid #d6d6d4; border-radius:99px; background:#fff; color:#111; font-size:14px; font-weight:600; }
+.cf-pilih button[aria-pressed=true] { background:#111; border-color:#111; color:#fff; } .cf-pilih button:disabled { opacity:.35; text-decoration:line-through; cursor:default; }
+.cf-pilih .contoh-warna { flex:none; width:16px; height:16px; margin:0; border-radius:50%; box-shadow:0 0 0 1px rgba(0,0,0,.25); } .cf-pilih button[aria-pressed=true] .contoh-warna { box-shadow:0 0 0 1.5px rgba(255,255,255,.75); }
+.cf-aksi { display:flex; gap:8px; }
+.cf-aksi button { flex:1 1 auto; min-height:52px; padding:0 16px; border-radius:99px; font-size:15px; font-weight:700; white-space:nowrap; }
+.cf-aksi .cf-utama { order:9; border:0; background:#111; color:#fff; } .cf-aksi .cf-kedua { border:1.5px solid #111; background:#fff; color:#111; }
+.cf[data-keadaan=hasil] .cf-kedua { flex:0 0 auto; }
+.cf-catatan { margin:0; font-size:12.5px; line-height:1.45; color:#5c5c59; }
+@media (max-width:359px) { .cf-aksi button { padding:0 12px; font-size:14px; } }
+@media (min-width:860px) and (min-aspect-ratio:1/1) {
+    .cf { inset:0; margin:auto; width:min(920px, calc(100vw - 48px)); height:min(700px, calc(100vh - 48px)); border-radius:28px; }
+    .cf[open] { flex-direction:row; }
+    .cf-layar { flex:0 0 auto; height:100%; aspect-ratio:3/4; }
+    .cf-bawah { flex:1; min-width:0; align-content:end; padding:30px 28px; gap:18px; } .cf-kepala h3 { font-size:25px; }
+    .cf-aksi { flex-wrap:wrap; } .cf-aksi .cf-utama, .cf[data-keadaan=hasil] .cf-utama { flex:1 0 100%; } .cf[data-keadaan=hasil] .cf-kedua { flex:1; }
+}
+@media (max-height:620px) and (max-width:859px) { .cf-bawah { gap:9px; padding-top:12px; } .cf-kepala h3 { font-size:17px; } .cf-kepala p { font-size:13.5px; } .cf-aksi button { min-height:46px; } .cf-pilih button { min-height:40px; } }
+@media (prefers-reduced-motion:reduce) { @container (min-aspect-ratio:.66) and (max-aspect-ratio:.9) { .cf-latar, .cf-gambar { object-fit:cover; } }   /* tanpa garis hitam tipis di HP */
+.cf-gambar { animation:none; } .cf-sapu { animation-duration:6s; } }
