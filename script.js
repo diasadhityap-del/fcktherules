@@ -1338,6 +1338,63 @@ document.addEventListener('keydown', e => {   // pilihan berupa div: Enter dan s
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.option-box > [tabindex]')) { e.preventDefault(); e.target.click(); }
 });
 
+/* ---- Cari ukuran (ukuran.js) ----
+   Saran ukuran dihitung dari tabel ukuran yang tampil di halaman, dan tabel itu mengikuti admin (Toko > Tabel Ukuran).
+   Jadi kalau angka S di admin dibesarkan jadi seukuran L, orang yang tadinya disarankan L sekarang disarankan S. */
+const KUNCI_BADAN = 'ftr_badan';   // { t: tinggi cm, b: berat kg, longgar }, hanya di HP pembeli, tidak pernah dikirim
+const samakanUkuran = u => String(u).trim().toUpperCase().replace(/^([2-9])XL$/, (_, n) => 'X'.repeat(n) + 'L');   // admin boleh menulis 2XL
+function bacaTabelUkuran() {
+    const cm = td => parseFloat(String(td?.textContent).replace(',', '.'));
+    const baris = [...document.querySelectorAll('#sizeModal .tabel-ukuran tbody tr')].map(tr => ({ u: samakanUkuran(tr.dataset.ukuran), l: cm(tr.cells[1]), p: cm(tr.cells[2]) }));
+    return STOK_SIZES.map(s => baris.find(b => b.u === s)).filter(b => b && b.l > 0 && b.p > 0);
+}
+// Lingkar dada diperkirakan dari tinggi dan berat orang dewasa. Pas = ukuran terkecil yang masih lega 4 cm di dada dan cukup panjang.
+function hitungUkuran({ t, b, longgar }, tabel) {
+    const dada = 105.9 + .62 * (b - 85.5) - .3 * (t - 175.6), akhir = tabel.length - 1;
+    let i = tabel.findIndex(x => 2 * x.l >= dada + 4), karena = '';
+    if (i < 0) {
+        if (2 * tabel[akhir].l < dada) return { lewat: true };
+        i = akhir; karena = 'ketat';
+    }
+    const cukup = tabel.findIndex(x => x.p >= .4 * t - 2), panjang = Math.min(cukup < 0 ? akhir : cukup, i + 2);
+    if (panjang > i) { i = panjang; karena = 'tinggi'; }
+    if (longgar) { if (i < akhir) i++; else karena = karena || 'mentok'; }
+    else if (i === 0 && 2 * tabel[0].l - dada > 14) karena = 'besar';
+    return { i, karena };
+}
+function saranUkuran() {
+    const badan = bacaSimpanan('localStorage', KUNCI_BADAN), tabel = bacaTabelUkuran();
+    if (!badan || !(badan.t > 0) || !(badan.b > 0) || !tabel.length) return '';
+    const h = hitungUkuran(badan, tabel);
+    return h.lewat ? '' : tabel[h.i].u;
+}
+function tampilSaran() {
+    const el = document.getElementById('saranUkuran');
+    if (!el) return;
+    const u = saranUkuran();
+    el.innerHTML = u ? `Ukuranmu <b>${u}</b> <u>Ubah</u>` : 'Bingung ukuran? <u>Cari ukuranku</u>';
+    document.querySelectorAll('#sizeArea .option-box:not(.addon-box) > div').forEach(d => d.classList.toggle('saran', d.innerText.trim() === u));
+}
+async function cariUkuran() {
+    const p = cart.prod;
+    if (!p || p.acc) return;
+    vibrate(20);
+    try {
+        const { bukaUkuran } = await import('./ukuran.js?v=1');
+        await bukaUkuran({
+            badan: bacaSimpanan('localStorage', KUNCI_BADAN), tabel: bacaTabelUkuran, hitung: hitungUkuran, bukaTabel: openSize,
+            warna: () => cart.color, ada: u => sizeTersedia(p, cart.color, u),
+            simpan: badan => { tulisSimpanan('localStorage', KUNCI_BADAN, badan); tampilSaran(); },
+            pakai: u => {
+                const el = [...document.querySelectorAll('#sizeArea .option-box:not(.addon-box) > div')].find(d => d.innerText.trim() === u);
+                if (el) selOpt('size', u, el);
+            },
+            tanya: () => window.open('https://wa.me/6285725706337?text=' + encodeURIComponent(`Halo, saya mau tanya ukuran ${p.name}.`), '_blank', 'noopener')
+        });
+    } catch (e) { console.warn('cari ukuran:', e); triggerAlert('BELUM BISA DIBUKA. PERIKSA INTERNETMU.'); }
+}
+window.cariUkuran = cariUkuran;
+
 // Pilihan warna & ukuran (+ info stok). Dipanggil saat buka detail, saat pilih opsi, dan saat stok berubah realtime.
 function renderVarianOptions(p, selectedColor) {
     if (p.acc) {   // aksesoris: tanpa pilihan warna/ukuran, hanya info stok
@@ -1371,7 +1428,9 @@ function renderVarianOptions(p, selectedColor) {
         const ok = sizeTersedia(p, warnaAktif, sz);
         sHTML += `<div class="${cart.size === sz && ok ? 'active' : ''} ${ok ? '' : 'disabled'}" ${pil(cart.size === sz, ok)} onclick="${ok ? `selOpt('size','${sz}',this)` : ''}">${sz}</div>`;
     });
-    sHTML += `</div><div class="stok-info" id="stokInfo"></div>`;
+    sHTML += `</div>`;
+    if (!produkHabis(p)) sHTML += `<button type="button" class="btn-ukuran" onclick="cariUkuran()"><svg viewBox="0 0 640 370" aria-hidden="true"><use href="/tekel.svg#badan"/></svg><span id="saranUkuran"></span></button>`;
+    sHTML += `<div class="stok-info" id="stokInfo"></div>`;
     if ((p.addons || []).length) {
         const dipilih = (cart.prod && cart.prod.id === p.id) ? (cart.addons || []) : [];
         sHTML += `<div class="section-label" style="margin-top:22px">TAMBAHAN (OPSIONAL)</div><div class="option-box addon-box">` +
@@ -1379,6 +1438,7 @@ function renderVarianOptions(p, selectedColor) {
     }
     const szArea = document.getElementById('sizeArea');
     if (szArea) szArea.innerHTML = sHTML;
+    tampilSaran();
     updateStokInfo(p, warnaAktif);
     // harga di atas ikut tambahan yang dipilih
     tampilHarga(p);
@@ -1520,6 +1580,8 @@ function isiTabelUkuran(baris) {
         return tr;
     })));
     tandaiUkuran();
+    tampilSaran();
+    document.dispatchEvent(new Event('tabel-ukuran'));   // dialog cari ukuran yang sedang terbuka ikut menghitung ulang
 }
 function closeSize() { const m = document.getElementById('sizeModal'); if (m) m.style.display = 'none'; }
 

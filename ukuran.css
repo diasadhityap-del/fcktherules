@@ -1,0 +1,52 @@
+/* Pencari ukuran (ukuran.js). Dimuat saat "Cari ukuranku" ditekan pertama kali. */
+.uk { position:fixed; inset:auto 0 0; width:100%; max-width:none; max-height:94vh; max-height:94dvh; margin:0; padding:0; border:0; border-radius:26px 26px 0 0; background:var(--cream); color:var(--ink); box-shadow:none; overflow:hidden; }
+.uk[open] { display:flex; animation:uk-naik .3s cubic-bezier(.2,.8,.3,1); }
+.uk::backdrop { background:rgba(17,17,17,.5); backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px); }
+@keyframes uk-naik { from { transform:translateY(60px); opacity:0; } }
+.uk-isi { flex:1; min-width:0; overflow:hidden auto; overscroll-behavior:contain; padding:24px 22px calc(18px + env(safe-area-inset-bottom)); }
+.uk .modal-title { margin:0; padding-right:40px; }
+.uk :focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
+
+/* lapangan: huruf ukuran berdiri di garis, seperti di size.jpg */
+.uk-lapangan { position:relative; height:118px; margin:0 -22px 18px; border-bottom:5px solid var(--ink); overflow:hidden; }
+.uk-huruf { position:absolute; inset:0; }
+.uk-huruf span { position:absolute; bottom:1px; font:700 18px/1.1 var(--font-ui); transform:translateX(-50%); transition:transform .32s cubic-bezier(.2,1.3,.4,1) .14s, opacity .2s .1s; }
+.uk-huruf .lewat { opacity:.22; transform:translate(-50%, 2px) rotate(-68deg); }
+.uk-huruf .kena { z-index:2; transform:translate(calc(-50% + var(--dx)), -46px) rotate(11deg) scale(var(--besar)); }
+.uk-pemain { position:absolute; left:0; bottom:-1px; width:148px; height:auto; overflow:visible; transition:transform .42s cubic-bezier(.16,.84,.3,1); }
+
+/* meteran */
+.uk-ukur { margin-bottom:14px; }
+.uk-ukur label { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin:0 0 6px; font-size:14px; font-weight:600; }
+.uk-angka { display:flex; align-items:baseline; gap:5px; font-size:14px; }
+.uk .uk-angka input { width:3.1ch; box-sizing:content-box; padding:0 2px; border:0; border-bottom:2px solid var(--ink); border-radius:0; background:none; box-shadow:none; color:var(--ink); font:700 26px/1.15 var(--font-ui); text-align:right; }
+.uk .uk-angka input:focus { background:#fff; }
+.uk-jendela { position:relative; margin:0 -22px; }
+.uk-jendela::after { content:''; position:absolute; top:0; bottom:0; left:50%; width:3px; margin-left:-1.5px; background:var(--pop); pointer-events:none; }
+.uk-jendela::before { content:''; position:absolute; z-index:1; top:0; left:50%; margin-left:-8px; border:8px solid transparent; border-top:10px solid var(--pop); border-bottom:0; pointer-events:none; }
+.uk-pita { display:flex; height:52px; background:var(--sun); overflow:auto hidden; scrollbar-width:none; touch-action:pan-x pan-y; cursor:grab; user-select:none; -webkit-user-select:none; }
+.uk-pita:active { cursor:grabbing; }
+.uk-pita::-webkit-scrollbar { display:none; }
+.uk-pita::before, .uk-pita::after { content:''; flex:0 0 50%; }
+.uk-skala { --t:var(--ink) 0 1.5px, transparent 1.5px; position:relative; flex:none; background:repeating-linear-gradient(90deg, var(--t) 10px) 0 0/100% 9px no-repeat, repeating-linear-gradient(90deg, var(--t) 50px) 0 0/100% 17px no-repeat; }
+.uk-skala i { position:absolute; bottom:7px; transform:translateX(-50%); font:600 14px/1 var(--font-ui); }
+
+.uk-gaya { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:18px 0 12px; }
+.uk .uk-gaya button { margin:0; padding:12px 8px; border:1.5px solid transparent; border-radius:99px; background:#fff; color:var(--ink); box-shadow:0 1px 0 rgba(14,17,22,.14); font:600 14px/1.2 var(--font-ui); letter-spacing:0; text-transform:none; transform:none; }
+.uk .uk-gaya button[aria-pressed="true"] { background:var(--ink); color:#fff; }
+.uk-hasil { display:grid; align-content:center; min-height:3em; margin:0 0 12px; font-size:14px; line-height:1.5; text-align:center; }
+.uk .uk-pakai { width:100%; margin:0; text-transform:none; }
+.uk .uk-pakai:disabled { background:transparent; border:1.5px dashed rgba(14,17,22,.4); color:var(--ink-2); opacity:1; }
+.uk-catatan { margin:12px 0 0; font-size:12.5px; line-height:1.5; color:var(--ink-2); text-align:center; }
+.uk-catatan .link-btn { display:inline; margin:0; padding:4px 0; color:var(--ink); font-size:inherit; font-weight:600; letter-spacing:0; text-transform:none; }
+
+@media (min-width:700px) {
+    .uk { inset:0; width:460px; height:max-content; margin:auto; border-radius:26px; }
+    .uk-isi { padding:28px 30px 24px; }
+    .uk-lapangan, .uk-jendela { margin-inline:-30px; }
+    .uk-lapangan { height:128px; }
+    .uk-pemain { width:170px; }
+}
+@media (max-width:350px) { .uk-huruf span { font-size:15px; } }
+@media (max-height:640px) { .uk-isi { padding-top:18px; } .uk-lapangan { height:104px; margin-bottom:12px; } .uk-pemain { width:130px; } .uk-pita { height:46px; } .uk-gaya { margin-top:14px; } }
+@media (prefers-reduced-motion:reduce) { .uk[open] { animation:none; } .uk-pemain, .uk-huruf span { transition:none; } }
