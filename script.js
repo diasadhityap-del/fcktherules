@@ -1507,7 +1507,55 @@ function validateForm() {
 
 function openSize() {
     const m = document.getElementById('sizeModal'); if (m) m.style.display = 'flex';
+    tabUkuran('tabel');
     tandaiUkuran();
+}
+// Dua tab di Panduan Ukuran: tabelnya, dan "Cari ukuran" dari tinggi dan berat (ukuran.js, dimuat saat pertama dibuka)
+async function tabUkuran(tab) {
+    document.querySelectorAll('#sizeModal [data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === tab));
+    document.querySelectorAll('#sizeModal [data-panel]').forEach(d => d.classList.toggle('buka', d.dataset.panel === tab));
+    const p = cart.prod;
+    if (tab !== 'cari' || !p) return;
+    vibrate(20);
+    try {
+        const { cariUkuran } = await import('./ukuran.js?v=1');
+        await cariUkuran(document.querySelector('#sizeModal [data-panel="cari"]'), {
+            badan: bacaSimpanan('localStorage', KUNCI_BADAN), simpan: badan => tulisSimpanan('localStorage', KUNCI_BADAN, badan),
+            tabel: bacaTabelUkuran, hitung: hitungUkuran, warna: () => cart.color, ada: u => sizeTersedia(p, cart.color, u),
+            pakai: u => {
+                closeSize();
+                const el = [...document.querySelectorAll('#sizeArea .option-box:not(.addon-box) > div')].find(d => d.innerText.trim() === u);
+                if (el) selOpt('size', u, el);
+            },
+            tanya: () => window.open('https://wa.me/6285725706337?text=' + encodeURIComponent(`Halo, saya mau tanya ukuran ${p.name}.`), '_blank', 'noopener')
+        });
+    } catch (e) { console.warn('cari ukuran:', e); tabUkuran('tabel'); triggerAlert('BELUM BISA DIBUKA. PERIKSA INTERNETMU.'); }
+}
+window.tabUkuran = tabUkuran;
+/* ---- Cari ukuran (ukuran.js) ----
+   Saran ukuran dihitung dari tabel ukuran yang tampil di halaman, dan tabel itu mengikuti admin (Toko > Tabel Ukuran).
+   Jadi kalau angka S di admin dibesarkan jadi seukuran L, orang yang tadinya disarankan L sekarang disarankan S. */
+const KUNCI_BADAN = 'ftr_badan';   // { t: tinggi cm, b: berat kg, longgar }, hanya di HP pembeli, tidak pernah dikirim
+const samakanUkuran = u => String(u).trim().toUpperCase().replace(/^([2-9])XL$/, (_, n) => 'X'.repeat(n) + 'L');   // admin boleh menulis 2XL
+function bacaTabelUkuran() {
+    const cm = td => parseFloat(String(td?.textContent).replace(',', '.'));
+    const baris = [...document.querySelectorAll('#sizeModal .tabel-ukuran tbody tr')].map(tr => ({ u: samakanUkuran(tr.dataset.ukuran), l: cm(tr.cells[1]), p: cm(tr.cells[2]) }));
+    return STOK_SIZES.map(s => baris.find(b => b.u === s)).filter(b => b && b.l > 0 && b.p > 0);
+}
+// Berat menentukan lebar: lingkar dada orang dewasa diperkirakan dari berat, lalu dipilih ukuran terkecil yang masih lega 4 cm.
+// Tinggi menentukan panjang: ukurannya dinaikkan kalau kaosnya kependekan. Jadi makin tinggi atau makin berat tidak pernah turun ukuran.
+function hitungUkuran({ t, b, longgar }, tabel) {
+    const dada = 54.3 + .62 * b, akhir = tabel.length - 1;
+    let i = tabel.findIndex(x => 2 * x.l >= dada + 4), karena = '';
+    if (i < 0) {
+        if (2 * tabel[akhir].l < dada) return { lewat: true };
+        i = akhir; karena = 'ketat';
+    }
+    const cukup = tabel.findIndex(x => x.p >= .4 * t - 2), panjang = Math.min(cukup < 0 ? akhir : cukup, i + 2);
+    if (panjang > i) { i = panjang; karena = 'tinggi'; }
+    if (longgar) { if (i < akhir) i++; else karena = karena || 'mentok'; }
+    else if (i === 0 && 2 * tabel[0].l - dada > 14) karena = 'kecil';
+    return { i, karena };
 }
 function tandaiUkuran() { document.querySelectorAll('.tabel-ukuran tr').forEach(t => t.classList.toggle('dipilih', !!cart.size && t.dataset.ukuran === cart.size)); }
 // Angka dari admin menggantikan baris bawaan yang tertulis di HTML
@@ -1520,6 +1568,7 @@ function isiTabelUkuran(baris) {
         return tr;
     })));
     tandaiUkuran();
+    document.dispatchEvent(new Event('tabel-ukuran'));   // "Cari ukuran" yang sedang terbuka ikut menghitung ulang
 }
 function closeSize() { const m = document.getElementById('sizeModal'); if (m) m.style.display = 'none'; }
 

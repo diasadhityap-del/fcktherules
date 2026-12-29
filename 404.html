@@ -48,7 +48,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Gaegu:wght@400;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/style.css?v=pc34">
+    <link rel="stylesheet" href="/style.css?v=pc36">
 </head>
 <body>
 <noscript><p style="padding:24px;font-family:Arial,sans-serif">FvcktheRules — Soccer culture. Street attitude. Born to Disobey. Aktifkan JavaScript untuk membuka toko.</p></noscript>
@@ -555,8 +555,14 @@
     <div class="modal-card wide" onclick="event.stopPropagation()">
         <button type="button" class="modal-x" onclick="closeSize()" aria-label="Tutup"><i class="fas fa-times"></i></button>
         <h3 class="modal-title">Panduan Ukuran</h3>
+        <div class="ukuran-tab" role="tablist"><button type="button" role="tab" data-tab="tabel" aria-selected="true" onclick="tabUkuran('tabel')">Tabel</button><button type="button" role="tab" data-tab="cari" aria-selected="false" onclick="tabUkuran('cari')">Cari ukuran</button></div>
+        <div class="ukuran-panel">
+        <div class="buka" role="tabpanel" data-panel="tabel" aria-label="Tabel ukuran">
         <p class="modal-desc">Ukur kaos yang biasa kamu pakai, lalu cari angka yang paling dekat.</p>
         <table class="tabel-ukuran"><thead><tr><th scope="col">Ukuran</th><th scope="col">Lebar (cm)</th><th scope="col">Panjang (cm)</th></tr></thead><tbody><tr data-ukuran="S"><th scope="row">S</th><td>47</td><td>65</td></tr><tr data-ukuran="M"><th scope="row">M</th><td>49</td><td>69</td></tr><tr data-ukuran="L"><th scope="row">L</th><td>51</td><td>71</td></tr><tr data-ukuran="XL"><th scope="row">XL</th><td>54</td><td>74</td></tr><tr data-ukuran="XXL"><th scope="row">XXL</th><td>56</td><td>76</td></tr><tr data-ukuran="XXXL"><th scope="row">XXXL</th><td>58</td><td>78</td></tr></tbody></table>
+        </div>
+        <div role="tabpanel" data-panel="cari" aria-label="Cari ukuran"></div>
+        </div>
     </div>
 </div>
 
@@ -698,7 +704,7 @@
     </div>
 </div>
 
-<script type="module" src="/script.js?v=20261228"></script>
+<script type="module" src="/script.js?v=20261230"></script>
 <script defer src="/gerak.js?v=4"></script>
 <script>
     setTimeout(() => {

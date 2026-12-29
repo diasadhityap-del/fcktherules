@@ -1647,6 +1647,19 @@ body:has(.page.active > .back-btn) .toast.show { top:72px; }
     #detail .det-pilihan { max-width:none; }
 }
 
+/* ---------- panduan ukuran: tab Tabel dan Cari ukuran (isinya di ukuran.js) ---------- */
+#sizeModal { padding-bottom:calc(20px + var(--papan-ketik, 0px)); }
+#sizeModal .modal-card { max-height:calc(100dvh - 40px - var(--papan-ketik, 0px)); }
+.ukuran-tab { display:grid; grid-template-columns:1fr 1fr; margin:14px 0 18px; border-bottom:1.5px solid rgba(14,17,22,.14); }
+.ukuran-tab button, .ukuran-tab button:hover { margin:0 0 -1.5px; padding:12px 4px; border:0; border-bottom:2.5px solid transparent; border-radius:0; background:none; box-shadow:none; color:var(--muted); font:600 14px/1.2 var(--font-ui); letter-spacing:0; text-transform:none; transform:none; }
+.ukuran-tab button[aria-selected="true"] { border-color:var(--ink); color:var(--ink); }
+.ukuran-panel { display:grid; min-height:410px; }   /* kedua tab menempati kotak yang sama, jadi kartunya tidak naik turun saat berpindah */
+.ukuran-panel > div { grid-area:1/1; min-width:0; visibility:hidden; }
+.ukuran-panel > .buka { visibility:visible; }
+.ukuran-panel > [data-panel="tabel"] { display:flex; flex-direction:column; }
+.ukuran-panel .tabel-ukuran { flex:1; }
+@media (min-width:601px) { .ukuran-panel { min-height:424px; } }
+
 /* ---------- tabel ukuran ---------- */
 .tabel-ukuran { width:100%; border-collapse:collapse; font-size:15px; text-align:center; }
 .tabel-ukuran th, .tabel-ukuran td { padding:10px 8px; border-bottom:1px solid var(--line); }
