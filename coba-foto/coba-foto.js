@@ -12,6 +12,7 @@ const PESAN = {
     kurang_terlihat: ['Bahu dan dadamu belum kelihatan', 'Mundur sedikit atau minta tolong teman memotret, lalu coba lagi.'],
     tidak_cocok: ['Foto ini tidak bisa dipakai', 'Pakai foto orang dewasa atau remaja yang berpakaian lengkap.'],
     hijab: ['Belum berhasil untuk foto ini', 'Coba foto lain yang menghadap kamera dengan cahaya terang.'],
+    jilbab_panjang: ['Desainnya tertutup jilbab', 'Coba foto lain dengan ujung jilbab diselempangkan ke bahu, supaya desain kaosnya kelihatan.'],
     habis: ['Jatah coba hari ini sudah habis', 'Coba lagi besok, atau tanya lewat WhatsApp.'],
     baca: ['Foto ini tidak bisa dibuka', 'Pilih foto lain dari galeri atau ambil foto baru.'],
     jaringan: ['Internetnya terputus', 'Periksa koneksimu, lalu coba lagi.'],
@@ -79,6 +80,7 @@ function gambarPilihan() {
     }
 }
 function awal() { const s = opsi.keadaan(); layar('awal', 'Lihat kaos ini di badanmu', 'Kirim satu foto setengah badan. Menghadap kamera, bahu dan dada kelihatan, cahayanya terang.'); $('.cf-awal img').alt = s.nama; tombol(tombolFoto()); }
+function mulaiLagi() { bersih(); awal(); document.documentElement.style.overflow = 'hidden'; }
 function gagal(kode) {
     const [j, i] = PESAN[kode] || PESAN.ai_gagal; layar('gagal', j, i);
     const lagi = ['jaringan', 'lama', 'ai_gagal'].includes(kode) && foto;
@@ -126,9 +128,9 @@ function satukan({ gambar, tertutup }) {
 async function proses() {
     batal?.abort(); const tanda = batal = new AbortController(), n = ++nomor, s = opsi.keadaan(), kunci = s.kaos;
     if (hasil.has(kunci)) return tunjukkan(hasil.get(kunci));
-    layar('proses', 'Memakaikan kaosnya', s.nama + (s.pilihan ? ', ' + s.pilihan : '')); tombol([]); $('.cf-gambar').hidden = true; tampil = null;
-    const mulai = Date.now(), jam = setInterval(() => { const d = (Date.now() - mulai) / 1000; $('.cf-status').textContent = d < 7 ? 'Biasanya 5 sampai 10 detik' : d < 16 ? 'Sebentar lagi selesai' : 'AI-nya sedang ramai, tunggu sebentar'; }, 500), habis = setTimeout(() => tanda.abort('lama'), 60000);
-    $('.cf-status').textContent = 'Biasanya 5 sampai 10 detik';
+    layar('proses', 'Memakaikan kaosnya', s.nama + (s.pilihan ? ', ' + s.pilihan : '')); tombol([['Batal', 'cf-kedua', mulaiLagi]]); $('.cf-gambar').hidden = true; tampil = null;
+    const mulai = Date.now(), jam = setInterval(() => { const d = (Date.now() - mulai) / 1000; $('.cf-status').textContent = d < 9 ? 'Biasanya sekitar 10 detik' : d < 18 ? 'Sebentar lagi selesai' : 'AI-nya sedang ramai, tunggu sebentar'; }, 500), habis = setTimeout(() => tanda.abort('lama'), 60000);
+    $('.cf-status').textContent = 'Biasanya sekitar 10 detik';
     try {
         let r = satukan(await minta(s.kaos, tanda.signal));
         if (r.terbuka > .006 && n === nomor) r = satukan(await minta(s.kaos, tanda.signal));

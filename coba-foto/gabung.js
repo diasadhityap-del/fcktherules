@@ -22,10 +22,10 @@ function bagian(m) {   // nomor kelompok piksel yang tersambung, beserta luasnya
     }
     return { id, luas };
 }
-function tutupLubang(m) {   // lubang di dalam kaos (misalnya sablon atau bagian yang kebetulan sama) ikut kaos
+function tutupLubang(m) {   // lubang di dalam kaos (misalnya sablon atau bagian yang kebetulan sama) ikut kaos; tepi bawah dianggap badan yang terpotong
     const luar = new Float32Array(N); for (let i = 0; i < N; i++) luar[i] = m[i] ? 0 : 1;
     const { id, luas } = bagian(luar), tepi = new Set();
-    for (let x = 0; x < L; x++) { tepi.add(id[x]); tepi.add(id[N - L + x]); } for (let y = 0; y < T; y++) { tepi.add(id[y * L]); tepi.add(id[y * L + L - 1]); }
+    for (let x = 0; x < L; x++) tepi.add(id[x]); for (let y = 0; y < T; y++) { tepi.add(id[y * L]); tepi.add(id[y * L + L - 1]); }
     for (let i = 0; i < N; i++) if (id[i] && !tepi.has(id[i]) && luas[id[i]] < N * .06) m[i] = 1;
 }
 
