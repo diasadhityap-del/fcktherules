@@ -102,6 +102,7 @@ function putaran(n, m) {
         try { mesin.proses(video, m, kini); }
         catch (e) { if (m.delegate === 'CPU') return gagal(e); console.warn('coba: pindah ke CPU', e); m.rusak = true; keCPU(m).then(() => { m.rusak = false; opsi.catat('CPU'); }, gagal); return; }
         if (mesin.kosong > 5 && m.delegate === 'GPU' && !m.pindah) { console.warn('coba: kaos tidak terbaca di GPU, pindah ke CPU'); keCPU(m).then(() => { mesin.kosong = 0; opsi.catat('CPU'); }, gagal); }
+        if (!mesin.kain) return;   // hasil pertama belum ada: jangan perlihatkan orangnya masih memakai kaosnya sendiri
         if (!dlg.classList.contains('nyala')) { dlg.classList.add('nyala'); tunggu(); $('.coba-jepret').disabled = false; sejak = kini; }
         if (mesin.badan) hilang = kini;
         pesan(kini - hilang > 900 ? 'Mundur sedikit sampai bahumu terlihat' : mesin.kosong > 5 ? m.delegate === 'CPU' ? 'Kaosmu belum terbaca. Coba tempat yang lebih terang' : 'Menyesuaikan dengan HP ini' : kini - sejak < 5000 ? 'Paling pas kalau kamu memakai kaos polos' : '');
