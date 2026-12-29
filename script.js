@@ -891,7 +891,6 @@ window.onload = async () => {
                 colors: p.warna ? p.warna.split('/').map(c => c.trim()) : [],
                 stock: p.stok ? p.stok.split('/').map(s => s.trim()) : [],
                 thumbnail: p.thumbnail || '',
-                desain: p.desain || '',
                 details: p.details || [],
                 specs: p.specs || '',
                 showcase: p.showcase || 'no',
@@ -1339,20 +1338,21 @@ document.addEventListener('keydown', e => {   // pilihan berupa div: Enter dan s
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.option-box > [tabindex]')) { e.preventDefault(); e.target.click(); }
 });
 
-/* ---- Coba di badanmu (coba.js) ----
-   Tombolnya muncul kalau produk punya gambar desain transparan (admin, "Desain") dan nama warnanya dikenal di WARNA. */
-const hexWarna = nama => String(nama).toLowerCase().split(/[\s-]+/).map(k => WARNA[k]).find(Boolean);
-const bisaDicoba = p => !p.acc && !!p.desain && !produkHabis(p) && p.colors.length > 0 && p.colors.every(hexWarna);
+/* ---- Coba di badanmu (folder coba-foto) ----
+   Pembeli memberi satu foto, AI memakaikan kaos dan warna pilihannya. Foto kaosnya dicari sendiri dari foto detail produk, jadi kaos baru langsung bisa dicoba. */
+const SERVER_COBA = 'https://fvck-coba-foto.gooletok.workers.dev';
+const bisaDicoba = p => !p.acc && !produkHabis(p) && p.colors.length > 0 && [...p.details, p.thumbnail].some(u => /^https:\/\/res\.cloudinary\.com\//.test(u));
 async function cobaBadan() {
     const p = cart.prod;
     if (!p || !bisaDicoba(p)) return;
     vibrate(20); ftrEv('coba', p.name);
     if (!cart.color) selOpt('color', p.colors.find(c => warnaTersedia(p, c)) || p.colors[0], document.querySelector('#colorArea .option-box > :not(.disabled)'));
     try {
-        const { bukaCoba } = await import('./coba.js?v=1');
-        await bukaCoba({
+        const { bukaCobaFoto } = await import('./coba-foto/coba-foto.js?v=1');
+        await bukaCobaFoto({
+            server: SERVER_COBA, teksBeli: 'Beli sekarang',
             keadaan: () => ({
-                nama: p.name, harga: formatRupiah(hargaItem(p, cart.addons)), foto: gambar(p.thumbnail, 600), desain: gambar(p.desain, 1200), hex: hexWarna(cart.color || p.colors[0]),
+                nama: p.name, harga: formatRupiah(hargaItem(p, cart.addons)), foto: gambar(p.thumbnail, 600), fotoProduk: p.details.length ? p.details : [p.thumbnail],
                 warna: p.colors.map(c => ({ nama: c, aktif: cart.color === c, ada: warnaTersedia(p, c), contoh: contohWarna(c) })),
                 ukuran: STOK_SIZES.map(s => ({ nama: s, aktif: cart.size === s, ada: sizeTersedia(p, cart.color, s) })).filter(s => s.ada)
             }),
@@ -1361,8 +1361,7 @@ async function cobaBadan() {
                 if (el) selOpt(tipe, nilai, el);
             },
             beli: validateDetail,
-            catat: x => ftrEv('coba_' + (x === 'foto' ? 'foto' : 'jalan'), x),
-            dalamAplikasi: DALAM_APLIKASI, namaLuar: `Buka di ${DI_ANDROID ? 'Chrome' : 'browser HP'}`, bukaLuar: () => window.bukaLuar()
+            catat: x => ftrEv(x === 'jadi' ? 'coba_jadi' : 'coba_gagal', x)
         });
     } catch (e) { console.warn('coba:', e); triggerAlert('BELUM BISA DIBUKA. PERIKSA INTERNETMU.'); }
 }

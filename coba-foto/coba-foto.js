@@ -8,7 +8,7 @@ const css = new Promise(ok => { const l = document.createElement('link'); l.rel 
 const $ = s => dlg.querySelector(s), sentuh = matchMedia('(pointer:coarse)').matches;
 let dlg = null, opsi = null, foto = null, batal = null, nomor = 0, hasil = new Map(), alamat = [], tampil = null;
 const RASIO = 3 / 4, SISI = 1200, MAKS = 10;   // MAKS: gambar per HP per hari, supaya jatah gratisnya terbagi
-let peta = {}, siapPeta = null;
+let peta = {}, siapPeta = null, tahapStatus = '';
 
 const PESAN = {
     tidak_ada_orang: ['Orangnya tidak kelihatan', 'Pakai foto setengah badan, wajah dan dada menghadap kamera.'],
@@ -71,7 +71,7 @@ function layar(keadaan, judul, isi) {
     dlg.dataset.keadaan = keadaan;
     $('#cfJudul').textContent = judul; $('.cf-isi').textContent = isi; $('.cf-isi').hidden = !isi;
     $('.cf-awal').hidden = !!foto; $('.cf-sapu').hidden = keadaan !== 'proses'; $('.cf-status').hidden = keadaan !== 'proses'; $('.cf-banding').hidden = keadaan !== 'hasil';
-    $('.cf-catatan').textContent = keadaan === 'hasil' ? 'Gambar buatan AI untuk melihat desain dan warna. Untuk ukuran, lihat tabel ukuran.' : 'Fotomu dikirim sekali ke AI untuk membuat gambar ini, lalu hilang. Tidak disimpan di server toko.';
+    $('.cf-catatan').textContent = keadaan === 'hasil' ? 'Gambar buatan AI untuk melihat desain dan warna. Untuk ukuran, lihat tabel ukuran.' : 'Fotomu hanya dikirim ke AI untuk membuat gambar ini, lalu hilang. Tidak disimpan di server toko.';
 }
 /* foto kaos untuk warna yang dipilih; kalau warna itu tidak punya foto, pakai foto warna lain dan sebutkan warnanya ke AI */
 const warnaAktif = s => (s.warna.find(x => x.aktif) || s.warna[0] || {}).nama || '';
@@ -142,6 +142,7 @@ const kaosBesar = new Map();   // foto kaos ukuran besar, sumber sablon aslinya
 function ambilKaos(kaos) { const a = alamatKaos(kaos, SISI); if (!kaosBesar.has(a)) kaosBesar.set(a, new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = no; i.src = a; }).catch(() => { kaosBesar.delete(a); return null; })); return kaosBesar.get(a); }
 
 async function satukan({ gambar, tertutup, wajah }, kaos, aktif) {
+    if (aktif()) tahapStatus = 'Merapikan desain kaosnya';
     const [L, T] = UKURAN, { k } = foto, { width: w, height: h } = k;
     const t = await kerja(() => ({ tugas: 'topeng', asli: piksel(k, L, T), hasil: piksel(gambar, L, T), tertutup, wajah }), p => [p.asli, p.hasil]);
     if (!aktif()) return null;
@@ -165,11 +166,11 @@ async function proses() {
     if (hasil.has(kunci)) return tunjukkan(hasil.get(kunci));
     if (!opsi.kunci && hitungPakai(0) >= MAKS) return gagal('batas');
     layar('proses', 'Memakaikan kaosnya', [s.nama, warnaAktif(s)].filter(Boolean).join(', ')); tombol([['Batal', 'cf-kedua', mulaiLagi]]); $('.cf-gambar').hidden = true; tampil = null;
-    const mulai = Date.now(), jam = setInterval(() => { const d = (Date.now() - mulai) / 1000; $('.cf-status').textContent = d < 10 ? 'Biasanya sekitar 10 detik' : d < 20 ? 'Sebentar lagi selesai' : 'AI-nya sedang ramai, tunggu sebentar'; }, 500), habis = setTimeout(() => tanda.abort('lama'), 60000);
-    $('.cf-status').textContent = 'Biasanya sekitar 10 detik'; if (kaos.kotak) ambilKaos(kaos);
+    const mulai = Date.now(), jam = setInterval(() => { const d = (Date.now() - mulai) / 1000; $('.cf-status').textContent = tahapStatus || (d < 10 ? 'Biasanya sekitar 10 detik' : d < 20 ? 'Sebentar lagi selesai' : 'AI-nya sedang ramai, tunggu sebentar'); }, 300), habis = setTimeout(() => tanda.abort('lama'), 60000);
+    tahapStatus = ''; $('.cf-status').textContent = 'Biasanya sekitar 10 detik'; if (kaos.kotak) ambilKaos(kaos);
     try {
         let r = await satukan(await minta(kaos, tanda.signal), kaos, aktif); hitungPakai(1);
-        if (r && r.terbuka > .006 && aktif()) { r = await satukan(await minta(kaos, tanda.signal), kaos, aktif); hitungPakai(1); }
+        if (r && r.terbuka > .006 && aktif()) { tahapStatus = ''; r = await satukan(await minta(kaos, tanda.signal), kaos, aktif); hitungPakai(1); }
         if (!r || !aktif()) return;
         if (r.terbuka > .006) throw Object.assign(new Error('terbuka'), { kode: 'hijab' });
         const b = await jadiBlob(r.kanvas, .92); if (!aktif()) return;

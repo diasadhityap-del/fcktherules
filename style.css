@@ -1647,7 +1647,7 @@ body:has(.page.active > .back-btn) .toast.show { top:72px; }
     #detail .det-pilihan { max-width:none; }
 }
 
-/* ---------- tombol coba di badanmu (coba.js) ---------- */
+/* ---------- tombol coba di badanmu (folder coba-foto) ---------- */
 #sizeArea .btn-coba { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; max-width:360px; min-height:50px; margin:14px 0 0; padding:12px 20px; border:2px solid var(--ink); border-radius:99px; background:var(--sun); color:var(--ink); box-shadow:none; font:700 15px/1.2 var(--font-ui); letter-spacing:0; text-transform:none; }
 @media (max-width:600px) { #sizeArea .btn-coba { max-width:none; } }
 
