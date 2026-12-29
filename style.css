@@ -1610,7 +1610,7 @@ body:has(.page.active > .back-btn) .toast.show { top:72px; }
 
 /* ---------- halaman produk ---------- */
 .det-foto { position:relative; min-width:0; }
-.det-hitung { position:absolute; left:calc(84% - 12px); transform:translateX(-100%); bottom:18px; padding:5px 11px; border-radius:99px; background:rgba(17,17,17,.78); color:#fff; font-size:12px; font-weight:600; pointer-events:none; }
+.det-hitung { position:absolute; left:calc(84% - 12px + var(--foto-x, 0px)); transition:left .25s ease; transform:translateX(-100%); bottom:18px; padding:5px 11px; border-radius:99px; background:rgba(17,17,17,.78); color:#fff; font-size:12px; font-weight:600; pointer-events:none; }
 .det-dp { margin:4px 0 0; font-size:14px; font-weight:600; }
 .det-info { margin-top:18px; font-size:13.5px; }
 .det-info li:first-child { font-weight:400; }
@@ -1648,8 +1648,14 @@ body:has(.page.active > .back-btn) .toast.show { top:72px; }
 }
 
 /* ---------- tombol coba di badanmu (folder coba-foto) ---------- */
-#sizeArea .btn-coba { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; max-width:360px; min-height:50px; margin:14px 0 0; padding:12px 20px; border:2px solid var(--ink); border-radius:99px; background:var(--sun); color:var(--ink); box-shadow:none; font:700 15px/1.2 var(--font-ui); letter-spacing:0; text-transform:none; }
-@media (max-width:600px) { #sizeArea .btn-coba { max-width:none; } }
+.det-foto .btn-coba, .det-foto .btn-coba:hover { position:absolute; left:calc(12px + var(--foto-x, 0px)); bottom:18px; display:inline-flex; align-items:center; gap:7px; width:auto; min-height:36px; margin:0; padding:0 14px 0 12px; border:1.5px solid var(--ink); border-radius:99px; background:#fff; color:var(--ink); box-shadow:none; font:600 13px/1 var(--font-ui); letter-spacing:0; text-transform:none; white-space:nowrap; transform:none; transition:left .25s ease, background-color .2s ease, color .2s ease; }
+.det-foto .btn-coba::after { content:''; position:absolute; inset:-7px; }   /* bidang sentuh lebih besar dari gambarnya */
+.det-foto .btn-coba:active, .det-foto .btn-coba:focus-visible { background:var(--ink); color:#fff; }
+.det-foto .btn-coba[hidden] { display:none; }
+@media (min-width:601px) {   /* fotonya lebih tinggi dan alamat web tercetak di bawah, jadi tombolnya di atas */
+    .det-foto .btn-coba, .det-foto .btn-coba:hover { top:18px; bottom:auto; left:calc(18px + var(--foto-x, 0px)); min-height:42px; padding:0 18px 0 16px; font-size:14px; }
+    .det-foto .btn-coba:hover { background:var(--ink); color:#fff; }
+}
 
 /* ---------- panduan ukuran: tab Tabel dan Cari ukuran (isinya di ukuran.js) ---------- */
 #sizeModal { padding-bottom:calc(20px + var(--papan-ketik, 0px)); }

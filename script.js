@@ -1280,8 +1280,12 @@ function hitungFoto() {
     if (i < 0) i = f.length - 1;
     el.hidden = f.length < 2;
     el.innerText = `${i + 1}/${f.length}`;
+    // jarak foto yang sedang dilihat dari tepi kiri, supaya hitungan dan tombol coba tetap di atas fotonya
+    const kiri = f[i] ? f[i].offsetLeft - s.offsetLeft : 0, henti = kiri - (s.clientWidth - (f[i]?.offsetWidth || 0)) / 2;
+    s.parentElement.style.setProperty('--foto-x', Math.round(kiri - Math.min(Math.max(henti, 0), s.scrollWidth - s.clientWidth)) + 'px');
 }
 document.getElementById('detImgs')?.addEventListener('scroll', hitungFoto, { passive: true });
+window.addEventListener('resize', hitungFoto);
 
 // Pilihan yang sudah lengkap diulang tepat di atas tombol beli, dengan harga akhirnya (tambahan ikut dihitung).
 function tampilPilihan() {
@@ -1366,9 +1370,21 @@ async function cobaBadan() {
     } catch (e) { console.warn('coba:', e); triggerAlert('BELUM BISA DIBUKA. PERIKSA INTERNETMU.'); }
 }
 window.cobaBadan = cobaBadan;
+// Tombolnya menempel di foto produk. Dibuat sekali, lalu hanya muncul untuk produk yang bisa dicoba.
+function tampilTombolCoba(p) {
+    const foto = document.querySelector('#detail .det-foto');
+    if (!foto) return;
+    let b = foto.querySelector('.btn-coba');
+    if (!b) {
+        foto.insertAdjacentHTML('beforeend', `<button type="button" class="btn-coba" onclick="cobaBadan()"><i class="fas fa-camera" aria-hidden="true"></i>Coba di badanmu</button>`);
+        b = foto.lastElementChild;
+    }
+    b.hidden = !bisaDicoba(p);
+}
 
 // Pilihan warna & ukuran (+ info stok). Dipanggil saat buka detail, saat pilih opsi, dan saat stok berubah realtime.
 function renderVarianOptions(p, selectedColor) {
+    tampilTombolCoba(p);
     if (p.acc) {   // aksesoris: tanpa pilihan warna/ukuran, hanya info stok
         const ca = document.getElementById('colorArea'); if (ca) ca.innerHTML = '';
         const sa = document.getElementById('sizeArea'); if (sa) sa.innerHTML = `<div class="stok-info" id="stokInfo"></div>`;
@@ -1401,7 +1417,6 @@ function renderVarianOptions(p, selectedColor) {
         sHTML += `<div class="${cart.size === sz && ok ? 'active' : ''} ${ok ? '' : 'disabled'}" ${pil(cart.size === sz, ok)} onclick="${ok ? `selOpt('size','${sz}',this)` : ''}">${sz}</div>`;
     });
     sHTML += `</div><div class="stok-info" id="stokInfo"></div>`;
-    if (bisaDicoba(p)) sHTML += `<button type="button" class="btn-coba" onclick="cobaBadan()"><i class="fas fa-camera" aria-hidden="true"></i>Coba di badanmu</button>`;
     if ((p.addons || []).length) {
         const dipilih = (cart.prod && cart.prod.id === p.id) ? (cart.addons || []) : [];
         sHTML += `<div class="section-label" style="margin-top:22px">TAMBAHAN (OPSIONAL)</div><div class="option-box addon-box">` +
