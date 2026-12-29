@@ -52,6 +52,8 @@ const live = env => env.KIRIM_MODE === 'live';
    hanya /v2/rates yang berhasil dengan kunci asli yang memotong jatah, dan jatahnya penuh lagi tiap tanggal 1 (WIB). */
 export const hitungTarif = { n: 0 };
 export const hitungJatah = path => { if (path.startsWith('/v2/rates')) hitungTarif.n++; };
+// Hitungan baru mulai 29 Des 2026 malam. Dashboard api.co.id saat itu menunjukkan 41 cek tarif, satu di antaranya sudah tercatat di sini.
+export const AWAL_TARIF = { '2026-12': 40 };
 const bulanWib = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 7);
 export async function simpanHitungan(env, { commit, wUpdate }) {
   const n = hitungTarif.n; if (!n) return;
@@ -91,7 +93,8 @@ export async function kirim(env, jalur, req, { HttpError, getDocRaw, commit, wUp
   const mode = live(env) ? 'live' : 'uji';
   if (jalur === '/kirim/pemakaian') {                                               // hanya membaca, tidak memotong jatah atau saldo
     const bulan = bulanWib(), [x, s] = await Promise.all([getDocRaw(env, 'kirimApi/_pakai_' + bulan), env.APICOID_KEY && live(env) ? panggil(env, 'GET', '/v1/balance').catch(() => null) : null]);
-    return { bulan, n: (x ? Number(x.data.n) || 0 : 0) + hitungTarif.n, sejak: (x && x.createTime) || null, waktu: (x && Number(x.data.waktu)) || null, saldo: s ? Number(s.balance) || 0 : null };
+    const awal = AWAL_TARIF[bulan] || 0;
+    return { bulan, n: awal + (x ? Number(x.data.n) || 0 : 0) + hitungTarif.n, awal, sejak: (x && x.createTime) || null, waktu: (x && Number(x.data.waktu)) || null, saldo: s ? Number(s.balance) || 0 : null };
   }
   if (!(live(env) ? env.APICOID_KEY : env.APICOID_TEST_KEY)) throw new HttpError(503, `Kunci api.co.id mode ${mode} belum dipasang di GitHub Secrets.`);
   const b = await req.json().catch(() => ({}));

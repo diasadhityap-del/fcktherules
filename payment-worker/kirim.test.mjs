@@ -2,7 +2,7 @@
 // Jalankan: cd payment-worker && node --test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { kirim, hitungTarif, simpanHitungan } from './kirim.js';
+import { kirim, hitungTarif, simpanHitungan, AWAL_TARIF } from './kirim.js';
 import worker from './worker.js';
 
 class HttpError extends Error { constructor(status, m) { super(m); this.status = status; } }
@@ -123,7 +123,7 @@ test('pemakaian ongkir: hanya /v2/rates berhasil mode asli yang dihitung, lalu d
   assert.equal(hitungTarif.n, 0); assert.match(tulis[0].path, /^kirimApi\/_pakai_\d{4}-\d{2}$/); assert.deepEqual(tulis[0].o, { increment: { n: 3 } });
   hitungTarif.n = 2; await simpanHitungan(env, { ...alat, commit: async () => { throw new Error('putus'); } }); assert.equal(hitungTarif.n, 2);
   const bulan = tulis[0].path.slice(-7); db.set('kirimApi/_pakai_' + bulan, { n: 40, waktu: 5 });
-  assert.deepEqual(await minta('pemakaian'), { bulan, n: 42, sejak: null, waktu: 5, saldo: 50000 });
+  assert.deepEqual(await minta('pemakaian'), { bulan, n: 42 + (AWAL_TARIF[bulan] || 0), awal: AWAL_TARIF[bulan] || 0, sejak: null, waktu: 5, saldo: 50000 });
   hitungTarif.n = 0;
 });
 test('pemakaian ongkir: bukan admin ditolak', async () => { await assert.rejects(minta('pemakaian', {}, env, await token({ email: 'b@tes' })), { status: 403 }); });
