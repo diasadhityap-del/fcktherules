@@ -25,16 +25,15 @@ h1 { margin:0; font-size:24px; line-height:1.2; letter-spacing:-.02em; } p { mar
 </main>
 <script type="module">
 import { bukaCobaFoto } from '/coba-foto.js';
-const A = 'https://res.cloudinary.com/dfbxrouwf/image/upload/', PENUH = 'c_pad,w_500,h_500,b_white,f_jpg,q_90/', BINGKAI = 'c_crop,g_center,w_0.92,h_0.6/' + PENUH;
+const A = 'https://res.cloudinary.com/dfbxrouwf/image/upload/', BINGKAI = 'c_crop,g_center,w_0.92,h_0.6/c_pad,w_500,h_500,b_white,f_jpg,q_90/';
 const PRODUK = [
-    { nama: 'Sweet Chaos', tautan: 'https://fucktherules.my.id/sweet-chaos/', warna: { White: BINGKAI + 'v1794884256/ycchb115y7wbatr1qxpa.png', Black: BINGKAI + 'v1794884257/gk3gi5rngi8n6uaoxnby.png' } },
-    { nama: 'City Series Sleman', tautan: 'https://fucktherules.my.id/', warna: { Black: PENUH + 'v1790928003/l1u3aazkdw8bdksj5p6g.png', White: PENUH + 'v1790928005/wnlfpca4mbjbmdjmubda.png' } }
+    { nama: 'Sweet Chaos', tautan: 'https://fucktherules.my.id/sweet-chaos/', warna: { White: BINGKAI + 'v1794884256/ycchb115y7wbatr1qxpa.png', Black: BINGKAI + 'v1794884257/gk3gi5rngi8n6uaoxnby.png' } }
 ];
 const HEX = { White: '#fff', Black: '#111' }, kunci = new URLSearchParams(location.search).get('k') || '', $ = i => document.getElementById(i);
 let p = PRODUK[0], w = 'Black';
 function gambar() {
     $('gambar').src = A + p.warna[w]; $('gambar').alt = p.nama + ' ' + w;
-    for (const [id, daftar, aktif, pilih] of [['produk', PRODUK.map(x => x.nama), p.nama, n => p = PRODUK.find(x => x.nama === n)], ['warna', Object.keys(p.warna), w, n => w = n]]) {
+    for (const [id, daftar, aktif, pilih] of [['produk', PRODUK.length > 1 ? PRODUK.map(x => x.nama) : [], p.nama, n => p = PRODUK.find(x => x.nama === n)], ['warna', Object.keys(p.warna), w, n => w = n]]) {
         $(id).textContent = ''; for (const n of daftar) { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.setAttribute('aria-pressed', n === aktif); b.onclick = () => { pilih(n); gambar(); }; $(id).append(b); }
     }
 }
