@@ -1,0 +1,81 @@
+/* Tema LAPANG: foto selebar layar, latar putih, produk tanpa kotak, nama raksasa di paling bawah. */
+:root { --bg:#fff; --paper:#f4f4f4; --ink:#111; --aksen:#111; --r:0; --r-lg:0; --font-display:'Inter Tight',-apple-system,sans-serif; --font-ui:'Inter Tight',-apple-system,sans-serif; --muted:#666; --tepi:20px; }
+@media (min-width:900px) { :root { --tepi:32px; --mast-h:72px; } }
+body { font-size:15px; letter-spacing:-.005em; }
+h1, h2, h3, .sec-title, .page-title, .mast .logo { font-family:var(--font-display); font-weight:700; letter-spacing:-.03em; }
+.mast .logo { font-size:18px; letter-spacing:-.03em; }
+.badge { border-radius:0; }
+
+/* pembuka: banner dari admin dibuat selebar layar */
+html:not(.mast-ringkas):has(#home.active) .mast { background:transparent; color:#fff; }
+html:not(.mast-ringkas):has(#home.active) .mast .logo { visibility:hidden; }
+html:has(#home.active) #barAtas { position:absolute; left:0; right:0; z-index:4; color:#fff; pointer-events:none; }
+#home .banner-wrap { max-width:none; padding:0; margin:0; }
+#home .banner-slider { border-radius:0; background:#111; height:clamp(600px,92svh,790px); margin:0; position:relative; overflow:hidden; color:#fff; }
+#home .banner-slider > :first-child, #home .banner-slide, #home .banner-foto { height:100%; }
+#home .banner-slide img, .pentas .tokoh { width:100%; height:100%; object-fit:cover; object-position:50% 40%; display:block; }
+#home .pentas .tokoh.potong { object-fit:contain; background:#dedede; }
+#home .banner-slide::after, .pentas::after { content:''; position:absolute; inset:0; background:linear-gradient(rgba(0,0,0,.42) 0%,rgba(0,0,0,.05) 26%,rgba(0,0,0,.12) 52%,rgba(0,0,0,.6) 78%,rgba(0,0,0,.72) 100%); pointer-events:none; }
+.merek { position:absolute; left:0; right:0; bottom:168px; z-index:2; text-align:center; font-weight:700; font-size:12.8vw; line-height:1; letter-spacing:-.04em; text-indent:-.04em; pointer-events:none; }
+#home .banner-content { left:20px; right:64px; bottom:26px; }
+#home .banner-content h3 { font-size:17px; font-weight:700; letter-spacing:-.01em; text-shadow:none; margin:0 0 3px; line-height:1.3; }
+#home .banner-content p { font-size:14.5px; text-shadow:none; margin:0 0 14px; line-height:1.4; opacity:1; }
+#home .banner-content a { font-size:14.5px; letter-spacing:0; border:1px solid #fff; padding:10px 17px; }
+#home .banner-dots { right:20px; bottom:40px; }
+
+#home .home-sec { padding-top:52px; }
+#home .sec-title { font-size:clamp(17px,1.7vw,24px); letter-spacing:-.02em; margin:0; line-height:1.3; }
+.page-title { font-size:clamp(30px,4vw,52px); }
+.products { grid-template-columns:repeat(2,minmax(0,1fr)); gap:34px 12px; }
+.card-media { background:none; aspect-ratio:1/1.12; }
+.card-media > img { width:100%; height:100%; object-fit:cover; }
+.card-media.potong img { width:100%; }
+.potong[data-p="scraf"] img { width:72%; }
+.badge { top:0; left:0; color:var(--muted); }
+.card-media .badge { position:static; display:block; margin:0; }
+.card-media { display:flex; flex-direction:column; }
+.card-media > img { flex:1; min-height:0; }
+.card-media.potong { justify-content:flex-start; align-items:stretch; }
+.card-media.potong > img { margin:auto; flex:none; }
+.card h3, .card h3 a { font-size:15px; font-weight:600; }
+.card .price { color:var(--muted); font-size:14.5px; }
+
+#homeJurnalBody { display:grid; grid-template-columns:1fr 1fr; gap:28px 12px; }
+#homeJurnalBody > * { display:flex; flex-direction:column; gap:10px; border:0; padding:0; margin:0; align-items:stretch; }
+#homeJurnalBody > :nth-child(5) { display:none; }
+#homeJurnalBody h3 { font-size:15px; font-weight:600; letter-spacing:-.01em; line-height:1.3; margin:0; }
+#homeJurnalBody .meta, #homeJurnalBody p, #homeJurnalBody .more-link { display:none; }
+#homeJurnalBody .row-thumb { order:-1; align-self:stretch; }
+#homeJurnalBody .cover, #homeJurnalBody .row-thumb .cover { aspect-ratio:169/214; min-height:0; }
+
+.cek { text-align:center; padding:96px var(--tepi) 0; }
+.cek h2 { font-size:clamp(23px,2.6vw,34px); letter-spacing:-.035em; margin:0; }
+.cek p { color:var(--muted); margin:4px 0 18px; }
+.cek form { display:flex; height:48px; max-width:470px; margin:0 auto; border:1px solid #111; }
+.cek input { flex:1; min-width:0; height:100%; border:0; margin:0; padding:0 14px; border-radius:0; background:none; }
+.cek button { width:auto; height:100%; padding:0 18px; border:0; border-radius:0; background:#111; color:#fff; white-space:nowrap; }
+
+.panggung { background:#fff; }
+#detail .det-name { font-size:26px; font-weight:700; text-transform:uppercase; letter-spacing:-.04em; text-align:center; line-height:1.1; margin-top:22px; }
+.det-price, .det-dp { text-align:center; }
+.det-price { font-size:16px; font-weight:400; color:#444; }
+#detail .section-label { justify-content:center; gap:14px; text-align:center; }
+#colorArea .option-box, #sizeArea .option-box:not(.addon-box) { display:flex; flex-wrap:wrap; justify-content:center; gap:4px; }
+#colorArea .option-box div, #sizeArea .option-box:not(.addon-box) div { width:auto; min-width:46px; padding:11px 14px; border:1px solid transparent; background:none; font-weight:500; }
+#colorArea .option-box div:nth-child(n).active, #sizeArea .option-box:not(.addon-box) div:nth-child(n).active, #colorArea .option-box div:nth-child(n).active:hover, #sizeArea .option-box:not(.addon-box) div:nth-child(n).active:hover { background:none !important; color:#111 !important; }
+#detail .kurang .option-box:not(.addon-box) > div:not(.disabled) { border-color:var(--danger); }
+.btn-main, .btn-container button { border-radius:0; }
+
+.foot { margin-top:78px; padding:0 0 12px; text-align:center; }
+.foot-in { display:block !important; }
+.footer-slogan { display:none; }
+.footer-socials { justify-content:center; }
+.foot-cols { justify-content:center; text-align:left; margin-top:30px; }
+.foot-powered { margin-inline:auto; }
+.foot::after { content:'FVCKTHERULES'; display:block; font-weight:700; font-size:13.2vw; letter-spacing:-.04em; text-indent:-.04em; line-height:.95; margin-top:34px; white-space:nowrap; overflow:hidden; }
+@media (min-width:900px) {
+    .merek { bottom:70px; font-size:11vw; }
+    #home .banner-content { left:32px; bottom:32px; }
+    .products { grid-template-columns:repeat(4,minmax(0,1fr)); gap:40px 16px; }
+    #homeJurnalBody { grid-template-columns:repeat(4,1fr); gap:16px; }
+}

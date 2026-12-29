@@ -45,10 +45,69 @@
     <meta http-equiv="Content-Security-Policy" content="upgrade-insecure-requests">
 
     <link rel="manifest" href="/manifest.json">
+    <!-- Tema web (Default, Warna, Angin, Lapang). Pilihan admin ada di settings/tema {aktif} di Firestore toko.
+         Tidak terbaca atau kosong = Default, yaitu tampilan style.css yang biasa. -->
+    <script>
+    (function () {
+        var D = document, H = D.documentElement, DAFTAR = ['default', 'warna', 'angin', 'lapang'], V = '1', G = 'https://fonts.googleapis.com/css2?display=swap&family=';
+        var HURUF = { warna: 'Onest:wght@400;500;600;700&family=Big+Shoulders+Display:wght@800;900', angin: 'Ysabeau:ital,wght@0,300;0,500;0,600;1,300', lapang: 'Inter+Tight:wght@400;500;600;700' };
+        function sah(t) { return DAFTAR.indexOf(t) >= 0 ? t : 'default'; }
+        function baca(s, k) { try { return s.getItem(k); } catch (e) { return null; } }
+        function simpan(t) { try { localStorage.setItem('tema', t); return localStorage.getItem('tema') === t; } catch (e) { return false; } }
+        var url = new URL(location.href), minta = url.searchParams.get('tema'), contoh = null;
+        if (minta) {   // ?tema=warna dari tombol "Lihat dulu" di admin, berlaku di tab itu saja
+            try { if (minta === 'tutup') sessionStorage.removeItem('temaContoh'); else sessionStorage.setItem('temaContoh', sah(minta)); } catch (e) { }
+            url.searchParams.delete('tema'); history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+        }
+        contoh = baca(sessionStorage, 'temaContoh') || (minta && minta !== 'tutup' ? sah(minta) : null);
+        var lama = baca(localStorage, 'tema'), kini = sah(contoh || lama);
+        H.dataset.tema = kini;
+        function gaya(t) { return [G + HURUF[t], '/tema/dasar.css?v=' + V, '/tema/' + t + '.css?v=' + V]; }
+        if (kini !== 'default') {
+            D.write('<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">' + gaya(kini).map(function (h) { return '<link rel="stylesheet" href="' + h + '">'; }).join('')
+                + '<script defer src="/tema/tema.js?v=' + V + '"><\/script><!' + '-- gaya bawaan dilewati:');   // komentar ini ditutup sesudah tautan style.css
+        }
+        if (contoh) return;
+
+        // Tanya tema yang sedang dipakai. Kunjungan pertama menunggu jawabannya di balik layar muat, paling lama 1,2 detik.
+        var tunggu = !lama && kini === 'default';
+        function lepas() { tunggu = false; H.classList.remove('tema-tunggu'); }
+        if (tunggu) { H.classList.add('tema-tunggu'); D.write('<style>html.tema-tunggu .loader.hide{opacity:1!important;visibility:visible!important;transform:none!important;pointer-events:auto!important}</style>'); setTimeout(lepas, 1200); }
+        fetch('https://firestore.googleapis.com/v1/projects/fvcktherules-store/databases/(default)/documents/settings/tema?key=AIzaSyCVL_C4opQiKC6fNG_Rw4l-519rQZICH58')
+            .then(function (r) { if (r.status === 404) return {}; if (!r.ok) throw 0; return r.json(); })
+            .then(function (d) {
+                var baru = sah(d.fields && d.fields.aktif && d.fields.aktif.stringValue), boleh = simpan(baru);
+                if (baru === kini) return lepas();
+                var tirai = D.getElementById('loader'), tertutup = tunggu || !tirai || !tirai.classList.contains('hide');
+                if (!tertutup) return;   // halaman sudah dipakai pengunjung: tema baru muncul di kunjungan berikutnya
+                if (kini !== 'default') { if (boleh) location.reload(); return; }
+                ganti(baru);
+            }).catch(lepas);
+
+        // Default ke tema lain tanpa memuat ulang: gaya baru dipasang dulu, gaya bawaan dilepas setelah semuanya siap
+        function ganti(t) {
+            var asli = [].slice.call(D.querySelectorAll('link[rel=stylesheet]')).filter(function (l) { return /\/style\.css|family=Inter:/.test(l.href); }), sisa = 3, gagal = false;
+            var baru = gaya(t).map(function (h, i) {
+                var l = D.createElement('link'); l.rel = 'stylesheet'; l.media = 'not all'; l.href = h;
+                l.onload = function () { selesai(); }; l.onerror = function () { if (i) gagal = true; selesai(); };
+                D.head.appendChild(l); return l;
+            });
+            function selesai() {
+                if (--sisa) return;
+                if (gagal) { baru.forEach(function (l) { l.remove(); }); return lepas(); }
+                H.dataset.tema = t;
+                baru.forEach(function (l) { l.media = 'all'; }); asli.forEach(function (l) { l.remove(); });
+                var s = D.createElement('script'); s.src = '/tema/tema.js?v=' + V; s.onload = s.onerror = lepas; D.head.appendChild(s);
+                window.dispatchEvent(new Event('tema-ganti'));
+            }
+        }
+    })();
+    </script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
     <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Gaegu:wght@400;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/style.css?v=pc38">
+    <!-- akhir gaya bawaan -->
 </head>
 <body>
 <noscript><p style="padding:24px;font-family:Arial,sans-serif">FvcktheRules — Soccer culture. Street attitude. Born to Disobey. Aktifkan JavaScript untuk membuka toko.</p></noscript>
