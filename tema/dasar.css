@@ -757,6 +757,8 @@ body:has(.page.active > .back-btn) .toast.show { top:72px; }
 .steps span.on { display:flex; align-items:center; gap:6px; width:auto; padding:0 12px; border:1.5px solid var(--ink); background:var(--ink); color:#fff; font-size:12.5px; text-transform:lowercase; }
 .steps i { width:8px; }
 }
+.steps span:not(.on) { color:var(--muted); }
+.steps span.on { opacity:1; }
 .det-foto { position:relative; min-width:0; }
 .det-hitung { position:absolute; left:calc(84% - 12px + var(--foto-x, 0px)); transition:left .25s ease; transform:translateX(-100%); bottom:18px; padding:5px 11px; border-radius:99px; background:rgba(17,17,17,.78); color:#fff; font-size:12px; font-weight:600; pointer-events:none; }
 .det-dp { margin:4px 0 0; font-size:14px; font-weight:600; }
