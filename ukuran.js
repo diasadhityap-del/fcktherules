@@ -2,36 +2,36 @@
    Di sini hanya tampilannya. Hitungannya hitungUkuran() di script.js, memakai tabel ukuran dari admin.
    Tinggi dan berat hanya disimpan di HP pembeli, tidak pernah dikirim. */
 const css = new Promise(ok => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('ukuran.css?v=1', import.meta.url).href; l.onload = l.onerror = ok; document.head.append(l); });
-const PX = 10;   // lebar satu angka di meteran
-const PITA = { t: { nama: 'Tinggi badan', satuan: 'cm', min: 140, maks: 200, awal: 165, tulis: 10 }, b: { nama: 'Berat badan', satuan: 'kg', min: 35, maks: 130, awal: 60, tulis: 5 } };
+const KOLOM = { t: { nama: 'Tinggi', satuan: 'cm', min: 130, maks: 210, kosong: '000' }, b: { nama: 'Berat', satuan: 'kg', min: 30, maks: 200, kosong: '00' } };
 const ALASAN = {
     tinggi: 'Naik ukuran karena badanmu tinggi, supaya panjangnya cukup.',
     ketat: 'Ini ukuran terbesar kami dan akan pas sekali di badan.',
     mentok: 'Ini sudah ukuran terbesar kami.',
     besar: 'Potongan kaos ini memang besar, jadi jatuhnya longgar.'
 };
-const $ = s => dlg.querySelector(s);
+const $ = s => dlg.querySelector(s), kolom = k => $(`[data-kolom="${k}"]`);
 const tenang = matchMedia('(prefers-reduced-motion: reduce)');
-let dlg = null, opsi = null, badan = {}, pita = {}, hurufTampil = '', kenaTampil = null, tindakan = null;
+let dlg = null, opsi = null, badan = {}, hurufTampil = '', kenaTampil = null, tindakan = null;
 
 function buatDialog() {
     dlg = document.createElement('dialog');
     dlg.className = 'uk'; dlg.setAttribute('aria-labelledby', 'ukJudul');
     dlg.innerHTML = `<div class="uk-isi">
         <button type="button" class="modal-x" data-tutup aria-label="Tutup"><i class="fas fa-times"></i></button>
-        <h3 class="modal-title" id="ukJudul">Ukuranmu berapa?</h3>
-        <div class="uk-lapangan" aria-hidden="true"><div class="uk-huruf"></div><svg class="uk-pemain" viewBox="0 0 640 370"><use href="/tekel.svg#badan"/><use class="uk-tanah" href="/tekel.svg#tanah"/></svg></div>
-        ${Object.entries(PITA).map(([k, p]) => `<div class="uk-ukur" data-pita="${k}">
-            <label><span>${p.nama}</span><span class="uk-angka"><input type="text" inputmode="numeric" maxlength="3" autocomplete="off" placeholder="…" aria-label="${p.nama} dalam ${p.satuan}">${p.satuan}</span></label>
-            <div class="uk-jendela"><div class="uk-pita" tabindex="-1" aria-hidden="true"><div class="uk-skala" style="width:${(p.maks - p.min) * PX + 2}px">${Array.from({ length: (p.maks - p.min) / p.tulis + 1 }, (_, i) => `<i style="left:${i * p.tulis * PX}px">${p.min + i * p.tulis}</i>`).join('')}</div></div></div>
-        </div>`).join('')}
-        <div class="uk-gaya" role="group" aria-label="Suka kaos yang seperti apa"><button type="button" data-longgar="0">Pas di badan</button><button type="button" data-longgar="1">Agak longgar</button></div>
-        <p class="uk-hasil" role="status"></p>
-        <button type="button" class="btn-main uk-pakai"></button>
-        <p class="uk-catatan">Ini perkiraan. Kalau ragu, cek <button type="button" class="link-btn" data-tabel>tabel ukuran</button></p>
+        <div class="uk-atas">
+            <h3 class="modal-title" id="ukJudul">Ukuranmu berapa?</h3>
+            <div class="uk-lapangan" aria-hidden="true"><div class="uk-huruf"></div><svg class="uk-pemain" viewBox="0 0 640 370"><use href="/tekel.svg#badan"/><use class="uk-tanah" href="/tekel.svg#tanah"/></svg></div>
+        </div>
+        <div class="uk-papan">${Object.entries(KOLOM).map(([k, p]) => `<label><span>${p.nama}</span><span class="uk-angka"><input type="text" inputmode="numeric" maxlength="3" autocomplete="off" enterkeyhint="${k === 't' ? 'next' : 'done'}" placeholder="${p.kosong}" data-kolom="${k}" aria-label="${p.nama} badan dalam ${p.satuan}">${p.satuan}</span></label>`).join('')}</div>
+        <div class="uk-bawah">
+            <div class="uk-gaya" role="group" aria-label="Suka kaos yang seperti apa"><button type="button" data-longgar="0">Pas di badan</button><button type="button" data-longgar="1">Agak longgar</button></div>
+            <p class="uk-hasil" role="status"></p>
+            <button type="button" class="btn-main uk-pakai"></button>
+            <p class="uk-catatan">Ini perkiraan. Kalau ragu, cek <button type="button" class="link-btn" data-tabel>tabel ukuran</button></p>
+        </div>
     </div>`;
     document.body.append(dlg);
-    for (const k in PITA) pita[k] = pasangPita(k, $(`[data-pita="${k}"]`));
+    for (const k in KOLOM) pasangKolom(k);
     $('.uk-gaya').onclick = e => { const g = e.target.closest('[data-longgar]'); if (g) { badan.longgar = g.dataset.longgar === '1'; gambar(); } };
     $('.uk-pakai').onclick = () => tindakan && tindakan();
     $('[data-tutup]').onclick = tutup;
@@ -39,56 +39,32 @@ function buatDialog() {
     dlg.addEventListener('click', e => { if (e.target === dlg) tutup(); });   // ketuk di luar kartu
     window.addEventListener('popstate', () => dlg.open && tutup());
     document.addEventListener('tabel-ukuran', () => dlg.open && gambar());    // angka dari admin berubah atau baru datang
+    // Keyboard HP menutupi bagian bawah layar: kartu dinaikkan supaya kolom dan hasilnya tetap terlihat.
+    const v = window.visualViewport;
+    const naik = () => { const k = Math.max(0, innerHeight - v.height - v.offsetTop); dlg.style.setProperty('--papan-ketik', `${k > 80 ? Math.round(k) : 0}px`); dlg.classList.toggle('mengetik', k > 80); };
+    if (v) { v.addEventListener('resize', naik); v.addEventListener('scroll', naik); naik(); }
 }
 function tutup() { if (dlg.close) dlg.close(); else dlg.removeAttribute('open'); }
 
-/* Meteran yang digeser. Angkanya juga bisa diketik. Nilai baru ada setelah pembeli menyentuhnya,
-   supaya tidak ada saran ukuran dari angka yang bukan miliknya. */
-function pasangPita(k, el) {
-    const { min, maks, awal } = PITA[k], jalur = el.querySelector('.uk-pita'), input = el.querySelector('input');
-    const jepit = v => Math.min(maks, Math.max(min, v)), ke = v => { jalur.scrollLeft = (v - min) * PX; };
-    let disentuh = false, tahan = null, digeser = false, diam = 0;
-    const isi = v => { if (badan[k] === v) return; badan[k] = v; if (document.activeElement !== input) input.value = v; gambar(); };
-    const mulai = () => { disentuh = true; if (document.activeElement === input) input.blur(); };
-
-    jalur.addEventListener('touchstart', mulai, { passive: true });
-    jalur.addEventListener('wheel', mulai, { passive: true });
-    jalur.addEventListener('scroll', () => {
-        if (!disentuh) return;
-        isi(jepit(Math.round(jalur.scrollLeft / PX) + min));
-        clearTimeout(diam); diam = setTimeout(() => { if (!tahan && disentuh) ke(badan[k]); }, 160);   // berhenti tepat di garis
-    }, { passive: true });
-    jalur.addEventListener('pointerdown', e => {   // di HP geserannya bawaan browser, mouse dibantu di sini
-        digeser = false;
-        if (e.pointerType !== 'mouse' || e.button) return;
-        mulai(); tahan = { x: e.clientX, s: jalur.scrollLeft }; jalur.setPointerCapture(e.pointerId);
+const lebar = k => { const el = kolom(k); el.style.width = `${(el.value || el.placeholder).length + .08}ch`; };   // satuan menempel di angkanya
+const sah = (k, v) => v >= KOLOM[k].min && v <= KOLOM[k].maks;
+function pasangKolom(k) {
+    const el = kolom(k);
+    el.addEventListener('focus', () => el.select());
+    el.addEventListener('input', () => {
+        el.value = el.value.replace(/[.,].*$/, '').replace(/\D/g, '');   // 65,5 dibaca 65
+        lebar(k);
+        const v = Number(el.value);
+        if (!sah(k, v)) return;   // belum selesai diketik
+        badan[k] = v; gambar();
+        if (k === 't' && !badan.b) kolom('b').focus();
     });
-    jalur.addEventListener('pointermove', e => { if (!tahan) return; const d = e.clientX - tahan.x; if (Math.abs(d) > 4) digeser = true; if (digeser) jalur.scrollLeft = tahan.s - d; });
-    const lepas = () => { if (!tahan) return; tahan = null; if (digeser) ke(badan[k] ?? awal); };
-    jalur.addEventListener('pointerup', lepas); jalur.addEventListener('pointercancel', lepas);
-    jalur.addEventListener('click', e => {   // ketuk satu garis = pilih angka itu
-        if (digeser) return;
-        const r = jalur.getBoundingClientRect(), v = jepit(Math.round((jalur.scrollLeft + e.clientX - r.left - r.width / 2) / PX) + min);
-        disentuh = true; isi(v); input.value = v;
-        jalur.scrollTo({ left: (v - min) * PX, behavior: tenang.matches ? 'auto' : 'smooth' });
+    el.addEventListener('blur', () => { const v = Number(el.value); badan[k] = sah(k, v) ? v : null; gambar(); });
+    el.addEventListener('keydown', e => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        if (k === 't') kolom('b').focus(); else el.blur();
     });
-    input.addEventListener('focus', () => { disentuh = false; input.select(); });
-    input.addEventListener('input', () => {
-        input.value = input.value.replace(/\D/g, '');
-        const v = Number(input.value);
-        if (v >= min && v <= maks) { ke(v); isi(v); }
-    });
-    input.addEventListener('blur', () => {
-        const v = Number(input.value);
-        if (v) { const j = jepit(v); ke(j); isi(j); }
-        input.value = badan[k] ?? '';
-    });
-    input.addEventListener('keydown', e => {
-        const d = { ArrowUp: 1, ArrowDown: -1 }[e.key];
-        if (d) { e.preventDefault(); const v = jepit((badan[k] ?? awal) + d); ke(v); isi(v); input.value = v; }
-        else if (e.key === 'Enter') input.blur();
-    });
-    return { siap() { disentuh = false; ke(badan[k] ?? awal); input.value = badan[k] ?? ''; } };
 }
 
 /* Lapangan: pemain meluncur sampai ukuran yang disarankan, hurufnya terpental, ukuran yang terlalu kecil terlewati. */
@@ -102,8 +78,8 @@ function gambarLapangan(tabel, i) {
     [...wadah.children].forEach((s, j) => {
         s.className = i === null ? '' : j < i ? 'lewat' : j === i ? 'kena' : '';
         if (j !== i) return;
-        const besar = Math.min(2.1, 74 / s.offsetWidth), x = s.offsetLeft, sisa = W - 14 - (x + s.offsetWidth * besar / 2);   // huruf besar tetap di dalam kartu
-        s.style.setProperty('--besar', besar); s.style.setProperty('--dx', `${Math.min(10, sisa)}px`);
+        const besar = Math.min(3.1, 96 / s.offsetWidth), x = s.offsetLeft, sisa = W - 14 - (x + s.offsetWidth * besar / 2);   // huruf besar tetap di dalam kartu
+        s.style.setProperty('--besar', besar); s.style.setProperty('--dx', `${Math.min(12, sisa)}px`);
     });
     const x = i === null ? W * .2 : i >= n ? W * 1.02 : wadah.children[i].offsetLeft - wadah.children[i].offsetWidth / 2 + 4;
     pemain.style.transform = `translateX(${Math.round(x - P * .94)}px)`;
@@ -117,11 +93,15 @@ function gambarLapangan(tabel, i) {
 function gambar() {
     const tabel = opsi.tabel(), hasil = $('.uk-hasil'), tombol = $('.uk-pakai');
     dlg.querySelectorAll('[data-longgar]').forEach(g => g.setAttribute('aria-pressed', (g.dataset.longgar === '1') === !!badan.longgar));
-    const kurang = Object.keys(PITA).filter(k => !badan[k]);
+    const kurang = Object.keys(KOLOM).filter(k => !badan[k]);
+    const salah = kurang.find(k => kolom(k).value && kolom(k) !== document.activeElement);
+    for (const k in KOLOM) kolom(k).toggleAttribute('aria-invalid', k === salah);
     const tulis = (teks, label, aksi) => { hasil.textContent = teks; tombol.textContent = label; tombol.disabled = !aksi; tindakan = aksi || null; };
     if (kurang.length || !tabel.length) {
         gambarLapangan(tabel, null);
-        return tulis('Geser meterannya atau ketik angkanya.', kurang.length === 2 ? 'Isi tinggi dan berat dulu' : `Tinggal isi ${kurang[0] === 't' ? 'tinggi' : 'berat'}`);
+        const c = KOLOM[salah];
+        return tulis(c ? `Cek lagi ${c.nama.toLowerCase()} badanmu. Isi angka ${c.min} sampai ${c.maks} ${c.satuan}.` : 'Ketik tinggi dan berat badanmu, ukurannya langsung keluar.',
+            kurang.length === 1 ? `Tinggal isi ${KOLOM[kurang[0]].nama.toLowerCase()}` : 'Isi tinggi dan berat dulu');
     }
     const h = opsi.hitung(badan, tabel);
     gambarLapangan(tabel, h.lewat ? tabel.length : h.i);
@@ -140,10 +120,11 @@ export async function bukaUkuran(o) {
     opsi = o; badan = { ...(o.badan || {}) };
     if (!dlg) buatDialog();
     if (dlg.open) return;
+    for (const k in KOLOM) { if (!sah(k, badan[k])) badan[k] = null; kolom(k).value = badan[k] ?? ''; lebar(k); }
     if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
     $('.uk-isi').scrollTop = 0; kenaTampil = undefined;
-    for (const k in pita) pita[k].siap();
     const p = $('.uk-pemain');   // masuk dari luar lapangan
     p.style.transition = 'none'; p.style.transform = 'translateX(-105%)'; p.getBoundingClientRect(); p.style.transition = '';
     gambar();
+    if (!badan.t) kolom('t').focus();
 }
