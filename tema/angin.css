@@ -59,7 +59,6 @@ html:has(#home.active .pentas) #barAtas { position:absolute; left:0; right:0; z-
 
 .panggung { background:linear-gradient(180deg,#9cccf6 0%,#cfe5f8 60%,#edf5fc 100%); aspect-ratio:390/450; }
 #detail .panggung img { width:98%; transform:rotate(7deg); }
-#detail .img-slider > img { background:#fff; }
 #detail .det-name { font-weight:300; font-size:clamp(60px,6vw,96px); letter-spacing:-.045em; }
 .det-price { font-size:23px; font-weight:500; }
 .option-box div { border:0; background:var(--paper); }
