@@ -23,7 +23,7 @@
 
 import { wfactory } from './wfactory.js';
 import { lacakResi } from './resi.js';
-import { kirim, cariJnt } from './kirim.js';
+import { kirim, cariJnt, hitungTarif, hitungJatah, simpanHitungan } from './kirim.js';
 
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
@@ -100,7 +100,7 @@ function dec(v) {
   return null;
 }
 const decFields = f => Object.fromEntries(Object.entries(f).map(([k, x]) => [k, dec(x)]));
-const toDoc = d => ({ id: d.name.split('/').pop(), updateTime: d.updateTime, data: decFields(d.fields || {}) });
+const toDoc = d => ({ id: d.name.split('/').pop(), updateTime: d.updateTime, createTime: d.createTime, data: decFields(d.fields || {}) });
 
 async function fsFetch(env, method, url, body) {
   const res = await fetch(url, {
@@ -503,7 +503,7 @@ const memoTarif = new Map(), ongkirIp = new Map();
 async function apiCoId(env, path) {
   const r = await fetch(APICOID + path, { headers: { 'x-api-co-id': env.APICOID_KEY, Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
   const d = await r.json().catch(() => ({}));
-  if (r.ok && d.is_success !== false) return d.data;
+  if (r.ok && d.is_success !== false) { hitungJatah(path); return d.data; }
   console.error('api.co.id', r.status, path.split('?')[0], String(d.message || '').slice(0, 200));
   throw new HttpError(r.status === 429 || r.status === 402 ? 503 : 502, r.status === 429 || r.status === 402 ? 'Jatah layanan ongkir habis.' : 'Layanan ongkir gangguan.');
 }
@@ -535,7 +535,7 @@ async function cekOngkir(env, b, ip) {
   return hasil;
 }
 
-export default {
+const layanan = {
   async scheduled(event, env) { await bersihkanPending(env); },
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
@@ -613,5 +613,17 @@ export default {
       if (status >= 500) console.error(e && e.stack || e);
       return json({ error: status >= 500 && !(e instanceof HttpError) ? 'Terjadi kesalahan di server.' : e.message }, status, cors);
     }
+  }
+};
+
+export default {
+  scheduled: layanan.scheduled,
+  async fetch(req, env, ctx) {
+    const r = await layanan.fetch(req, env, ctx);
+    if (hitungTarif.n && env.FIREBASE_SERVICE_ACCOUNT) {   // dicatat sesudah jawaban siap, pembeli tidak menunggu
+      const p = simpanHitungan(env, { commit, wUpdate });
+      if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p;
+    }
+    return r;
   }
 };

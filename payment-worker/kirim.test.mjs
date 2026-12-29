@@ -2,7 +2,7 @@
 // Jalankan: cd payment-worker && node --test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { kirim } from './kirim.js';
+import { kirim, hitungTarif, simpanHitungan } from './kirim.js';
 import worker from './worker.js';
 
 class HttpError extends Error { constructor(status, m) { super(m); this.status = status; } }
@@ -111,3 +111,19 @@ test('ubah alamat pengirim: yang baru dipakai walau alamat lama masih default, y
   assert.equal(list.length, 2); assert.equal((await minta('info')).alamat.id, 1);
   await assert.rejects(minta('alamat', { ...isi, alamat: 'x' }), { status: 400 });
 });
+test('pemakaian ongkir: hanya /v2/rates berhasil mode asli yang dihitung, lalu disimpan per bulan WIB', async () => {
+  hitungTarif.n = 0;
+  jawab = x => x.path.startsWith('/v2/rates') ? ok({ quote_id: 'q', rates: [{ courier_name: 'JNT Express', service_code: 'EZ', courier_code: 'jnt', total_price: 9000 }] }) : ok({ balance: 50000 });
+  const H = { id: 'o1', tujuan: '327302', gram: 250, cara: 'antar' };
+  await minta('hitung', H).catch(() => {}); const asli = hitungTarif.n;
+  await minta('hitung', H, { ...env, KIRIM_MODE: 'uji' }).catch(() => {}); assert.equal(hitungTarif.n, asli);
+  assert.equal(asli, tanya.filter(x => x.path.startsWith('/v2/rates') && x.key === 'live').length);
+  hitungTarif.n = 3; const tulis = [];
+  await simpanHitungan(env, { ...alat, commit: async (_, w) => tulis.push(...w) });
+  assert.equal(hitungTarif.n, 0); assert.match(tulis[0].path, /^kirimApi\/_pakai_\d{4}-\d{2}$/); assert.deepEqual(tulis[0].o, { increment: { n: 3 } });
+  hitungTarif.n = 2; await simpanHitungan(env, { ...alat, commit: async () => { throw new Error('putus'); } }); assert.equal(hitungTarif.n, 2);
+  const bulan = tulis[0].path.slice(-7); db.set('kirimApi/_pakai_' + bulan, { n: 40, waktu: 5 });
+  assert.deepEqual(await minta('pemakaian'), { bulan, n: 42, sejak: null, waktu: 5, saldo: 50000 });
+  hitungTarif.n = 0;
+});
+test('pemakaian ongkir: bukan admin ditolak', async () => { await assert.rejects(minta('pemakaian', {}, env, await token({ email: 'b@tes' })), { status: 403 }); });
