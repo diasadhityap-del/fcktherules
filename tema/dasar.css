@@ -957,6 +957,9 @@ input, textarea, select { font-size:16px; }
 #detail .img-slider img { aspect-ratio:1/1; border-radius:0; background:var(--paper); }
 .panggung { position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center; aspect-ratio:1/1.12; }
 #detail .panggung img { position:relative; width:86%; aspect-ratio:auto; object-fit:contain; background:none; }
+/* "Coba di badanmu" di sudut yang kosong: kiri bawah di HP, kanan atas foto di laptop (kiri atas milik tombol Kembali) */
+#detail .btn-coba, #detail .btn-coba:hover { left:var(--tepi); right:auto; top:auto; bottom:16px; min-height:42px; border-width:1px; border-radius:calc(var(--r) * 3); }
+.cf :is(.cf-aksi, .cf-pilih) button, .cf .cf-banding { border-radius:calc(var(--r) * 3); }
 #detail .det-hitung { left:auto; right:var(--tepi); bottom:16px; transform:none; background:none; color:inherit; font-size:14px; padding:0; }
 #detail .back-btn { background:none; border:0; backdrop-filter:none; -webkit-backdrop-filter:none; padding:11px 0; left:var(--tepi); font-weight:600; }
 body:has(#detail.active) .fab-cart { background:none; right:calc(var(--tepi) - 10px); }
@@ -966,6 +969,9 @@ body:has(#detail.active) .fab-cart { background:none; right:calc(var(--tepi) - 1
 .det-price { font-size:18px; }
 .det-dp, .det-info li:first-child { font-weight:400; color:var(--muted); }
 #detail .section-label { color:var(--muted); font-weight:500; }
+#detail .section-label { max-width:none; }
+#sizeArea .section-label:not(:has(span)) { display:block; text-transform:lowercase; }
+#sizeArea .section-label:not(:has(span))::first-letter { text-transform:uppercase; }
 .stok-info { font-size:14px; font-weight:500; }
 #detail .btn-row .btn-main { height:58px; font-size:17px; order:2; }
 #detail .btn-row .btn-icon { height:58px; width:58px; background:var(--paper); border:0; font-size:18px; }
@@ -978,6 +984,7 @@ body:has(#detail.active) .fab-cart { background:none; right:calc(var(--tepi) - 1
 @media (min-width:960px) {
     #detail .detail-container { max-width:none; column-gap:72px; padding:0 var(--tepi) 80px 0; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); }
     #detail .det-foto { margin:0; }
+    #detail .btn-coba, #detail .btn-coba:hover { left:auto; right:20px; top:20px; bottom:auto; }
     #detail .img-slider { gap:0; }
     #detail .det-name { margin-top:110px; }
     .panggung { aspect-ratio:auto; height:min(100vh, 860px); }
