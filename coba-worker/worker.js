@@ -14,17 +14,17 @@ const PERINTAH = {
     tertutup2: `Virtual try-on photo edit. Dress the person in image 0 in the exact t-shirt shown in image 1. ${SABLON} Oversized boxy fit. Never show more skin than in image 0: the arms are covered in image 0, so a long sleeve undershirt in the original sleeve colour stays visible from the t-shirt sleeve down to the wrist. Keep the headscarf with the same length, drape and colour, lying over the t-shirt. Keep skirt and trousers as they are. ${TETAP}`
 };
 const TANYA_FOTO = 'Look at this photo. Answer with JSON only, no other text: {"people": number of people clearly in the foreground, "upper_body": true if the shoulders and chest of the main person are visible, "headscarf": true if the main person wears a hijab or headscarf, "open_jacket": true if the main person wears an open jacket, hoodie or shirt over another shirt, "indecent": true if there is nudity or underwear, "small_child": true if the main person looks younger than about 13}';
-const TANYA_LENGAN = 'Look at the main person in this photo. Is any bare skin visible on the forearms, elbows or upper arms (hands and wrists do not count)? Answer with JSON only: {"bare": true or false}';
 
 const json = (o, s, k) => new Response(JSON.stringify(o), { status: s, headers: { ...k, 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const base64 = u => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
 
-async function lihat(env, foto, tanya) {
+const batasi = (janji, ms) => Promise.race([janji, new Promise((_, no) => setTimeout(() => no(new Error('lama')), ms))]);
+async function lihat(env, foto, tanya, ulang = 1) {
     try {
-        const r = await env.AI.run(LIHAT, { max_tokens: 160, temperature: 0, chat_template_kwargs: { enable_thinking: false }, messages: [{ role: 'user', content: [{ type: 'text', text: tanya }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + base64(foto) } }] }] });
+        const r = await batasi(env.AI.run(LIHAT, { max_tokens: 160, temperature: 0, chat_template_kwargs: { enable_thinking: false }, messages: [{ role: 'user', content: [{ type: 'text', text: tanya }, { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,' + base64(foto) } }] }] }), 7000);
         const t = r?.choices?.[0]?.message?.content ?? r?.response ?? '';
         return typeof t === 'object' ? t : JSON.parse(String(t).match(/\{[\s\S]*\}/)[0]);
-    } catch (e) { return { gagal: String(e && e.message || e).slice(0, 200) }; }
+    } catch (e) { return ulang ? lihat(env, foto, tanya, ulang - 1) : { gagal: String(e && e.message || e).slice(0, 200) }; }
 }
 async function pakaikan(env, perintah, foto, kaos, lebar, tinggi) {
     const m = new FormData();
@@ -55,28 +55,24 @@ export default {
         const mulai = Date.now(), f = await req.formData().catch(() => null), berkasFoto = f && f.get('foto'), alamat = String(f && f.get('kaos') || '');
         if (!berkasFoto || typeof berkasFoto === 'string' || !alamat.startsWith(KAOS)) return json({ kode: 'data_kurang' }, 400, k);
         const terpakai = Number(await env.KV.get(hari)) || 0;
-        if (terpakai + 2 * BIAYA_GAMBAR + 3 * BIAYA_LIHAT > BATAS) return json({ kode: 'habis' }, 429, k);
+        if (terpakai + 2 * BIAYA_GAMBAR + 2 * BIAYA_LIHAT > BATAS) return json({ kode: 'habis' }, 429, k);
         let biaya = 0, jalan = '';
         const catat = () => env.KV.put(hari, String(terpakai + biaya), { expirationTtl: 172800 });
 
         const foto = new Uint8Array(await berkasFoto.arrayBuffer());
         const [g, isi] = await Promise.all([fetch(alamat, { cf: { cacheTtl: 86400, cacheEverything: true } }), lihat(env, foto, TANYA_FOTO)]);
         biaya += BIAYA_LIHAT;
-        const tolak = isi.indecent || isi.small_child ? 'tidak_cocok' : isi.people === 0 ? 'tidak_ada_orang' : isi.upper_body === false ? 'kurang_terlihat' : '';
-        if (!g.ok || tolak) { await catat(); return json({ kode: tolak || 'kaos_gagal' }, tolak ? 422 : 502, k); }
+        const tolak = isi.gagal ? 'ai_gagal' : isi.indecent || isi.small_child ? 'tidak_cocok' : isi.people === 0 ? 'tidak_ada_orang' : isi.upper_body === false ? 'kurang_terlihat' : '';
+        if (!g.ok || tolak) { await catat(); return json({ kode: tolak || 'kaos_gagal' }, tolak && !isi.gagal ? 422 : 502, k); }
         const kaos = await g.arrayBuffer(), tertutup = !!isi.headscarf, urutan = tertutup ? ['tertutup', 'tertutup2'] : isi.open_jacket ? ['jaket', 'biasa'] : ['biasa', 'biasa'];
         let hasil = null, galat = '';
         for (const p of urutan) {
             biaya += BIAYA_GAMBAR;
             try { hasil = await pakaikan(env, PERINTAH[p], foto, kaos, 768, 1024); jalan += p + ' '; } catch (e) { galat = String(e && e.message || e).slice(0, 160); jalan += p + '-gagal '; continue; }
-            if (!tertutup) break;
-            // foto berhijab: lengan yang tertutup tidak boleh jadi terbuka
-            const l = await lihat(env, hasil, TANYA_LENGAN); biaya += BIAYA_LIHAT;
-            if (l.bare === false) break;
-            hasil = null; jalan += 'ulang ';
+            break;
         }
         await catat();
-        if (!hasil) return json({ kode: tertutup ? 'hijab' : 'ai_gagal', rinci: kunci ? galat : undefined }, 502, k);
-        return new Response(hasil, { headers: { ...k, 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-jalan': jalan.trim() + (kunci ? ' ' + JSON.stringify(isi) : ''), 'x-ms': String(Date.now() - mulai) } });
+        if (!hasil) return json({ kode: 'ai_gagal', rinci: kunci ? galat : undefined }, 502, k);
+        return new Response(hasil, { headers: { ...k, 'content-type': 'image/jpeg', 'cache-control': 'no-store', 'x-jalan': (tertutup ? 'tertutup ' : '') + jalan.trim() + (kunci ? ' ' + JSON.stringify(isi) : ''), 'x-ms': String(Date.now() - mulai) } });
     }
 };
