@@ -1353,7 +1353,7 @@ async function cobaBadan() {
     vibrate(20); ftrEv('coba', p.name);
     if (!cart.color) selOpt('color', p.colors.find(c => warnaTersedia(p, c)) || p.colors[0], document.querySelector('#colorArea .option-box > :not(.disabled)'));
     try {
-        const { bukaCobaFoto } = await import('./coba-foto/coba-foto.js?v=7');
+        const { bukaCobaFoto } = await import('./coba-foto/coba-foto.js?v=8');
         await bukaCobaFoto({
             server: SERVER_COBA, teksBeli: 'Beli sekarang',
             keadaan: () => ({
