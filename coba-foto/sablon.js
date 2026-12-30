@@ -2,7 +2,7 @@
    lalu diganti dengan sablon asli (gambar desain dari admin, atau foto produk), mengikuti letak, miring, lengkung, cahaya, dan bagian yang tertutup (tangan, jilbab, jaket).
    Kalau posisinya tidak cukup yakin, gambar AI dibiarkan apa adanya. Semua dihitung di HP pembeli. */
 
-import { sepertiKain } from './gabung.js?v=5';
+import { sepertiKain } from './gabung.js?v=6';
 
 // gambar = { w, h, d: Float32Array rgb berselang }
 const buat = (w, h, k = 3) => ({ w, h, k, d: new Float32Array(w * h * k) });
@@ -258,20 +258,35 @@ export function pasangSablon(rgba, w, h, m, S, halang, asing, lihat) {
         const sisaAI = Math.max(halus(.02, .08, Math.max(dekat.d[i], tepiHuruf.d[i])) * halus(8, 22, jauh(kain, i)), halus(.05, .3, bekas.d[i])), g = sisaAI ? bintik(x, y) * sisaAI : 0;
         for (let c = 0; c < 3; c++) { const dasarnya = I.d[i * 3 + c] * (1 - sisaAI) + kain.d[i * 3 + c] * sisaAI + g; rgba[j + c] = jepit(I.d[i * 3 + c] * (1 - b) + b * warna(i, c, dasarnya), 0, 255); }
     }
-    if (halang || (asing && asing.includes(1))) rapikanKain(rgba, w, h, m, asing, halang, kn, (x, y) => x >= x0 && x < x1 && y >= y0 && y < y1 ? jepit(dekat.d[(y - y0) * W + x - x0] * 12, 0, 1) : 0);
+    if (halang || (asing && asing.includes(1))) rapikanKain(rgba, w, h, m, asing, halang, kn, S.kainAsli, (x, y) => x >= x0 && x < x1 && y >= y0 && y < y1 ? jepit(dekat.d[(y - y0) * W + x - x0] * 12, 0, 1) : 0);
     return { skor: baik.skor, dipasang: true, tampak: tampak / luas, lebar: baik.lebar };
 }
 /* Kain di luar sablon: gambar kaos lama (asing) diisi kain di sekitarnya, lalu bekas berwarna dihilangkan. Kaosnya satu warna, jadi yang boleh berubah hanya terangnya. */
-function rapikanKain(rgba, w, h, m, asing, halang, kn, sablon) {
+function rapikanKain(rgba, w, h, m, asing, halang, kn, asli, sablon) {
     const G = 384, V = 512, n = G * V, k = ubahUkuran(dariRGBA(rgba, w, h), G, V), A = buat(G, V, 1), D = buat(G, V, 1), kainkah = sepertiKain(kn, i => k.d[i * 3], i => k.d[i * 3 + 1], i => k.d[i * 3 + 2]), dekat = new Float32Array(n), kx = w / G, ky = h / V;
     for (let i = 0; i < n; i++) { A.d[i] = asing && asing[i] === 1 ? 1 : 0; dekat[i] = sablon((i % G + .5) * kx | 0, ((i / G | 0) + .5) * ky | 0); D.d[i] = m[i] > .9 && kainkah(i) && !(halang && halang[i]) && !dekat[i] ? 1 : 0; }
-    const L1 = kabur(A, 2.5), kain = isiKain(k, i => L1.d[i] < .02 && D.d[i], kn), rata = kabur(kain, 9), polos = kabur(D, 1.2), o = [0, 0, 0], r = [0, 0, 0], q = [0], p = [0], bintik = bintikKain(rgba, w, h, i => D.d[i]);
-    let y0 = V, y1 = 0; for (let i = 0; i < n; i++) if (D.d[i] || A.d[i]) { y0 = Math.min(y0, i / G | 0); y1 = i / G | 0; }
+    const B = buat(G, V, 1); let ada = false; for (let i = 0; i < n; i++) if (asing && asing[i] === 3) { B.d[i] = 1; ada = true; }
+    const L1 = kabur(A, 2.5), L2 = kabur(B, 3), kain = isiKain(k, i => L1.d[i] < .02 && L2.d[i] < .02 && D.d[i], kn), rata = kabur(kain, 9), polos = kabur(D, 1.2), o = [0, 0, 0], r = [0, 0, 0], q = [0], p = [0], bintik = bintikKain(rgba, w, h, i => D.d[i]);
+    // bercak gelap dicerahkan sampai seterang sekitarnya; serat dan lipatannya tetap
+    let cerah = null; if (ada) {
+        const tuju = kabur(kain, 5), kini = kabur(k, 1.2); cerah = buat(G, V, 1);
+        for (let i = 0; i < n; i++) cerah.d[i] = L2.d[i] > .01 ? 1 + (jepit((cahaya(tuju.d, i * 3) + 4) / (cahaya(kini.d, i * 3) + 4), 1, 3) - 1) * halus(.02, .5, L2.d[i]) * (1 - dekat[i]) : 1; cerah = kabur(cerah, 1);
+    }
+    // kain berwarna: AI kadang menggeser warnanya (marun jadi merah muda); diputar ke warna kain di foto produk, satu sudut untuk seluruh kaos supaya tidak belang
+    const berwarna = Math.max(...kn) - Math.min(...kn) > cahaya(kn, 0) * .3, sumbu = d => [d[0] - (d[1] + d[2]) / 2, (d[1] - d[2]) * .866], [a1, a2] = asli ? sumbu(asli) : [0, 0], [b1, b2] = sumbu(kn), kuat = asli && Math.hypot(a1, a2) > cahaya(asli, 0) * .25 && Math.hypot(b1, b2) > cahaya(kn, 0) * .2;
+    let sudut = kuat ? Math.atan2(a1 * b2 - a2 * b1, a1 * b1 + a2 * b2) : 0; sudut = Math.abs(sudut) > 1 ? 0 : jepit(sudut * .85, -.45, .45); const co = Math.cos(sudut), si = Math.sin(sudut);
+    const putar = r => { const [u, v] = sumbu(r), p = u * co + v * si, q = v * co - u * si, t = cahaya(r, 0), g = q / 1.732 - p / 3, b = -q / 1.732 - p / 3, k = [p * 2 / 3, g, b], s = t - cahaya(k, 0); for (let e = 0; e < 3; e++) r[e] = Math.max(0, k[e] + s); };
+    const mk = { w: G, h: V, k: 1, d: m }, r2 = [0, 0, 0]; let y0 = V, y1 = 0; for (let i = 0; i < n; i++) if (D.d[i] || A.d[i] || ada || (sudut && m[i] > .5)) { y0 = Math.min(y0, i / G | 0); y1 = i / G | 0; }
     for (let y = Math.max(0, (y0 - 2) * ky | 0); y < Math.min(h, (y1 + 3) * ky); y++) for (let x = 0; x < w; x++) {
         const X = jepit((x + .5) / kx - .5, 0, G - 1), Y = jepit((y + .5) / ky - .5, 0, V - 1), s = 1 - sablon(x, y); if (!s) continue; contoh(L1, X, Y, q); contoh(polos, X, Y, p);
-        const j = (y * w + x) * 4, b = halus(.05, .3, q[0]) * s, c = halang ? halus(.5, .95, p[0]) * s : 0; if (!b && !c) continue;
-        if (c) { contoh(rata, X, Y, r); const t = cahaya(rgba, j), f = cahaya(r, 0), z = f > 110 ? t / f : 0; for (let e = 0; e < 3; e++) rgba[j + e] = jepit(rgba[j + e] * (1 - c) + c * (z ? r[e] * z : r[e] + t - f), 0, 255); }
-        if (b) { contoh(kain, X, Y, o); const g = bintik(x, y); for (let e = 0; e < 3; e++) rgba[j + e] = jepit(rgba[j + e] * (1 - b) + b * (o[e] + g), 0, 255); }
+        const j = (y * w + x) * 4, b = halus(.05, .3, q[0]) * s; let c = halang ? halus(.5, .95, p[0]) * s : 0;
+        if (cerah) { contoh(cerah, X, Y, r); const v = r[0]; if (v > 1.01) { contoh(rata, X, Y, r); const z = 1 + (Math.min(v, Math.max(1, cahaya(r, 0) * 1.2 / Math.max(1, cahaya(rgba, j)))) - 1) * s; for (let e = 0; e < 3; e++) rgba[j + e] = Math.min(255, rgba[j + e] * z); c = Math.max(c, halus(1, 1.25, v) * s); } }
+        if (sudut && (contoh(mk, X, Y, r), r[0] > .02)) {   // semua kain sewarna, juga yang sangat terang; kulit dan benda lain yang warnanya jauh tidak ikut
+            for (let e = 0; e < 3; e++) r2[e] = rgba[j + e]; const [u, v] = sumbu(r2), l = Math.hypot(u, v) * Math.hypot(b1, b2), t = l > 40 ? r[0] * s * halus(.87, .95, (u * b1 + v * b2) / l) : 0; if (t) { putar(r2); for (let e = 0; e < 3; e++) rgba[j + e] = jepit(rgba[j + e] * (1 - t) + t * r2[e], 0, 255); }
+        }
+        if (!b && !c) continue;
+        if (c) { contoh(rata, X, Y, r); if (sudut) putar(r); const t = cahaya(rgba, j), f = cahaya(r, 0), z = f > 110 || berwarna ? t / Math.max(8, f) : 0; for (let e = 0; e < 3; e++) rgba[j + e] = jepit(rgba[j + e] * (1 - c) + c * (z ? r[e] * z : r[e] + t - f), 0, 255); }
+        if (b) { contoh(kain, X, Y, o); if (sudut) putar(o); const g = bintik(x, y); for (let e = 0; e < 3; e++) rgba[j + e] = jepit(rgba[j + e] * (1 - b) + b * (o[e] + g), 0, 255); }
     }
 }
 /* Bintik halus seperti kain di fotonya, supaya bagian yang diisi tidak tampak rata. */
