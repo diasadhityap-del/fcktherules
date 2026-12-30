@@ -17,7 +17,7 @@ const $ = s => wadah.querySelector(s);
 function buatIsi(el) {
     wadah = el; wadah.classList.add('uk');
     wadah.innerHTML = `
-        <div class="uk-lapangan" aria-hidden="true"><div class="uk-huruf"></div><svg class="uk-pemain" viewBox="0 0 640 370"><use href="/tekel.svg#badan"/><use class="uk-tanah" href="/tekel.svg#tanah"/></svg></div>
+        <div class="uk-lapangan" aria-hidden="true"><div class="uk-huruf"></div><svg class="uk-pemain" viewBox="0 0 640 370"><use href="${window.__akar}tekel.svg#badan"/><use class="uk-tanah" href="${window.__akar}tekel.svg#tanah"/></svg></div>
         <div class="uk-angka">${Object.entries(KOLOM).map(([k, p]) => `<div data-kolom="${k}">
             <label><span>${p.nama}</span><span class="uk-nilai"><input type="text" inputmode="numeric" maxlength="3" autocomplete="off" enterkeyhint="${k === 't' ? 'next' : 'done'}" placeholder="${p.kosong}" aria-label="${p.nama} badan dalam ${p.satuan}">${p.satuan}</span></label>
             <div class="uk-jendela"><div class="uk-garis" tabindex="-1" aria-hidden="true"><i style="width:${(p.maks - p.min) * PX + 1}px"></i></div></div>
