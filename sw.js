@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fvcktherules-v60';
+const CACHE_NAME = 'fvcktherules-v61';
 const ASSETS = [
   'index.html',
   'style.css',

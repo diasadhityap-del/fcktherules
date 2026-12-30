@@ -979,7 +979,15 @@ window.onload = async () => {
     lanjutkanSetelahPindah();
 
     window.addEventListener('popstate', (e) => {
-        const page = e.state?.page || 'home';
+        let page = e.state?.page || 'home';
+        // Halaman produk hanya satu wadah: kalau riwayat menunjuk produk lain dari yang terakhir dibuka, isinya digambar ulang
+        const slug = PRODUCT_PAGES.includes(page) && e.state?.product;
+        const pLama = slug && !(cart.prod && slugify(cart.prod.name) === slug) && products.find(x => slugify(x.name) === slug);
+        if (pLama) {
+            cart = awalCart(pLama);
+            renderDetailContent(pLama, cart.color);
+            if (page !== 'detail') { page = 'detail'; history.replaceState({ page, product: slug }, '', `/${slug}`); }   // pilihan ukurannya sudah tidak ada
+        }
         const menuBtn = document.getElementById('mast');
 
         const invalidProduct = PRODUCT_PAGES.includes(page) && !cart.prod;
