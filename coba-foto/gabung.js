@@ -22,15 +22,15 @@ function bagian(m) {   // nomor kelompok piksel yang tersambung, beserta luasnya
     }
     return { id, luas };
 }
-function tutupLubang(m) {   // lubang di dalam kaos (misalnya sablon atau bagian yang kebetulan sama) ikut kaos; tepi bawah dianggap badan yang terpotong
+function tutupLubang(m, maks = .06) {   // lubang di dalam kaos (misalnya sablon atau bagian yang kebetulan sama) ikut kaos; tepi bawah dianggap badan yang terpotong
     const luar = new Float32Array(N); for (let i = 0; i < N; i++) luar[i] = m[i] ? 0 : 1;
     const { id, luas } = bagian(luar), tepi = new Set();
     for (let x = 0; x < L; x++) tepi.add(id[x]); for (let y = 0; y < T; y++) { tepi.add(id[y * L]); tepi.add(id[y * L + L - 1]); }
-    for (let i = 0; i < N; i++) if (id[i] && !tepi.has(id[i]) && luas[id[i]] < N * .06) m[i] = 1;
+    for (let i = 0; i < N; i++) if (id[i] && !tepi.has(id[i]) && luas[id[i]] < N * maks) m[i] = 1;
 }
 
 /* asli, hasil: data RGBA 384x512. Mengembalikan topeng 0..1 (1 = ambil dari hasil AI) dan geseran hasil terhadap foto asli. */
-export function topeng(asli, hasil, { tertutup = false, wajah = null } = {}) {
+export function topeng(asli, hasil, { tertutup = false, jaket = false, wajah = null, kain = null } = {}) {
     // hasil AI kadang bergeser 1-2 piksel dari foto asli
     const abu = d => { const g = new Float32Array(N); for (let i = 0; i < N; i++) g[i] = .3 * d[i * 4] + .59 * d[i * 4 + 1] + .11 * d[i * 4 + 2]; return g; };
     const ga = abu(asli), gh = abu(hasil); let geser = [0, 0], baik = 1e9;
@@ -52,8 +52,55 @@ export function topeng(asli, hasil, { tertutup = false, wajah = null } = {}) {
     for (let i = 0; i < N; i++) if (id[i] && beda[i] > 42) kuat[id[i]]++;
     for (let i = 0; i < N; i++) { const n = id[i]; m[i] = n && luas[n] > N * .004 && kuat[n] > luas[n] * .12 ? 1 : 0; }
     let r = susutkan(lebarkan(m, 5), 5); tutupLubang(r); r = lebarkan(r, 3);
+    const seluruh = seluruhKaos(r, A, H, beda, wajah, kain, jaket);
     const terbuka = tertutup ? kembalikanLengan(r, A, H, beda, wajah) : 0;
-    return { m: kabur(kabur(r, 2), 1), geser, terbuka, luas: r.reduce((a, b) => a + b, 0) / N };
+    return { m: kabur(kabur(r, 2), 1), asing: seluruh && seluruh.asing, halang: seluruh && seluruh.halang, geser, terbuka, luas: r.reduce((a, b) => a + b, 0) / N };
+}
+
+/* Kaos lama yang warnanya mirip kaos baru hampir tidak berbeda, jadi sebagian kaos lama (beserta gambarnya) bisa lolos. Karena itu seluruh kaos baru dicari
+   dari warna kainnya di hasil AI: mulai dari dada, menjalar sampai tepi kaos, lalu lubangnya (sablon) ditutup. r ikut diperluas.
+   asing: gambar kaos lama yang masih ikut digambar AI. halang: tangan, rambut, atau benda lain di depan kaos. */
+function seluruhKaos(r, A, H, beda, wajah, kain, jaket) {
+    let x0, x1, y0, y1, dagu, badan; const ada = wajah && wajah.length === 4 && wajah[2] > wajah[0];
+    if (ada) { const l = (wajah[3] - wajah[1]) * L / 1000, t = (wajah[2] - wajah[0]) * T / 1000, cx = (wajah[1] + wajah[3]) * L / 2000; dagu = wajah[2] * T / 1000; x0 = cx - l * .9; x1 = cx + l * .9; y0 = dagu + t * .35; y1 = dagu + t * 1.9; badan = [cx - l * 1.5, cx + l * 1.5]; }
+    else { let n = 0, sx = 0, sy = 0, a = T; for (let i = 0; i < N; i++) if (r[i]) { n++; sx += i % L; sy += i / L | 0; a = Math.min(a, i / L | 0); } if (!n) return null; sx /= n; sy /= n; dagu = a; x0 = sx - 60; x1 = sx + 60; y0 = sy - 60; y1 = sy + 80; badan = [x0, x1]; }
+    x0 = Math.max(4, x0 | 0); x1 = Math.min(L - 4, x1 | 0); y0 = Math.max(4, y0 | 0); y1 = Math.min(T - 2, y1 | 0); if (y1 - y0 < 24 || x1 - x0 < 24) return null;
+    // warna kain di dada: yang paling banyak, dan kalau warna produknya diketahui, yang terang gelapnya sejalan
+    const at = (i, c) => H[c * N + i], kotak = new Map(), sah = i => !kain || Math.abs((at(i, 0) + at(i, 1) + at(i, 2)) / 3 - (kain[0] + kain[1] + kain[2]) / 3) < 110;
+    for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) { const i = y * L + x; if (!sah(i)) continue; const k = (at(i, 0) >> 5) * 64 + (at(i, 1) >> 5) * 8 + (at(i, 2) >> 5); if (!kotak.has(k)) kotak.set(k, []); kotak.get(k).push(i); }
+    const isi = [...kotak.values()].sort((a, b) => b.length - a.length)[0]; if (!isi || isi.length < 60) return null;
+    const k = [0, 1, 2].map(c => { const v = isi.map(i => at(i, c)).sort((a, b) => a - b); return v[v.length >> 1]; }), mirip = sepertiKain(k, i => at(i, 0), i => at(i, 1), i => at(i, 2));
+    const kainnya = new Uint8Array(N), jalan = new Uint8Array(N); for (let i = 0; i < N; i++) kainnya[i] = mirip(i) ? 1 : 0;
+    for (let y = Math.max(1, dagu | 0); y < T; y++) for (let x = 1; x < L - 1; x++) { const i = y * L + x, b = y < T - 1 ? i + L : i; if (!kainnya[i]) continue; let g = 0; for (let c = 0; c < 3; c++) g = Math.max(g, Math.abs(at(i + 1, c) - at(i - 1, c)), Math.abs(at(b, c) - at(i - L, c))); jalan[i] = g < 22 ? 1 : 0; }
+    const f = new Float32Array(N), a = []; for (const i of isi) if (jalan[i] && !f[i]) { f[i] = 1; a.push(i); }
+    for (let q = 0; q < a.length; q++) { const i = a[q], x = i % L; for (const j of [x ? i - 1 : -1, x < L - 1 ? i + 1 : -1, i - L, i + L]) if (j >= 0 && j < N && jalan[j] && !f[j]) { f[j] = 1; a.push(j); } }
+    const penuh = lebarkan(f, 2); for (let i = 0; i < N; i++) if (penuh[i] && !kainnya[i]) penuh[i] = 0;   // tepi kain ikut, tetapi tidak melewati batas warnanya
+    const tutup = susutkan(lebarkan(penuh, 4), 4); tutupLubang(tutup, .14);
+    // tembok yang sewarna kaos ikut terjalar (terlihat di kiri kanan leher): perluasannya dibatasi di antara tepi kaos yang memang berubah
+    let bocor = !ada; if (ada) { const l = (wajah[3] - wajah[1]) * L / 1000, t = (wajah[2] - wajah[0]) * T / 1000, cx = (badan[0] + badan[1]) / 2; let n = 0, s = 0; for (let y = dagu | 0; y < Math.min(T, dagu + t * .15); y++) for (let x = 0; x < L; x++) if (Math.abs(x - cx) > l) { n++; s += tutup[y * L + x]; } bocor = s > n * .1; }
+    if (bocor) {
+        const b = bagian(r); let u = 0; for (let j = 1; j < b.luas.length; j++) if (!u || b.luas[j] > b.luas[u]) u = j;
+        for (let y = 0; y < T; y++) { let p = L, q = -1; for (let x = 0; x < L; x++) if (u && b.id[y * L + x] === u) { if (x < p) p = x; q = x; } for (let x = 0; x < L; x++) if (x < p || x > q) tutup[y * L + x] = 0; }
+    }
+    if (!jaket) for (let i = 0; i < N; i++) if (tutup[i]) r[i] = 1;
+    // benda di dalam kaos yang bukan kain: sablon dikelilingi kain, sedangkan tangan, rambut, atau tali tas tersambung ke luar kaos
+    const bukan = new Float32Array(N), kulit = new Float32Array(N), asing = new Uint8Array(N), halang = new Uint8Array(N), warnaKulit = i => { const p = at(i, 0), g = at(i, 1), b = at(i, 2); return p > 70 && p > g + 11 && g > b - 2 && p - b > 24 && p - b < 125 && p - g < 80; };
+    for (let i = 0; i < N; i++) if (i / L > dagu && !kainnya[i]) { if (warnaKulit(i)) kulit[i] = 1; else bukan[i] = 1; }
+    const kl = bagian(kulit), sentuh = kl.luas.map(() => 0); for (let i = 0; i < N; i++) if (kl.id[i] && !tutup[i]) sentuh[kl.id[i]] = 1; for (let i = 0; i < N; i++) if (kl.id[i]) { if (sentuh[kl.id[i]] && kl.luas[kl.id[i]] > 60) halang[i] = 1; else bukan[i] = 1; }
+    // yang tidak berubah dari foto asli: kalau tersambung ke luar kaos berarti benda di depannya, kalau terkurung kain berarti gambar kaos lama
+    const { id, luas } = bagian(lebarkan(bukan, 1)), data = luas.map(() => [0, 0, 0, 0]);
+    for (let i = 0; i < N; i++) { const d = data[id[i]]; if (!id[i]) continue; if ((!tutup[i] && !halang[i]) || i % L < 2 || i % L > L - 3) d[0]++; if (bukan[i]) { d[1]++; if (beda[i] < 26) d[2]++; if (Math.abs(at(i, 0) - k[0]) + Math.abs(at(i, 1) - k[1]) + Math.abs(at(i, 2) - k[2]) > 150) d[3]++; } }
+    for (let i = 0; i < N; i++) { const n = id[i], d = data[n]; if (!n || halang[i] || luas[n] < 40 || d[2] < d[1] * .55) continue; if (d[0] > 3) { if (bukan[i]) halang[i] = 1; } else if (d[3] > d[1] * .25 && i % L > badan[0] && i % L < badan[1]) asing[i] = 1; }
+    // bagian gambar lama yang gelap atau samar ikut: menjalar dari yang sudah pasti, selama sama dengan foto aslinya dan tidak serata kain
+    const g = [0, 1, 2].map(c => kabur(H.subarray(c * N, c * N + N), 9)), tidakRata = i => { let v = 0; for (let c = 0; c < 3; c++) v += Math.abs(at(i, c) - g[c][i]); return v; }, b = [], jauh = new Uint8Array(N); for (let i = 0; i < N; i++) if (asing[i]) b.push(i);
+    if (b.length) { const kasar = new Float32Array(N); for (let i = 0; i < N; i++) kasar[i] = tutup[i] && !halang[i] && beda[i] < 26 && (tidakRata(i) > 16 || !kainnya[i]) ? 1 : 0; const boleh = lebarkan(kasar, 2);
+        for (let q = 0; q < b.length; q++) { const i = b[q], x = i % L; if (jauh[i] > 60) continue; for (const j of [x ? i - 1 : -1, x < L - 1 ? i + 1 : -1, i - L, i + L]) if (j >= 0 && j < N && boleh[j] && tutup[j] && !halang[j] && !asing[j] && j % L > badan[0] && j % L < badan[1]) { asing[j] = 1; jauh[j] = jauh[i] + 1; b.push(j); } } }
+    return { asing, halang, kain: k };
+}
+/* Kain satu warna yang terkena terang dan bayangan: perbandingan merah, hijau, biru tetap, hanya terangnya yang berubah. */
+export function sepertiKain(k, R, G, B) {
+    const j = k[0] + k[1] + k[2] + 60, a = (k[0] + 20) / j, b = (k[1] + 20) / j, c = (k[2] + 20) / j, atas = j < 330 ? Math.min(2.7, 420 / j) : 1.4, bawah = j < 330 ? .35 : .45;
+    return i => { const r = R(i), g = G(i), l = B(i), t = r + g + l + 60, q = t / j; return q > bawah && q < atas && Math.abs((r + 20) / t - a) + Math.abs((g + 20) / t - b) + Math.abs((l + 20) / t - c) < .085; };
 }
 
 /* Kulit yang baru terbuka di hasil AI (lengan) diganti lagi dengan foto asli, yaitu lengan bajunya sendiri.

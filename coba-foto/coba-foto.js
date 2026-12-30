@@ -1,10 +1,10 @@
 /* Dialog "Coba di badanmu": pembeli memberi satu foto, server AI (coba-worker) memakaikan kaos dan warna pilihannya.
    Fotonya hanya ada di memori HP selama dialog ini terbuka dan dikirim sekali untuk diproses; tidak ada yang disimpan.
    Yang diambil dari AI hanya kaosnya (gabung.js), lalu sablonnya diganti sablon asli (sablon.js). Foto kaos per warna dicari sendiri (pilih-kaos.js). */
-import { UKURAN } from './gabung.js?v=2';
-import { kaosProduk, alamatKaos, alamatDesain, rgbWarna } from './pilih-kaos.js?v=2';
+import { UKURAN } from './gabung.js?v=3';
+import { kaosProduk, alamatKaos, alamatDesain, rgbWarna } from './pilih-kaos.js?v=3';
 
-const css = new Promise(ok => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('coba-foto.css?v=2', import.meta.url).href; l.onload = l.onerror = ok; document.head.append(l); });
+const css = new Promise(ok => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('coba-foto.css?v=3', import.meta.url).href; l.onload = l.onerror = ok; document.head.append(l); });
 const $ = s => dlg.querySelector(s), sentuh = matchMedia('(pointer:coarse)').matches;
 let dlg = null, opsi = null, foto = null, batal = null, nomor = 0, hasil = new Map(), alamat = [], tampil = null;
 const RASIO = 3 / 4, SISI = 1200, MAKS = 10;   // MAKS: gambar per HP per hari, supaya jatah gratisnya terbagi
@@ -121,11 +121,11 @@ async function pakaiFoto(berkas) {
 let pekerja = null, nomorTugas = 0; const janjiTugas = new Map();
 function kerjakan(p, pindah) {
     if (pekerja === null) try {
-        pekerja = new Worker(new URL('hitung.js?v=2', import.meta.url), { type: 'module' });
+        pekerja = new Worker(new URL('hitung.js?v=3', import.meta.url), { type: 'module' });
         pekerja.onmessage = ({ data }) => { const j = janjiTugas.get(data.id); janjiTugas.delete(data.id); if (j) data.gagal ? j[1](new Error(data.gagal)) : j[0](data.r); };
         pekerja.onerror = () => { pekerja = false; for (const j of janjiTugas.values()) j[1](new Error('pekerja')); janjiTugas.clear(); };
     } catch (e) { pekerja = false; }
-    if (!pekerja) return import('./hitung.js?v=2').then(m => m.hitung(p));
+    if (!pekerja) return import('./hitung.js?v=3').then(m => m.hitung(p));
     return new Promise((ok, no) => { const id = ++nomorTugas; janjiTugas.set(id, [ok, no]); pekerja.postMessage({ ...p, id }, pindah.map(a => a.buffer)); });
 }
 const kerja = async (buatTugas, pindah) => { const p = buatTugas(); try { return await kerjakan(p, pindah(p)); } catch (e) { if (pekerja !== false) throw e; return kerjakan(buatTugas(), []); } };
@@ -135,7 +135,7 @@ async function minta(kaos, tanda) {
     let r; try { r = await fetch(opsi.server + '/coba' + (opsi.kunci || ''), { method: 'POST', body: f, signal: tanda }); } catch (e) { throw e === 'lama' || e.name === 'AbortError' ? Object.assign(new Error('batal'), { kode: 'lama' }) : Object.assign(new Error('jaringan'), { kode: 'jaringan' }); }
     if (!r.ok) { const j = await r.json().catch(() => ({})); throw Object.assign(new Error(j.kode || r.status), { kode: j.kode || 'ai_gagal' }); }
     const jalan = r.headers.get('x-jalan') || '', wajah = (r.headers.get('x-wajah') || '').split(',').filter(Boolean).map(Number);
-    return { gambar: await muat(simpanAlamat(await r.blob())), tertutup: jalan.includes('tertutup'), polos: jalan.includes('biasa') && !kaos.panjang, wajah };
+    return { gambar: await muat(simpanAlamat(await r.blob())), tertutup: jalan.includes('tertutup'), jaket: jalan.includes('jaket'), polos: jalan.includes('biasa') && !kaos.panjang, wajah };
 }
 const muatPiksel = a => new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = no; i.src = a; });
 const piksel = (sumber, w, h) => { const k = kanvas(w, h), c = k.getContext('2d', { willReadFrequently: true }); c.imageSmoothingQuality = 'high'; c.drawImage(sumber, 0, 0, w, h); return c.getImageData(0, 0, w, h).data; };
@@ -143,10 +143,10 @@ const besar = new Map();   // sumber sablon aslinya: foto kaos ukuran besar dan 
 function ambil1(a) { if (!a) return null; if (!besar.has(a)) besar.set(a, muatPiksel(a).catch(() => { besar.delete(a); return null; })); return besar.get(a); }
 const ambilSablon = kaos => Promise.all([ambil1(kaos.kotak && alamatKaos(kaos, SISI)), ambil1(alamatDesain(opsi.keadaan().desain))]);
 
-async function satukan({ gambar, tertutup, polos, wajah }, kaos, aktif) {
+async function satukan({ gambar, tertutup, jaket, polos, wajah }, kaos, aktif) {
     if (aktif()) tahapStatus = 'Merapikan desain kaosnya';
     const [L, T] = UKURAN, { k } = foto, { width: w, height: h } = k;
-    const t = await kerja(() => ({ tugas: 'topeng', asli: piksel(k, L, T), hasil: piksel(gambar, L, T), tertutup, wajah }), p => [p.asli, p.hasil]);
+    const t = await kerja(() => ({ tugas: 'topeng', asli: piksel(k, L, T), hasil: piksel(gambar, L, T), tertutup, jaket, wajah, kain: kaos.warna ? rgbWarna(kaos.warna) : kaos.kain }), p => [p.asli, p.hasil]);
     if (!aktif()) return null;
     const m = kanvas(L, T), d = new ImageData(L, T); for (let i = 0; i < t.m.length; i++) d.data[i * 4 + 3] = t.m[i] * 255;
     m.getContext('2d').putImageData(d, 0, 0);
@@ -157,7 +157,7 @@ async function satukan({ gambar, tertutup, polos, wajah }, kaos, aktif) {
         const [g, ds] = await ambilSablon(kaos); if (!aktif()) return null;
         if (g || ds) {
             const kunci = [alamatKaos(kaos, SISI), ds ? ds.src : '', kaos.warna ? kaos.warna + foto.url : ''].join('|'), dw = ds && ds.naturalWidth, dh = ds && ds.naturalHeight;
-            const tugas = () => ({ tugas: 'sablon', kunci, polos, sisi: SISI, kaos: g && piksel(g, SISI, SISI), desain: ds && piksel(ds, dw, dh), dw, dh, ...(kaos.warna ? { kainNama: rgbWarna(kaos.warna) || 0 } : {}), rgba: oc.getImageData(0, 0, w, h).data, w, h, m: Float32Array.from(t.m) });
+            const tugas = () => ({ tugas: 'sablon', kunci, asing: t.asing, halang: polos ? t.halang : null, sisi: SISI, kaos: g && piksel(g, SISI, SISI), desain: ds && piksel(ds, dw, dh), dw, dh, ...(kaos.warna ? { kainNama: rgbWarna(kaos.warna) || 0 } : {}), rgba: oc.getImageData(0, 0, w, h).data, w, h, m: Float32Array.from(t.m) });
             const r = await kerja(tugas, p => [p.kaos, p.desain, p.rgba, p.m].filter(Boolean)); if (r.dipasang) oc.putImageData(new ImageData(new Uint8ClampedArray(r.rgba.buffer), w, h), 0, 0);
         }
     } catch (e) { console.warn('coba, sablon:', e); }
