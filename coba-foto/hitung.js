@@ -1,14 +1,14 @@
 /* Hitungan gambar di luar jalur utama, supaya layar HP tidak macet. Dipakai sebagai Worker, atau langsung kalau Worker tidak ada. */
-import { topeng } from './gabung.js?v=7';
-import { siapkanSablon, sablonDesain, desainSama, gantiKain, kainGambar, pasangSablon, dariRGBA } from './sablon.js?v=7';
+import { topeng } from './gabung.js?v=8';
+import { siapkanSablon, sablonDesain, desainSama, gantiKain, kainGambar, pasangSablon, dariRGBA } from './sablon.js?v=8';
 const sablon = new Map();
 /* Sumber sablon: gambar desain dari admin kalau ada dan cocok dengan warna ini, kalau tidak dari foto kaosnya.
    p.kainNama diisi untuk warna yang belum difoto (rgb, atau 0 kalau nama warnanya tidak dikenal): foto p.kaos milik warna lain. */
 export function sumberSablon(p) {
     const F = p.kaos ? siapkanSablon(dariRGBA(p.kaos, p.sisi, p.sisi)) : null;
-    if (p.kainNama === undefined) { const D = p.desain && sablonDesain(p.desain, p.dw, p.dh, F ? F.kain : kainGambar(p.rgba, p.w, p.h, p.m)); if (D && F) D.rasio = F.rasio; const S = D && (!F || desainSama(D, F)) ? D : F; if (S && F) S.kainAsli = F.kain; return S; }
+    if (p.kainNama === undefined) { const D = p.desain && sablonDesain(p.desain, p.dw, p.dh, F ? F.kain : kainGambar(p.rgba, p.w, p.h, p.m)); if (D && F) { D.rasio = F.rasio; D.letak = F.letak; } const S = D && (!F || desainSama(D, F)) ? D : F; if (S && F) S.kainAsli = F.kain; return S; }
     const n = p.kainNama, kain = n && Math.max(...n) - Math.min(...n) < 30 ? n : kainGambar(p.rgba, p.w, p.h, p.m), D = p.desain && sablonDesain(p.desain, p.dw, p.dh, kain);
-    if (D && F && Math.abs(Math.log(D.g.h / D.g.w * F.g.w / F.g.h)) < .12) D.rasio = F.rasio;
+    if (D && F && Math.abs(Math.log(D.g.h / D.g.w * F.g.w / F.g.h)) < .12) { D.rasio = F.rasio; D.letak = F.letak; }
     return D || (F && gantiKain(F, kain));
 }
 export function hitung(p) {

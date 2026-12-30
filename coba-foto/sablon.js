@@ -2,7 +2,7 @@
    lalu diganti dengan sablon asli (gambar desain dari admin, atau foto produk), mengikuti letak, miring, lengkung, cahaya, dan bagian yang tertutup (tangan, jilbab, jaket).
    Kalau posisinya tidak cukup yakin, gambar AI dibiarkan apa adanya. Semua dihitung di HP pembeli. */
 
-import { sepertiKain } from './gabung.js?v=7';
+import { sepertiKain } from './gabung.js?v=8';
 
 // gambar = { w, h, d: Float32Array rgb berselang }
 const buat = (w, h, k = 3) => ({ w, h, k, d: new Float32Array(w * h * k) });
@@ -43,6 +43,13 @@ function contoh(g, x, y, o) {   // bilinear; di luar gambar false
     for (let c = 0; c < K; c++) o[c] = (d[i + c] * (1 - f) + d[i + K + c] * f) * (1 - v) + (d[i + L + c] * (1 - f) + d[i + L + K + c] * f) * v;
     return true;
 }
+const sumbu = d => [d[0] - (d[1] + d[2]) / 2, (d[1] - d[2]) * .866];   // jenis dan pekatnya warna, tanpa terangnya
+/* Kain berwarna yang kena sorot cahaya menjadi lebih pucat, tetapi jenis warnanya tetap. 0 = warna lain, 1 = bisa jadi kain (juga abu-abu), 2 = pasti kain. */
+function kainPudar(k, ambang) {
+    const [a, b] = sumbu(k), pj = Math.hypot(a, b), t0 = Math.max(8, cahaya(k, 0));
+    return (d, i) => { const [u, v] = sumbu([d[i], d[i + 1], d[i + 2]]), searah = (u * a + v * b) / pj, miring = Math.abs(u * b - v * a) / pj, t = cahaya(d, i) / t0; if (miring > Math.max(ambang, searah * .3) || searah < -ambang || searah > pj * 1.3 * t + ambang) return 0; return searah > pj * .5 && t > .4 && t < 2.8 ? 2 : 1; };
+}
+const berwarna = k => Math.max(...k) - Math.min(...k) > cahaya(k, 0) * .3;
 const median = a => { a.sort((x, y) => x - y); return a[a.length >> 1]; };
 
 /* Foto produk (kaos depan di atas putih) -> sablon: kotaknya, warna kain, dan ketebalan tiap piksel. */
@@ -64,7 +71,8 @@ export function siapkanSablon(R) {
     const [, x0, x1, y0, y1] = baik;
     const p = Math.round((x1 - x0) * .05), kx = x0 - p, ky = y0 - p, kw = x1 - x0 + 2 * p, kh = y1 - y0 + 2 * p, g = buat(kw, kh, 4);
     for (let y = 0; y < kh; y++) for (let x = 0; x < kw; x++) { const i = (ky + y) * w + kx + x, o = (y * kw + x) * 4; g.d[o] = d[i * 3]; g.d[o + 1] = d[i * 3 + 1]; g.d[o + 2] = d[i * 3 + 2]; g.d[o + 3] = halus(16, 58, beda(i)); }
-    return { g, kain, rasio: kw / badan(d, w, h, luar, kain) };
+    // letak di foto produknya, dalam satuan lebar badan kaos: tengah sablon dari puncak kerah, geser dari tengah badan, dan panjang kaosnya
+    const b = badan(d, w, h, luar, kain); return { g, kain, rasio: kw / b.lebar, letak: { turun: ((y0 + y1) / 2 - b.atas) / b.lebar, geser: ((x0 + x1) / 2 - b.tengah) / b.lebar, panjang: (b.bawah - b.atas) / b.lebar } };
 }
 
 /* Gambar desain dari admin (PNG transparan) -> sablon di atas kain warna apa pun. Paling tajam, dan ada juga untuk warna yang belum difoto. */
@@ -76,7 +84,7 @@ export function sablonDesain(a, w, h, kain) {
     return { g, kain, rasio: kw / w * .5 };
 }
 /* sablon dari foto kaos warna lain, dipindah ke kain warna ini */
-export function gantiKain({ g, rasio }, kain) { const o = buat(g.w, g.h, 4); for (let i = 0; i < g.d.length; i += 4) { const t = g.d[i + 3]; for (let c = 0; c < 3; c++) o.d[i + c] = kain[c] + t * (g.d[i + c] - kain[c]); o.d[i + 3] = t; } return { g: o, kain, rasio }; }
+export function gantiKain({ g, rasio, letak }, kain) { const o = buat(g.w, g.h, 4); for (let i = 0; i < g.d.length; i += 4) { const t = g.d[i + 3]; for (let c = 0; c < 3; c++) o.d[i + c] = kain[c] + t * (g.d[i + c] - kain[c]); o.d[i + 3] = t; } return { g: o, kain, rasio, letak }; }
 /* apakah desain dari admin memang yang tercetak di foto warna ini? (ada kaos yang warna sablonnya beda di tiap warna kain) */
 export function desainSama(D, F) {
     const ra = D.g.h / D.g.w, rb = F.g.h / F.g.w; if (Math.abs(Math.log(ra / rb)) > .12) return false;
@@ -87,10 +95,27 @@ export function desainSama(D, F) {
 /* warna kain di gambar hasil, untuk warna yang belum difoto */
 export function kainGambar(rgba, w, h, m) { const v = [[], [], []]; for (let y = 0; y < 512; y += 3) for (let x = 0; x < 384; x += 3) if (m[y * 384 + x] > .95) { const i = ((y * h / 512 | 0) * w + (x * w / 384 | 0)) * 4; for (let c = 0; c < 3; c++) v[c].push(rgba[i + c]); } return v[0].length ? v.map(median) : [128, 128, 128]; }
 
+/* Ukur kaos di gambar hasil dari topengnya, sejajar dengan miringnya sablon. x, y: titik di dada; ux, uy: arah ke kerah (semua dalam piksel topeng 384x512).
+   Mengembalikan lebar badan, letak kerah (lekuk leher), dan jarak kerah ke ujung bawah kalau kelihatan. */
+export function ukurKaos(m, x, y, ux, uy) {
+    const G = 384, V = 512, luar = (a, b) => a < 1 || b < 1 || a > G - 2 || b > V - 2, ada = (a, b) => !luar(a, b) && m[Math.round(b) * G + Math.round(a)] > .5, rx = -uy, ry = ux;
+    const jalan = (a, b, dx, dy) => { let n = 0, akhir = 0; while (n - akhir < 6) { n++; const p = a + dx * n, q = b + dy * n; if (luar(p, q)) return [akhir, n - akhir < 6]; if (ada(p, q)) akhir = n; } return [akhir, false]; };   // sejauh mana kainnya, dan apakah terpotong tepi foto
+    const [bawah, putus] = jalan(x, y, -ux, -uy), l = [];
+    for (let t = 0; t < bawah; t += 2) { const a = x - ux * t, b = y - uy * t; if (!ada(a, b)) continue; const [p, u] = jalan(a, b, -rx, -ry), [q, v] = jalan(a, b, rx, ry); l.push([p + q + 1, (q - p) / 2, u || v]); }
+    const utuh = l.filter(v => !v[2]).sort((p, q) => p[0] - q[0]); if (utuh.length < 15) return null;
+    const q = utuh[utuh.length * .3 | 0][0], dekat = utuh.filter(v => Math.abs(v[0] / q - 1) < .12), lebar = median(dekat.map(v => v[0])); if (dekat.length < utuh.length * .35) return null; const tengah = median(dekat.map(v => v[1]));
+    const atas = []; for (let s = -lebar * .4; s <= lebar * .4; s++) { const a = x + rx * s, b = y + ry * s; if (!ada(a, b)) { atas.push([s, 1e4]); continue; } const [n, u] = jalan(a, b, ux, uy); atas.push([s, u ? 1e4 : n]); }
+    let kerah = null; for (let i = 0; i < atas.length; i++) { const t = atas[i][1]; if (kerah && t >= kerah.t) continue; const R = lebar * .28, naik = lebar * .035, kiri = atas.some(([s, v]) => s < atas[i][0] && s > atas[i][0] - R && v > t + naik), kanan = atas.some(([s, v]) => s > atas[i][0] && s < atas[i][0] + R && v > t + naik); if (kiri && kanan) kerah = { t, s: atas[i][0] }; }
+    if (kerah) { const d = atas.filter(([s, v]) => v < kerah.t + lebar * .02 && Math.abs(s - kerah.s) < lebar * .2); kerah.s = d.reduce((a, v) => a + v[0], 0) / d.length; }
+    return { lebar, tengah, kerah, bawah: putus ? 0 : bawah };
+}
+
 // lebar badan kaos (tanpa lengan) di foto produk, diukur sedikit di atas ujung bawahnya
 function badan(d, w, h, luar, kain) {
     const terisi = (x, y) => { const i = (y * w + x) * 3; return !luar[y * w + x] && (cahaya(kain, 0) < 200 || Math.min(d[i], d[i + 1], d[i + 2]) < 252); };
-    const l = []; for (let y = h * .6 | 0; y < h * .82; y += 6) { let a = w >> 1, b = w >> 1; while (a > 0 && terisi(a - 1, y)) a--; while (b < w - 1 && terisi(b + 1, y)) b++; l.push(b - a); } return Math.max(w * .3, median(l));
+    const l = []; for (let y = h * .6 | 0; y < h * .82; y += 6) { let a = w >> 1, b = w >> 1; while (a > 0 && terisi(a - 1, y)) a--; while (b < w - 1 && terisi(b + 1, y)) b++; l.push([b - a, (a + b) / 2]); }
+    const lebar = Math.max(w * .3, median(l.map(v => v[0]))), tengah = median(l.map(v => v[1])), x = Math.round(tengah); let atas = 0, bawah = h - 1; while (atas < h * .5 && !(terisi(x, atas) && terisi(x, atas + 3))) atas++; while (bawah > h * .6 && !(terisi(x, bawah) && terisi(x, bawah - 3))) bawah--;
+    return { lebar, tengah, atas, bawah };
 }
 
 /* Cari kasar: bandingkan sablon kecil (16 kotak) dengan semua letak, ukuran, dan miring yang mungkin di dalam kaos. */
@@ -173,8 +198,25 @@ function ratakan(T, kain, kira) {
     return o;
 }
 
+/* Ukuran dan letak sablon mengikuti foto produk: AI kadang menggambarnya terlalu besar atau terlalu turun, terutama kalau badannya miring.
+   Yang dibandingkan lebar sablon terhadap lebar kaos yang kelihatan. Selisih kecil dibiarkan, dan kalau kaosnya tidak bisa diukur (terlalu dekat, tertutup), letak dari AI dipakai. */
+function tataLetak(r, m, S, tinggi) {
+    const p = r.p, dt = p[1] * p[8] - p[2] * p[7], L = r.lebar / 2, x = r.cx / 2 + (p[6] * p[2] - p[0] * p[8]) / dt * L, y = r.cy / 2 + (p[0] * p[7] - p[6] * p[1]) / dt * L, l = L / Math.sqrt(dt), n = Math.hypot(p[1], p[2]), ux = p[2] / n, uy = -p[1] / n, o = { x, y, l, skala: 1, dx: 0, dy: 0 };
+    const k = S.letak && ukurKaos(m, x, y, ux, uy); if (!k) return o;
+    if (k.kerah && Math.abs(k.kerah.s - k.tengah) > k.lebar * .14) k.kerah = null;
+    const LEKUK = .06, menurutLebar = S.rasio * k.lebar / l, kerahnya = k.kerah ? k.kerah.t / k.lebar : 0;   // LEKUK: puncak kerah ke lekuk leher depan
+    // badan yang menyerong kelihatan lebih sempit daripada kaosnya; panjang kaosnya (kalau kelihatan utuh) ikut dihitung
+    const menurutPanjang = k.kerah && k.bawah ? S.rasio * (k.kerah.t + k.bawah) / (S.letak.panjang - LEKUK) / l : 0, skala = menurutPanjang ? menurutLebar * jepit(menurutPanjang / menurutLebar, .8, 1.6) ** .33 : menurutLebar;
+    o.ukur = { menurutLebar, menurutPanjang, skala, kerahnya, k };
+    const satuan = skala * l / S.rasio, turun = k.kerah ? (S.letak.turun - LEKUK) * satuan - k.kerah.t : 0;   // berapa jauh harus turun (piksel topeng)
+    const salahUkuran = skala < .88 || skala > 1.15, salahLetak = k.kerah && Math.abs(turun) > k.lebar * .14; if (!salahUkuran && !salahLetak) return o;
+    o.skala = salahUkuran ? jepit(skala, .5, 1.35) : 1;
+    const naik = k.kerah ? -turun : l * tinggi / 2 * (1 - o.skala), samping = k.kerah && Math.abs(S.letak.geser) < .15 ? (k.kerah.s + k.tengah) / 2 + S.letak.geser * satuan : 0;
+    o.dx = ux * naik - uy * samping; o.dy = uy * naik + ux * samping; return o;
+}
+
 /* gambar: RGBA hasil gabungan (w x h), m: topeng kaos 384x512 (1 = kain kaos dari AI), S: siapkanSablon(). Mengubah gambar langsung; mengembalikan { skor, dipasang }.
-   Letak, ukuran, dan miringnya mengikuti sablon yang digambar AI; sumbernya hanya mempertajam.
+   Letak dan miringnya dari sablon yang digambar AI, lalu ukuran dan tempatnya dicocokkan dengan foto produk (tataLetak).
    halang: peta 384x512 dari topeng() (1 = tangan atau benda di depan kaos). Kosong untuk jilbab dan jaket: penghalangnya dikira-kira dari warnanya.
    asing: peta 384x512, gambar kaos lama yang masih ikut digambar AI; di luar sablon barunya diganti kain. */
 export function pasangSablon(rgba, w, h, m, S, halang, asing, lihat) {
@@ -197,34 +239,49 @@ export function pasangSablon(rgba, w, h, m, S, halang, asing, lihat) {
     if (baik.skor < .7) return { skor: baik.skor, dipasang: false };
 
     // semua hitungan berikut hanya di kotak sekitar sablon, pada ukuran gambar akhir
-    const f = w / 768, L = baik.lebar * f, cx = baik.cx * f, cy = baik.cy * f, ry = S.g.h / S.g.w, sisi = L * .8;
-    const x0 = Math.max(0, Math.floor(cx - sisi)), y0 = Math.max(0, Math.floor(cy - sisi)), x1 = Math.min(w, Math.ceil(cx + sisi)), y1 = Math.min(h, Math.ceil(cy + sisi)), W = x1 - x0, H = y1 - y0, n = W * H;
-    const skalaS = Math.max(1, S.g.w / L), Sk = kabur(skalaS > 1.05 ? ubahUkuran(S.g, Math.round(S.g.w / skalaS), Math.round(S.g.h / skalaS)) : S.g, .45), o = [0, 0, 0, 0];
+    const f = w / 768, L = baik.lebar * f, cx = baik.cx * f, cy = baik.cy * f, ry = S.g.h / S.g.w, tl = tataLetak(baik, m, S, ry), fm = w / 384, ax = tl.x * fm, ay = tl.y * fm, bx = ax + tl.dx * fm, by = ay + tl.dy * fm; let pindah = !!halang && (tl.skala !== 1 || tl.dx !== 0 || tl.dy !== 0);
+    const sisi = Math.hypot(.5, ry / 2) * tl.l * fm + L * .22, sisiB = pindah ? sisi * tl.skala : 0, X0 = pindah ? Math.min(ax - sisi, bx - sisiB) : ax - sisi, X1 = pindah ? Math.max(ax + sisi, bx + sisiB) : ax + sisi, Y0 = pindah ? Math.min(ay - sisi, by - sisiB) : ay - sisi, Y1 = pindah ? Math.max(ay + sisi, by + sisiB) : ay + sisi;
+    const x0 = Math.max(0, Math.floor(X0)), y0 = Math.max(0, Math.floor(Y0)), x1 = Math.min(w, Math.ceil(X1)), y1 = Math.min(h, Math.ceil(Y1)), W = x1 - x0, H = y1 - y0, n = W * H;
+    const kecilkan = L => { const s = Math.max(1, S.g.w / L); return kabur(s > 1.05 ? ubahUkuran(S.g, Math.round(S.g.w / s), Math.round(S.g.h / s)) : S.g, .45); }, Sk = kecilkan(L), o = [0, 0, 0, 0];
     const P = buat(W, H), A = buat(W, H, 1), K = buat(W, H, 1), I = buat(W, H), J = buat(W, H, 1);
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-        const i = y * W + x, j = ((y + y0) * w + x + x0) * 3; for (let c = 0; c < 3; c++) { I.d[i * 3 + c] = penuh.d[j + c]; P.d[i * 3 + c] = S.kain[c]; }
-        const X = (x + x0 + .5 - cx) / L, Y = (y + y0 + .5 - cy) / L, q = baik.p, [U, V] = letak(q, X, Y), jauhnya = (a, b) => Math.max(Math.abs(a) - .5, Math.abs(b) - ry / 2);
+    const taruh = (x, y, i, Sk, P, A, K) => {   // x, y: titik di gambar; hasilnya warna, tebal, dan daerah sablon di titik itu
+        const X = (x - cx) / L, Y = (y - cy) / L, q = baik.p, [U, V] = letak(q, X, Y), jauhnya = (a, b) => Math.max(Math.abs(a) - .5, Math.abs(b) - ry / 2);
         if (contoh(Sk, (U + .5) * Sk.w - .5, (V + ry / 2) / ry * Sk.h - .5, o)) { P.d[i * 3] = o[0]; P.d[i * 3 + 1] = o[1]; P.d[i * 3 + 2] = o[2]; A.d[i] = o[3]; }
         K.d[i] = 1 - halus(.1, .15, Math.max(jauhnya(U, V), jauhnya(q[0] + q[1] * X + q[2] * Y, q[6] + q[7] * X + q[8] * Y) - .04));   // bagian lurusnya juga harus dekat, supaya lengkungan tidak terlipat balik di latar
-        J.d[i] = jauhnya(U, V) > -.03 ? 1 : 0;
+        return jauhnya(U, V);
+    };
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = y * W + x, j = ((y + y0) * w + x + x0) * 3; for (let c = 0; c < 3; c++) { I.d[i * 3 + c] = penuh.d[j + c]; P.d[i * 3 + c] = S.kain[c]; }
+        J.d[i] = taruh(x + x0 + .5, y + y0 + .5, i, Sk, P, A, K) > -.03 ? 1 : 0;
     }
     const M = buat(W, H, 1); for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { contoh(topeng, (x + x0 + .5) * 384 / w - .5, (y + y0 + .5) * 512 / h - .5, o); M.d[y * W + x] = o[0]; }
+    // sablon di tempat dan ukuran yang benar; hanya kalau tempat lama dan barunya sama-sama tidak tertutup apa pun
+    let Pb = P, Ab = A, Kb = K; if (pindah) {
+        const Sb = kecilkan(L * tl.skala), P2 = buat(W, H), A2 = buat(W, H, 1), K2 = buat(W, H, 1); for (let i = 0; i < n * 3; i++) P2.d[i] = S.kain[i % 3];
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) taruh(ax + (x + x0 + .5 - bx) / tl.skala, ay + (y + y0 + .5 - by) / tl.skala, y * W + x, Sb, P2, A2, K2);
+        const bebas = A => { let a = 0, b = 0; for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) { const i = y * W + x; if (!A.d[i]) continue; b += A.d[i]; if (M.d[i] > .9 && !halang[Math.min(511, (y + y0) * 512 / h | 0) * 384 + Math.min(383, (x + x0) * 384 / w | 0)]) a += A.d[i]; } return a / b; };
+        if (bebas(A) > .93 && bebas(A2) > .97) { Pb = P2; Ab = A2; Kb = K2; } else pindah = false;
+    }
 
     // kain tanpa sablon: bagian yang tertutup sablon diisi dari kain di sekitarnya
     const u = Math.max(2, L / 230), dekat = kabur(A, u * 1.6), terangKain = cahaya(S.kain, 0) > 110, kn = []; for (let c = 0; c < 3; c++) { const a = []; for (let i = 0; i < n; i += 5) if (dekat.d[i] < .02 && M.d[i] > .98 && K.d[i] > 0) a.push(I.d[i * 3 + c]); kn.push(a.length > 30 ? median(a) : S.kain[c]); }
-    const kainkah = sepertiKain(kn, i => I.d[i * 3], i => I.d[i * 3 + 1], i => I.d[i * 3 + 2]);
+    const ambang = terangKain ? 20 : 11, sewarna = sepertiKain(kn, i => I.d[i * 3], i => I.d[i * 3 + 1], i => I.d[i * 3 + 2]), pudar = berwarna(kn) && kainPudar(kn, ambang), kainkah = i => sewarna(i) || (pudar && pudar(I.d, i * 3) > 1);
     const boleh = new Uint8Array(n); for (let i = 0; i < n; i++) boleh[i] = dekat.d[i] < .03 && M.d[i] > .9 && kainkah(i) ? 1 : 0;
     const jauh = (k, i) => Math.abs(I.d[i * 3] - k.d[i * 3]) + Math.abs(I.d[i * 3 + 1] - k.d[i * 3 + 1]) + Math.abs(I.d[i * 3 + 2] - k.d[i * 3 + 2]);
     let kain = isiKain(I, i => boleh[i], kn); const huruf = buat(W, H, 1); for (let i = 0; i < n; i++) huruf.d[i] = jauh(kain, i) > (terangKain ? 42 : 60) && !kainkah(i) ? 1 : 0;   // sisa huruf AI beserta tepinya jangan ikut dianggap kain
     const tepiHuruf = kabur(huruf, u * 1.8); kain = isiKain(I, i => boleh[i] && tepiHuruf.d[i] < .02, kn); const bintik = bintikKain(rgba, w, h, i => m[i] > .95), warnaLain = buat(W, H, 1);   // bekas berwarna di sekitar sablon AI, walau samar
-    if (halang) { const Ih = kabur(I, 1), Kh = kabur(kain, L * .03); for (let i = 0; i < n; i++) { const a = Ih.d[i * 3] - Kh.d[i * 3], b = Ih.d[i * 3 + 1] - Kh.d[i * 3 + 1], c = Ih.d[i * 3 + 2] - Kh.d[i * 3 + 2]; warnaLain.d[i] = Math.max(a, b, c) - Math.min(a, b, c) > (terangKain ? 20 : 11) ? 1 : 0; } }
+    if (halang) {
+        const Ih = kabur(I, 1), Kh = kabur(kain, L * .03);
+        for (let i = 0; i < n; i++) { if (pudar) { warnaLain.d[i] = pudar(Ih.d, i * 3) ? 0 : 1; continue; } const a = Ih.d[i * 3] - Kh.d[i * 3], b = Ih.d[i * 3 + 1] - Kh.d[i * 3 + 1], c = Ih.d[i * 3 + 2] - Kh.d[i * 3 + 2]; warnaLain.d[i] = Math.max(a, b, c) - Math.min(a, b, c) > ambang ? 1 : 0; }
+    }
     const bekas = kabur(warnaLain, u);
+    let tutup = null; if (pindah) { tutup = kabur(A, u * 3); kain = sambungKain(I, i => tutup.d[i] < .01 && boleh[i] && tepiHuruf.d[i] < .02 && bekas.d[i] < .05, kain); }   // seluruh sablon AI hilang, jadi lipatan di sekitarnya harus menyambung
 
     // warna sablon mengikuti kain di gambar: kain terang dikali bayangannya, kain gelap ditambah selisih warnanya
     const [gg] = baik.terang, kuat = gg.map(v => jepit(v, .5, 1.08)), T1 = buat(W, H, 1), T2 = buat(W, H, 1);
     for (let i = 0; i < n; i++) { const b = K.d[i] * M.d[i]; T1.d[i] = b * Math.max(0, cahaya(I.d, i * 3) - cahaya(kain.d, i * 3)); T2.d[i] = b * Math.max(0, cahaya(P.d, i * 3) - cahaya(S.kain, 0)) * cahaya(kuat, 0); }
-    const g1 = kabur(T1, L * .08), g2 = kabur(T2, L * .08);
-    const warna = (i, c, dasarnya) => { const a = A.d[i]; if (terangKain) return dasarnya * (1 - a) + a * P.d[i * 3 + c] * Math.pow(kain.d[i * 3 + c] / Math.max(40, S.kain[c]), .7); return dasarnya + a * kuat[c] * jepit((g1.d[i] + 3) / (g2.d[i] + 3), .8, 1.15) * (P.d[i * 3 + c] - S.kain[c]); };
+    const g1 = kabur(T1, L * .08), g2 = kabur(T2, L * .08); if (pindah) { let a = 0, b = 0; for (let i = 0; i < n; i++) { a += T1.d[i]; b += T2.d[i]; } g1.d.fill(a / n); g2.d.fill(b / n); }
+    const warna = (i, c, dasarnya) => { const a = Ab.d[i]; if (terangKain) return dasarnya * (1 - a) + a * Pb.d[i * 3 + c] * Math.pow(kain.d[i * 3 + c] / Math.max(40, S.kain[c]), .7); return dasarnya + a * kuat[c] * jepit((g1.d[i] + 3) / (g2.d[i] + 3), .8, 1.15) * (Pb.d[i * 3 + c] - S.kain[c]); };
 
     const teduh = P => { const o = buat(W, H); for (let i = 0; i < n * 3; i++) o.d[i] = P.d[i] * Math.pow(kain.d[i] / Math.max(40, S.kain[i % 3]), .7); return o; };   // sablon ikut teduh di bagian kaos yang teduh
 
@@ -250,16 +307,23 @@ export function pasangSablon(rgba, w, h, m, S, halang, asing, lihat) {
     if (halang && hitungTampak(Vt) > .6) Vs.d.set(Vt.d); else buangBercak(Vs, kw * kh * .012, kulit, ubahUkuran(J, kw, kh));   // peta yang menutupi hampir seluruh sablon berarti salah
     const Vh = kabur(Vs, .8), o1 = [0]; hitungTampak(Vs);
     if (tampak < luas * .45) return { skor: baik.skor, dipasang: false, tampak: tampak / luas };
-    tampak = luas = 0;
+    if (pindah) {   // sablon AI ditutup kain dulu, baru sablon aslinya dipasang di tempat yang benar
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+            const i = y * W + x, b = Kb.d[i] * halus(.3, .9, M.d[i]), e = K.d[i] * halus(.3, .9, M.d[i]) * Math.max(halus(.012, .05, tutup.d[i]), halus(.02, .08, tepiHuruf.d[i]) * halus(8, 22, jauh(kain, i)), halus(.05, .3, bekas.d[i])), j = ((y + y0) * w + x + x0) * 4; if (!b && !e) continue; const g = bintik(x, y) * e;
+            for (let c = 0; c < 3; c++) { const dasarnya = I.d[i * 3 + c] * (1 - e) + kain.d[i * 3 + c] * e + g; rgba[j + c] = jepit(dasarnya * (1 - b) + b * warna(i, c, dasarnya), 0, 255); }
+        }
+        tampak = luas = 1;
+    } else { tampak = luas = 0;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
         const i = y * W + x; if (!K.d[i]) continue; contoh(Vh, jepit((x + .5) / kc - .5, 0, kw - 1), jepit((y + .5) / kc - .5, 0, kh - 1), o1);
         const b = K.d[i] * o1[0] * halus(.3, .9, M.d[i]), j = ((y + y0) * w + x + x0) * 4; luas += A.d[i]; tampak += A.d[i] * b; if (lihat) lihat[(y + y0) * w + x + x0] = b;
         // di luar sablon dan di luar sisa sablon AI, kain buatan AI dipertahankan supaya lipatannya tetap ada
         const sisaAI = Math.max(halus(.02, .08, Math.max(dekat.d[i], tepiHuruf.d[i])) * halus(8, 22, jauh(kain, i)), halus(.05, .3, bekas.d[i])), g = sisaAI ? bintik(x, y) * sisaAI : 0;
         for (let c = 0; c < 3; c++) { const dasarnya = I.d[i * 3 + c] * (1 - sisaAI) + kain.d[i * 3 + c] * sisaAI + g; rgba[j + c] = jepit(I.d[i * 3 + c] * (1 - b) + b * warna(i, c, dasarnya), 0, 255); }
-    }
-    if (halang || (asing && asing.includes(1))) rapikanKain(rgba, w, h, m, asing, halang, kn, S.kainAsli, (x, y) => x >= x0 && x < x1 && y >= y0 && y < y1 ? jepit(dekat.d[(y - y0) * W + x - x0] * 12, 0, 1) : 0);
-    return { skor: baik.skor, dipasang: true, tampak: tampak / luas, lebar: baik.lebar };
+    } }
+    const dekatB = pindah ? kabur(Ab, u * 1.6) : dekat;
+    if (halang || (asing && asing.includes(1))) rapikanKain(rgba, w, h, m, asing, halang, kn, S.kainAsli, (x, y) => x >= x0 && x < x1 && y >= y0 && y < y1 ? jepit(dekatB.d[(y - y0) * W + x - x0] * 12, 0, 1) : 0);
+    return { skor: baik.skor, dipasang: true, tampak: tampak / luas, lebar: baik.lebar, ukuran: pindah ? tl.skala : 1, tl };
 }
 /* Kain di luar sablon: gambar kaos lama (asing) diisi kain di sekitarnya, lalu bekas berwarna dihilangkan. Kaosnya satu warna, jadi yang boleh berubah hanya terangnya. */
 function rapikanKain(rgba, w, h, m, asing, halang, kn, asli, sablon) {
@@ -267,7 +331,7 @@ function rapikanKain(rgba, w, h, m, asing, halang, kn, asli, sablon) {
     for (let i = 0; i < n; i++) { A.d[i] = asing && asing[i] === 1 ? 1 : 0; dekat[i] = sablon((i % G + .5) * kx | 0, ((i / G | 0) + .5) * ky | 0); D.d[i] = m[i] > .9 && kainkah(i) && !(halang && halang[i]) && !dekat[i] ? 1 : 0; }
     const L1 = kabur(A, 2.5), kain = isiKain(k, i => L1.d[i] < .02 && D.d[i], kn), rata = kabur(kain, 9), polos = kabur(D, 1.2), o = [0, 0, 0], r = [0, 0, 0], q = [0], p = [0], bintik = bintikKain(rgba, w, h, i => D.d[i]);
     // kain berwarna: AI kadang menggeser warnanya (marun jadi merah muda); diputar ke warna kain di foto produk, satu sudut untuk seluruh kaos supaya tidak belang
-    const berwarna = Math.max(...kn) - Math.min(...kn) > cahaya(kn, 0) * .3, sumbu = d => [d[0] - (d[1] + d[2]) / 2, (d[1] - d[2]) * .866], [a1, a2] = asli ? sumbu(asli) : [0, 0], [b1, b2] = sumbu(kn), kuat = asli && Math.hypot(a1, a2) > cahaya(asli, 0) * .25 && Math.hypot(b1, b2) > cahaya(kn, 0) * .2;
+    const warnaWarni = berwarna(kn), [a1, a2] = asli ? sumbu(asli) : [0, 0], [b1, b2] = sumbu(kn), kuat = asli && Math.hypot(a1, a2) > cahaya(asli, 0) * .25 && Math.hypot(b1, b2) > cahaya(kn, 0) * .2;
     let sudut = kuat ? Math.atan2(a1 * b2 - a2 * b1, a1 * b1 + a2 * b2) : 0; sudut = Math.abs(sudut) > 1 ? 0 : jepit(sudut * .85, -.45, .45); const co = Math.cos(sudut), si = Math.sin(sudut);
     const putar = r => { const [u, v] = sumbu(r), p = u * co + v * si, q = v * co - u * si, t = cahaya(r, 0), g = q / 1.732 - p / 3, b = -q / 1.732 - p / 3, k = [p * 2 / 3, g, b], s = t - cahaya(k, 0); for (let e = 0; e < 3; e++) r[e] = Math.max(0, k[e] + s); };
     const mk = { w: G, h: V, k: 1, d: m }, r2 = [0, 0, 0]; let y0 = V, y1 = 0; for (let i = 0; i < n; i++) if (D.d[i] || A.d[i] || (sudut && m[i] > .5)) { y0 = Math.min(y0, i / G | 0); y1 = i / G | 0; }
@@ -278,7 +342,7 @@ function rapikanKain(rgba, w, h, m, asing, halang, kn, asli, sablon) {
             for (let e = 0; e < 3; e++) r2[e] = rgba[j + e]; const [u, v] = sumbu(r2), l = Math.hypot(u, v) * Math.hypot(b1, b2), t = l > 40 ? r[0] * s * halus(.87, .95, (u * b1 + v * b2) / l) : 0; if (t) { putar(r2); for (let e = 0; e < 3; e++) rgba[j + e] = jepit(rgba[j + e] * (1 - t) + t * r2[e], 0, 255); }
         }
         if (!b && !c) continue;
-        if (c) { contoh(rata, X, Y, r); if (sudut) putar(r); const t = cahaya(rgba, j), f = cahaya(r, 0), z = f > 110 || berwarna ? t / Math.max(8, f) : 0; for (let e = 0; e < 3; e++) rgba[j + e] = jepit(rgba[j + e] * (1 - c) + c * (z ? r[e] * z : r[e] + t - f), 0, 255); }
+        if (c) { contoh(rata, X, Y, r); if (sudut) putar(r); const t = cahaya(rgba, j), f = cahaya(r, 0), z = f > 110 || warnaWarni ? t / Math.max(8, f) : 0; for (let e = 0; e < 3; e++) rgba[j + e] = jepit(rgba[j + e] * (1 - c) + c * (z ? r[e] * z : r[e] + t - f), 0, 255); }
         if (b) { contoh(kain, X, Y, o); if (sudut) putar(o); const g = bintik(x, y); for (let e = 0; e < 3; e++) rgba[j + e] = jepit(rgba[j + e] * (1 - b) + b * (o[e] + g), 0, 255); }
     }
 }
@@ -308,6 +372,13 @@ function samakanWarna(P, I, K) {   // warna AI biasanya sedikit lebih pudar atau
         for (let i = 0; i < n; i++) if (K.d[i] > .9) { let e = 0; for (let c = 0; c < 3; c++) e += (X[c][0] * Pb.d[i * 3] + X[c][1] * Pb.d[i * 3 + 1] + X[c][2] * Pb.d[i * 3 + 2] + X[c][3] * 60 - Ib.d[i * 3 + c]) ** 2; bobot[i] = 1 / (1 + e / 900) ** 2; }
     }
     const o = buat(P.w, P.h); for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) o.d[i * 3 + c] = jepit(X[c][0] * P.d[i * 3] + X[c][1] * P.d[i * 3 + 1] + X[c][2] * P.d[i * 3 + 2] + X[c][3] * 60, 0, 255); return o;
+}
+/* Lubang besar diisi dengan peralihan halus dari semua tepinya (persamaan Laplace di gambar kecil), supaya terang dan lipatannya menyambung. */
+function sambungKain(I, boleh, awal) {
+    const s = Math.max(1, Math.max(I.w, I.h) / 170), w = Math.round(I.w / s), h = Math.round(I.h / s), B = buat(I.w, I.h, 4); for (let i = 0; i < I.w * I.h; i++) if (boleh(i)) { for (let c = 0; c < 3; c++) B.d[i * 4 + c] = I.d[i * 3 + c]; B.d[i * 4 + 3] = 1; }
+    const b = ubahUkuran(B, w, h), o = ubahUkuran(awal, w, h), tetap = new Uint8Array(w * h); for (let i = 0; i < w * h; i++) { const v = b.d[i * 4 + 3]; if (v > .4) { tetap[i] = 1; for (let c = 0; c < 3; c++) o.d[i * 3 + c] = b.d[i * 4 + c] / v; } }
+    for (let u = 0; u < 260; u++) for (let y = 0; y < h; y++) for (let x = (y + u) & 1; x < w; x += 2) { const i = y * w + x; if (tetap[i]) continue; const a = (x ? i - 1 : i + 1) * 3, e = (x < w - 1 ? i + 1 : i - 1) * 3, f = (y ? i - w : i + w) * 3, g = (y < h - 1 ? i + w : i - w) * 3; for (let c = 0; c < 3; c++) o.d[i * 3 + c] += 1.85 * ((o.d[a + c] + o.d[e + c] + o.d[f + c] + o.d[g + c]) / 4 - o.d[i * 3 + c]); }
+    return ubahUkuran(o, I.w, I.h);
 }
 function isiKain(I, boleh, kn) {   // isi lubang dari kasar ke halus
     const { w, h } = I; let g = buat(w, h, 4); for (let i = 0; i < w * h; i++) if (boleh(i)) { g.d[i * 4] = I.d[i * 3]; g.d[i * 4 + 1] = I.d[i * 3 + 1]; g.d[i * 4 + 2] = I.d[i * 3 + 2]; g.d[i * 4 + 3] = 1; }
