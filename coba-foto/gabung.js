@@ -108,7 +108,7 @@ function seluruhKaos(r, A, H, beda, wajah, kain, jaket) {
 /* Kain satu warna yang terkena terang dan bayangan: perbandingan merah, hijau, biru tetap, hanya terangnya yang berubah. */
 export function sepertiKain(k, R, G, B) {
     const j = k[0] + k[1] + k[2] + 60, a = (k[0] + 20) / j, b = (k[1] + 20) / j, c = (k[2] + 20) / j, atas = j < 330 ? Math.min(2.7, 420 / j) : 1.4, bawah = j < 330 ? .35 : .45;
-    return i => { const r = R(i), g = G(i), l = B(i), t = r + g + l + 60, q = t / j; return q > bawah && q < atas && Math.abs((r + 20) / t - a) + Math.abs((g + 20) / t - b) + Math.abs((l + 20) / t - c) < .085; };
+    return i => { const r = R(i), g = G(i), l = B(i), t = r + g + l + 60, q = t / j; if (j < 330 && t < j && Math.max(r, g, l) - Math.min(r, g, l) < 16) return true; return q > bawah && q < atas && Math.abs((r + 20) / t - a) + Math.abs((g + 20) / t - b) + Math.abs((l + 20) / t - c) < .085; };
 }
 
 /* Kulit yang baru terbuka di hasil AI (lengan) diganti lagi dengan foto asli, yaitu lengan bajunya sendiri.
