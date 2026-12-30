@@ -95,6 +95,14 @@ function seluruhKaos(r, A, H, beda, wajah, kain, jaket) {
     const g = [0, 1, 2].map(c => kabur(H.subarray(c * N, c * N + N), 9)), tidakRata = i => { let v = 0; for (let c = 0; c < 3; c++) v += Math.abs(at(i, c) - g[c][i]); return v; }, b = [], jauh = new Uint8Array(N); for (let i = 0; i < N; i++) if (asing[i]) b.push(i);
     if (b.length) { const kasar = new Float32Array(N); for (let i = 0; i < N; i++) kasar[i] = tutup[i] && !halang[i] && beda[i] < 26 && (tidakRata(i) > 16 || !kainnya[i]) ? 1 : 0; const boleh = lebarkan(kasar, 2);
         for (let q = 0; q < b.length; q++) { const i = b[q], x = i % L; if (jauh[i] > 60) continue; for (const j of [x ? i - 1 : -1, x < L - 1 ? i + 1 : -1, i - L, i + L]) if (j >= 0 && j < N && boleh[j] && tutup[j] && !halang[j] && !asing[j] && j % L > badan[0] && j % L < badan[1]) { asing[j] = 1; jauh[j] = jauh[i] + 1; b.push(j); } } }
+    // garis tipis terang dari gambar lama di dada kaos gelap: lebih terang dari kedua sisinya, dan ada juga di foto asli
+    if (ada && k[0] + k[1] + k[2] < 270) {
+        const l = (wajah[3] - wajah[1]) * L / 1000, t = (wajah[2] - wajah[0]) * T / 1000, cx = (badan[0] + badan[1]) / 2, terang = D => { const o = new Float32Array(N); for (let i = 0; i < N; i++) o[i] = D[i] + D[N + i] + D[2 * N + i]; return o; }, th = terang(H), ta = terang(A);
+        const punggung = (D, i) => { let v = 0; for (const d of [3, 3 * L, 3 * L + 3, 3 * L - 3]) v = Math.max(v, Math.min(D[i] - D[i - d], D[i] - D[i + d])); return v; }, garis = new Float32Array(N), inti = new Uint8Array(N);
+        for (let y = Math.max(4, dagu + t * .45 | 0); y < Math.min(T - 4, dagu + t * 1.7); y++) for (let x = Math.max(4, cx - l * 1.05 | 0); x < Math.min(L - 4, cx + l * 1.05); x++) { const i = y * L + x; if (!tutup[i] || halang[i] || beda[i] > 26) continue; const v = punggung(th, i); if (v < 9 || Math.max(punggung(ta, i), punggung(ta, i - 1), punggung(ta, i + 1), punggung(ta, i - L), punggung(ta, i + L)) < 7) continue; garis[i] = 1; inti[i] = v > 18 ? 1 : 0; }
+        const { id, luas } = bagian(lebarkan(garis, 1)), s = luas.map(() => [L, 0, T, 0, 0, 0]), buang = new Float32Array(N); for (let i = 0; i < N; i++) if (id[i] && garis[i]) { const d = s[id[i]], x = i % L, y = i / L | 0; d[0] = Math.min(d[0], x); d[1] = Math.max(d[1], x); d[2] = Math.min(d[2], y); d[3] = Math.max(d[3], y); d[4] += inti[i]; d[5]++; }
+        for (let i = 0; i < N; i++) if (id[i] && garis[i]) { const d = s[id[i]], p = Math.max(d[1] - d[0], d[3] - d[2]); if (p > 13 && d[4] > 5 && d[5] < p * 5) buang[i] = 1; } const lebar = lebarkan(buang, 2); for (let i = 0; i < N; i++) if (lebar[i] && !halang[i]) asing[i] = 1;
+    }
     return { asing, halang, kain: k };
 }
 /* Kain satu warna yang terkena terang dan bayangan: perbandingan merah, hijau, biru tetap, hanya terangnya yang berubah. */
