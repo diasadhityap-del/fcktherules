@@ -2,7 +2,7 @@
    lalu diganti dengan sablon asli (gambar desain dari admin, atau foto produk), mengikuti letak, miring, lengkung, cahaya, dan bagian yang tertutup (tangan, jilbab, jaket).
    Kalau posisinya tidak cukup yakin, gambar AI dibiarkan apa adanya. Semua dihitung di HP pembeli. */
 
-import { sepertiKain } from './gabung.js?v=3';
+import { sepertiKain } from './gabung.js?v=4';
 
 // gambar = { w, h, d: Float32Array rgb berselang }
 const buat = (w, h, k = 3) => ({ w, h, k, d: new Float32Array(w * h * k) });
@@ -216,7 +216,9 @@ export function pasangSablon(rgba, w, h, m, S, halang, asing, lihat) {
     const boleh = new Uint8Array(n); for (let i = 0; i < n; i++) boleh[i] = dekat.d[i] < .03 && M.d[i] > .9 && kainkah(i) ? 1 : 0;
     const jauh = (k, i) => Math.abs(I.d[i * 3] - k.d[i * 3]) + Math.abs(I.d[i * 3 + 1] - k.d[i * 3 + 1]) + Math.abs(I.d[i * 3 + 2] - k.d[i * 3 + 2]);
     let kain = isiKain(I, i => boleh[i], kn); const huruf = buat(W, H, 1); for (let i = 0; i < n; i++) huruf.d[i] = jauh(kain, i) > (terangKain ? 42 : 60) && !kainkah(i) ? 1 : 0;   // sisa huruf AI beserta tepinya jangan ikut dianggap kain
-    const tepiHuruf = kabur(huruf, u * 1.3); kain = isiKain(I, i => boleh[i] && tepiHuruf.d[i] < .06, kn);
+    const tepiHuruf = kabur(huruf, u * 1.8); kain = isiKain(I, i => boleh[i] && tepiHuruf.d[i] < .02, kn); const bintik = bintikKain(rgba, w, h, i => m[i] > .95), warnaLain = buat(W, H, 1);   // bekas berwarna di sekitar sablon AI, walau samar
+    if (halang) { const Ih = kabur(I, 1), Kh = kabur(kain, L * .03); for (let i = 0; i < n; i++) { const a = Ih.d[i * 3] - Kh.d[i * 3], b = Ih.d[i * 3 + 1] - Kh.d[i * 3 + 1], c = Ih.d[i * 3 + 2] - Kh.d[i * 3 + 2]; warnaLain.d[i] = Math.max(a, b, c) - Math.min(a, b, c) > (terangKain ? 20 : 11) ? 1 : 0; } }
+    const bekas = kabur(warnaLain, u);
 
     // warna sablon mengikuti kain di gambar: kain terang dikali bayangannya, kain gelap ditambah selisih warnanya
     const [gg] = baik.terang, kuat = gg.map(v => jepit(v, .5, 1.08)), T1 = buat(W, H, 1), T2 = buat(W, H, 1);
@@ -253,19 +255,30 @@ export function pasangSablon(rgba, w, h, m, S, halang, asing, lihat) {
         const i = y * W + x; if (!K.d[i]) continue; contoh(Vh, jepit((x + .5) / kc - .5, 0, kw - 1), jepit((y + .5) / kc - .5, 0, kh - 1), o1);
         const b = K.d[i] * o1[0] * halus(.3, .9, M.d[i]), j = ((y + y0) * w + x + x0) * 4; luas += A.d[i]; tampak += A.d[i] * b; if (lihat) lihat[(y + y0) * w + x + x0] = b;
         // di luar sablon dan di luar sisa sablon AI, kain buatan AI dipertahankan supaya lipatannya tetap ada
-        const sisaAI = halus(.02, .08, Math.max(dekat.d[i], tepiHuruf.d[i])) * halus(12, 32, jauh(kain, i));
-        for (let c = 0; c < 3; c++) { const dasarnya = I.d[i * 3 + c] * (1 - sisaAI) + kain.d[i * 3 + c] * sisaAI; rgba[j + c] = jepit(I.d[i * 3 + c] * (1 - b) + b * warna(i, c, dasarnya), 0, 255); }
+        const sisaAI = Math.max(halus(.02, .08, Math.max(dekat.d[i], tepiHuruf.d[i])) * halus(8, 22, jauh(kain, i)), halus(.05, .3, bekas.d[i])), g = sisaAI ? bintik(x, y) * sisaAI : 0;
+        for (let c = 0; c < 3; c++) { const dasarnya = I.d[i * 3 + c] * (1 - sisaAI) + kain.d[i * 3 + c] * sisaAI + g; rgba[j + c] = jepit(I.d[i * 3 + c] * (1 - b) + b * warna(i, c, dasarnya), 0, 255); }
     }
-    if (asing && asing.includes(1)) hapusAsing(rgba, penuh, m, asing, kn, (x, y) => x >= x0 && x < x1 && y >= y0 && y < y1 ? jepit(dekat.d[(y - y0) * W + x - x0] * 12, 0, 1) : 0);
+    if (halang || (asing && asing.includes(1))) rapikanKain(rgba, w, h, m, asing, halang, kn, (x, y) => x >= x0 && x < x1 && y >= y0 && y < y1 ? jepit(dekat.d[(y - y0) * W + x - x0] * 12, 0, 1) : 0);
     return { skor: baik.skor, dipasang: true, tampak: tampak / luas, lebar: baik.lebar };
 }
-function hapusAsing(rgba, penuh, m, asing, kn, sablon) {   // kainnya diisi dari sekitarnya, diberi bintik halus seperti kain fotonya supaya tidak rata
-    const { w, h } = penuh, k = ubahUkuran(penuh, 384, 512), A = buat(384, 512, 1); for (let i = 0; i < A.d.length; i++) A.d[i] = asing[i] === 1 ? 1 : 0;
-    const L1 = kabur(A, 2.5), kainkah = sepertiKain(kn, i => k.d[i * 3], i => k.d[i * 3 + 1], i => k.d[i * 3 + 2]), kain = isiKain(k, i => L1.d[i] < .02 && m[i] > .9 && kainkah(i), kn), o = [0, 0, 0], q = [0]; let acak = 7;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-        const X = (x + .5) * 384 / w - .5, Y = (y + .5) * 512 / h - .5; contoh(L1, jepit(X, 0, 383), jepit(Y, 0, 511), q); const b = halus(.05, .3, q[0]) * (1 - sablon(x, y)); if (!b) continue;
-        contoh(kain, jepit(X, 0, 383), jepit(Y, 0, 511), o); acak = (acak * 16807) % 2147483647; const r = (acak / 2147483647 - .5) * 5, j = (y * w + x) * 4; for (let c = 0; c < 3; c++) rgba[j + c] = jepit(rgba[j + c] * (1 - b) + b * (o[c] + r), 0, 255);
+/* Kain di luar sablon: gambar kaos lama (asing) diisi kain di sekitarnya, lalu bekas berwarna dihilangkan. Kaosnya satu warna, jadi yang boleh berubah hanya terangnya. */
+function rapikanKain(rgba, w, h, m, asing, halang, kn, sablon) {
+    const G = 384, V = 512, n = G * V, k = ubahUkuran(dariRGBA(rgba, w, h), G, V), A = buat(G, V, 1), D = buat(G, V, 1), kainkah = sepertiKain(kn, i => k.d[i * 3], i => k.d[i * 3 + 1], i => k.d[i * 3 + 2]), dekat = new Float32Array(n), kx = w / G, ky = h / V;
+    for (let i = 0; i < n; i++) { A.d[i] = asing && asing[i] === 1 ? 1 : 0; dekat[i] = sablon((i % G + .5) * kx | 0, ((i / G | 0) + .5) * ky | 0); D.d[i] = m[i] > .9 && kainkah(i) && !(halang && halang[i]) && !dekat[i] ? 1 : 0; }
+    const L1 = kabur(A, 2.5), kain = isiKain(k, i => L1.d[i] < .02 && D.d[i], kn), rata = kabur(kain, 9), polos = kabur(D, 1.2), o = [0, 0, 0], r = [0, 0, 0], q = [0], p = [0], bintik = bintikKain(rgba, w, h, i => D.d[i]);
+    let y0 = V, y1 = 0; for (let i = 0; i < n; i++) if (D.d[i] || A.d[i]) { y0 = Math.min(y0, i / G | 0); y1 = i / G | 0; }
+    for (let y = Math.max(0, (y0 - 2) * ky | 0); y < Math.min(h, (y1 + 3) * ky); y++) for (let x = 0; x < w; x++) {
+        const X = jepit((x + .5) / kx - .5, 0, G - 1), Y = jepit((y + .5) / ky - .5, 0, V - 1), s = 1 - sablon(x, y); if (!s) continue; contoh(L1, X, Y, q); contoh(polos, X, Y, p);
+        const j = (y * w + x) * 4, b = halus(.05, .3, q[0]) * s, c = halang ? halus(.5, .95, p[0]) * s : 0; if (!b && !c) continue;
+        if (c) { contoh(rata, X, Y, r); const t = cahaya(rgba, j), f = cahaya(r, 0), z = f > 110 ? t / f : 0; for (let e = 0; e < 3; e++) rgba[j + e] = jepit(rgba[j + e] * (1 - c) + c * (z ? r[e] * z : r[e] + t - f), 0, 255); }
+        if (b) { contoh(kain, X, Y, o); const g = bintik(x, y); for (let e = 0; e < 3; e++) rgba[j + e] = jepit(rgba[j + e] * (1 - b) + b * (o[e] + g), 0, 255); }
     }
+}
+/* Bintik halus seperti kain di fotonya, supaya bagian yang diisi tidak tampak rata. */
+function bintikKain(rgba, w, h, boleh) {
+    let s = 0, n = 0; for (let y = 2; y < h - 2; y += 5) for (let x = 2; x < w - 2; x += 5) { if (!boleh((y * 512 / h | 0) * 384 + (x * 384 / w | 0))) continue; const j = (y * w + x) * 4, v = Math.abs(cahaya(rgba, j) - (cahaya(rgba, j - 8) + cahaya(rgba, j + 8) + cahaya(rgba, j - 8 * w) + cahaya(rgba, j + 8 * w)) / 4); if (v < 12) { s += v; n++; } }
+    const kuat = Math.min(5, n ? s / n * 2.2 : 1), acak = (x, y) => { let t = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; t = Math.imul(t ^ t >>> 13, 1274126177); return ((t ^ t >>> 16) >>> 0) / 4294967296 - .5; };
+    return (x, y) => (acak(x, y) + (acak(x >> 1, y >> 1) + acak(x + 1 >> 1, y + 1 >> 1)) * .7) * kuat;
 }
 const sepertiKulit = (d, i) => { const r = d[i], g = d[i + 1], b = d[i + 2]; return r > 60 && r > g + 11 && g > b + 3 && r - b > 26 && r - b < 125 && r - g < 78; };
 function buangBercak(V, batas, kulit, luar) {   // yang menutupi sablon itu benda besar yang masuk dari luar sablon; bercak kecil atau yang seluruhnya di dalam sablon hanya beda gambar
