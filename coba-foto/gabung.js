@@ -59,7 +59,7 @@ export function topeng(asli, hasil, { tertutup = false, jaket = false, wajah = n
 
 /* Kaos lama yang warnanya mirip kaos baru hampir tidak berbeda, jadi sebagian kaos lama (beserta gambarnya) bisa lolos. Karena itu seluruh kaos baru dicari
    dari warna kainnya di hasil AI: mulai dari dada, menjalar sampai tepi kaos, lalu lubangnya (sablon) ditutup. r ikut diperluas.
-   asing: 1 = gambar kaos lama yang masih ikut digambar AI, 3 = bercak gelap yang tidak ada di foto asli. halang: tangan, rambut, atau benda lain di depan kaos. */
+   asing: gambar kaos lama yang masih ikut digambar AI. Bayangan di kaos selalu dibiarkan. halang: tangan, rambut, atau benda lain di depan kaos. */
 function seluruhKaos(r, A, H, beda, wajah, kain, jaket) {
     let x0, x1, y0, y1, dagu, badan; const ada = wajah && wajah.length === 4 && wajah[2] > wajah[0];
     if (ada) { const l = (wajah[3] - wajah[1]) * L / 1000, t = (wajah[2] - wajah[0]) * T / 1000, cx = (wajah[1] + wajah[3]) * L / 2000; dagu = wajah[2] * T / 1000; x0 = cx - l * .9; x1 = cx + l * .9; y0 = dagu + t * .35; y1 = dagu + t * 1.9; badan = [cx - l * 1.5, cx + l * 1.5]; }
@@ -102,14 +102,6 @@ function seluruhKaos(r, A, H, beda, wajah, kain, jaket) {
         for (let y = Math.max(4, dagu + t * .45 | 0); y < Math.min(T - 4, dagu + t * 1.7); y++) for (let x = Math.max(4, cx - l * 1.05 | 0); x < Math.min(L - 4, cx + l * 1.05); x++) { const i = y * L + x; if (!tutup[i] || halang[i] || beda[i] > 26) continue; const v = punggung(th, i); if (v < 9 || Math.max(punggung(ta, i), punggung(ta, i - 1), punggung(ta, i + 1), punggung(ta, i - L), punggung(ta, i + L)) < 7) continue; garis[i] = 1; inti[i] = v > 18 ? 1 : 0; }
         const { id, luas } = bagian(lebarkan(garis, 1)), s = luas.map(() => [L, 0, T, 0, 0, 0]), buang = new Float32Array(N); for (let i = 0; i < N; i++) if (id[i] && garis[i]) { const d = s[id[i]], x = i % L, y = i / L | 0; d[0] = Math.min(d[0], x); d[1] = Math.max(d[1], x); d[2] = Math.min(d[2], y); d[3] = Math.max(d[3], y); d[4] += inti[i]; d[5]++; }
         for (let i = 0; i < N; i++) if (id[i] && garis[i]) { const d = s[id[i]], p = Math.max(d[1] - d[0], d[3] - d[2]); if (p > 13 && d[4] > 5 && d[5] < p * 5) buang[i] = 1; } const lebar = lebarkan(buang, 2); for (let i = 0; i < N; i++) if (lebar[i] && !halang[i]) asing[i] = 1;
-    }
-    // bercak gelap buatan AI: gumpalan yang jauh lebih gelap dari kain sekitarnya, padahal di foto asli tidak ada bayangan di situ; lipatan kain bentuknya memanjang, jadi tidak ikut
-    {
-        const l = i => H[i] + H[N + i] + H[2 * N + i] + 20, la = i => A[i] + A[N + i] + A[2 * N + i] + 20, w = new Float32Array(N), wh = new Float32Array(N), wa = new Float32Array(N); for (let i = 0; i < N; i++) if (tutup[i] && kainnya[i] && !halang[i]) { w[i] = 1; wh[i] = l(i); wa[i] = la(i); }
-        const kw = kabur(w, 22), kh = kabur(wh, 22), ka = kabur(wa, 22), gelap = new Float32Array(N); for (let i = 0; i < N; i++) gelap[i] = w[i] && i % L > badan[0] && i % L < badan[1] && l(i) < kh[i] / kw[i] * .66 && l(i) < kh[i] / kw[i] - 42 ? 1 : 0;
-        const { id, luas } = bagian(lebarkan(susutkan(gelap, 1), 1)), s = luas.map(() => 0), b = luas.map(() => [L, 0, T, 0]); for (let i = 0; i < N; i++) if (id[i]) { const d = b[id[i]], x = i % L, y = i / L | 0; d[0] = Math.min(d[0], x); d[1] = Math.max(d[1], x); d[2] = Math.min(d[2], y); d[3] = Math.max(d[3], y); if (w[i]) s[id[i]] += la(i) / (ka[i] / kw[i]); }
-        const gumpal = n => { const p = b[n][1] - b[n][0] + 1, q = b[n][3] - b[n][2] + 1; return luas[n] > p * q * .42 && Math.max(p, q) < Math.min(p, q) * 2.6; };
-        const buang = new Float32Array(N); for (let i = 0; i < N; i++) { const n = id[i]; if (n && luas[n] > 90 && luas[n] < N * .02 && s[n] > luas[n] * .84 && gumpal(n)) buang[i] = 1; } const lebar = lebarkan(buang, 3); for (let i = 0; i < N; i++) if (lebar[i] && tutup[i] && !halang[i] && !asing[i]) asing[i] = 3;
     }
     return { asing, halang, kain: k };
 }

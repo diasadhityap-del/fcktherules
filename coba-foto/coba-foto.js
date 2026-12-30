@@ -1,10 +1,10 @@
 /* Dialog "Coba di badanmu": pembeli memberi satu foto, server AI (coba-worker) memakaikan kaos dan warna pilihannya.
    Fotonya hanya ada di memori HP selama dialog ini terbuka dan dikirim sekali untuk diproses; tidak ada yang disimpan.
    Yang diambil dari AI hanya kaosnya (gabung.js), lalu sablonnya diganti sablon asli (sablon.js). Foto kaos per warna dicari sendiri (pilih-kaos.js). */
-import { UKURAN } from './gabung.js?v=6';
-import { kaosProduk, alamatKaos, alamatDesain, rgbWarna } from './pilih-kaos.js?v=6';
+import { UKURAN } from './gabung.js?v=7';
+import { kaosProduk, alamatKaos, alamatDesain, rgbWarna } from './pilih-kaos.js?v=7';
 
-const css = new Promise(ok => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('coba-foto.css?v=6', import.meta.url).href; l.onload = l.onerror = ok; document.head.append(l); });
+const css = new Promise(ok => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('coba-foto.css?v=7', import.meta.url).href; l.onload = l.onerror = ok; document.head.append(l); });
 const $ = s => dlg.querySelector(s), sentuh = matchMedia('(pointer:coarse)').matches;
 let dlg = null, opsi = null, foto = null, batal = null, nomor = 0, hasil = new Map(), alamat = [], tampil = null;
 const RASIO = 3 / 4, SISI = 1200, MAKS = 10;   // MAKS: gambar per HP per hari, supaya jatah gratisnya terbagi
@@ -121,11 +121,11 @@ async function pakaiFoto(berkas) {
 let pekerja = null, nomorTugas = 0; const janjiTugas = new Map();
 function kerjakan(p, pindah) {
     if (pekerja === null) try {
-        pekerja = new Worker(new URL('hitung.js?v=6', import.meta.url), { type: 'module' });
+        pekerja = new Worker(new URL('hitung.js?v=7', import.meta.url), { type: 'module' });
         pekerja.onmessage = ({ data }) => { const j = janjiTugas.get(data.id); janjiTugas.delete(data.id); if (j) data.gagal ? j[1](new Error(data.gagal)) : j[0](data.r); };
         pekerja.onerror = () => { pekerja = false; for (const j of janjiTugas.values()) j[1](new Error('pekerja')); janjiTugas.clear(); };
     } catch (e) { pekerja = false; }
-    if (!pekerja) return import('./hitung.js?v=6').then(m => m.hitung(p));
+    if (!pekerja) return import('./hitung.js?v=7').then(m => m.hitung(p));
     return new Promise((ok, no) => { const id = ++nomorTugas; janjiTugas.set(id, [ok, no]); pekerja.postMessage({ ...p, id }, pindah.map(a => a.buffer)); });
 }
 const kerja = async (buatTugas, pindah) => { const p = buatTugas(); try { return await kerjakan(p, pindah(p)); } catch (e) { if (pekerja !== false) throw e; return kerjakan(buatTugas(), []); } };
