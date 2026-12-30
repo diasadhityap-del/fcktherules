@@ -2,7 +2,7 @@
    lalu diganti dengan sablon asli (gambar desain dari admin, atau foto produk), mengikuti letak, miring, lengkung, cahaya, dan bagian yang tertutup (tangan, jilbab, jaket).
    Kalau posisinya tidak cukup yakin, gambar AI dibiarkan apa adanya. Semua dihitung di HP pembeli. */
 
-import { sepertiKain } from './gabung.js?v=4';
+import { sepertiKain } from './gabung.js?v=5';
 
 // gambar = { w, h, d: Float32Array rgb berselang }
 const buat = (w, h, k = 3) => ({ w, h, k, d: new Float32Array(w * h * k) });
@@ -245,10 +245,10 @@ export function pasangSablon(rgba, w, h, m, S, halang, asing, lihat) {
     // sablon seharusnya ada tetapi di gambar AI kosong/gelap (misalnya tertutup jaket sewarna kain)
     const Ib = kabur(Ik, 5), Jb = kabur(Jk, 5), V2 = kabur(V, 1.6), Vs = buat(kw, kh, 1);
     for (let i = 0; i < kw * kh; i++) { const e = Math.hypot(Ib.d[i * 3] - Jb.d[i * 3], Ib.d[i * 3 + 1] - Jb.d[i * 3 + 1], Ib.d[i * 3 + 2] - Jb.d[i * 3 + 2]); Vs.d[i] = halus(.5, .8, V2.d[i]) * (1 - halus(55, 90, e)); }
-    if (halang) for (let y = 0; y < kh; y++) for (let x = 0; x < kw; x++) Vs.d[y * kw + x] = halang[Math.min(511, ((y + .5) * kc + y0) * 512 / h | 0) * 384 + Math.min(383, ((x + .5) * kc + x0) * 384 / w | 0)] ? 0 : 1;
-    else buangBercak(Vs, kw * kh * .012, kulit, ubahUkuran(J, kw, kh));
-    const Vh = kabur(Vs, .8), o1 = [0]; let tampak = 0, luas = 0;
-    for (let y = 0; y < kh; y++) for (let x = 0; x < kw; x++) { const i = Math.min(H - 1, (y + .5) * kc | 0) * W + Math.min(W - 1, (x + .5) * kc | 0); luas += A.d[i]; tampak += A.d[i] * Vs.d[y * kw + x]; }
+    let tampak = 0, luas = 0; const hitungTampak = V => { tampak = luas = 0; for (let y = 0; y < kh; y++) for (let x = 0; x < kw; x++) { const a = A.d[Math.min(H - 1, (y + .5) * kc | 0) * W + Math.min(W - 1, (x + .5) * kc | 0)]; luas += a; tampak += a * V.d[y * kw + x]; } return tampak / luas; };
+    const Vt = buat(kw, kh, 1); if (halang) for (let y = 0; y < kh; y++) for (let x = 0; x < kw; x++) Vt.d[y * kw + x] = halang[Math.min(511, ((y + .5) * kc + y0) * 512 / h | 0) * 384 + Math.min(383, ((x + .5) * kc + x0) * 384 / w | 0)] ? 0 : 1;
+    if (halang && hitungTampak(Vt) > .6) Vs.d.set(Vt.d); else buangBercak(Vs, kw * kh * .012, kulit, ubahUkuran(J, kw, kh));   // peta yang menutupi hampir seluruh sablon berarti salah
+    const Vh = kabur(Vs, .8), o1 = [0]; hitungTampak(Vs);
     if (tampak < luas * .45) return { skor: baik.skor, dipasang: false, tampak: tampak / luas };
     tampak = luas = 0;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
