@@ -23,7 +23,7 @@
    ========================================================================== */
 
 import { wfactory } from './wfactory.js';
-import { kirimEmail } from './email.js';
+import { emailBayar, emailInvoice } from './email.js';
 import { lacakResi } from './resi.js';
 import { envPermintaan, envPesanan, envGloriam, kodeCocok } from './toko.js';
 import { kirim, cariJnt, hitungTarif, hitungJatah, simpanHitungan } from './kirim.js';
@@ -287,6 +287,18 @@ function randId(n) {
   return Array.from(a, x => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('');
 }
 
+/* ---------- POST /invoice ---------- */
+// Tepat 1x per pesanan. ok:false = email tidak terkirim, toko meneruskan alamatnya ke Apps Script (Gmail).
+async function kirimInvoice(env, kode) {
+  if (!env.RESEND_KEY) return { ok: false };
+  const oDoc = await queryEq(env, 'orders', 'kodePelunasan', kode);
+  if (!oDoc) throw new HttpError(404, 'Pesanan tidak ditemukan.');
+  if (oDoc.data.invoiceDikirim) return { ok: true };
+  if (oDoc.data.status !== 'pending' || !oDoc.data.email) return { ok: false };
+  await commit(env, [wUpdate(env, `orders/${oDoc.id}`, { invoiceDikirim: true }, { updateTime: oDoc.updateTime })]);   // ditandai dulu supaya tidak dobel
+  return { ok: await emailInvoice(env, oDoc.data) };
+}
+
 /* ---------- POST /snap ---------- */
 async function buatSnap(env, kode, tahap, pulang) {
   const oDoc = await queryEq(env, 'orders', 'kodePelunasan', kode);
@@ -417,8 +429,8 @@ async function prosesTransaksi(env, midOrderId, st, ctx) {
         produk: o.produk, tambahan: o.tambahan || '', warna: o.warna || '', size: o.size || '',
         hargaKaos: Number(o.hargaKaos) || 0, ongkir: Number(o.ongkir) || 0, voucherKode: o.voucherKode || '', voucherDeskripsi: o.voucherDeskripsi || '', totalAkhir: total
       };
-      // Sudah terkirim lewat Brevo: Apps Script hanya mencatat, supaya pembeli tidak mendapat dua email
-      const p = kirimEmail(env, { ...data, produkText: produkText(o) }).then(ok => kirimGAS(env, ok ? { ...data, email: '' } : data));
+      // Sudah terkirim lewat Resend: Apps Script hanya mencatat, supaya pembeli tidak mendapat dua email
+      const p = emailBayar(env, { ...data, produkText: produkText(o) }).then(ok => kirimGAS(env, ok ? { ...data, email: '' } : data));
       if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p;
     }
     if (tulisTimeline) {
@@ -607,11 +619,12 @@ const layanan = {
         return h instanceof ArrayBuffer ? new Response(h, { headers: { 'Content-Type': 'application/pdf', ...cors } }) : json(h, 200, cors);
       }
 
-      if ((url.pathname === '/snap' || url.pathname === '/sync') && req.method === 'POST') {
+      if (['/snap', '/sync', '/invoice'].includes(url.pathname) && req.method === 'POST') {
         const b = await req.json().catch(() => ({}));
         const kode = bersihKode(b.kode), tahap = b.tahap === 'P' ? 'P' : 'F';
         if (!kode) throw new HttpError(400, 'Kode pesanan kosong.');
         if (!kodeCocok(env, kode)) throw new HttpError(404, 'Pesanan tidak ditemukan.');
+        if (url.pathname === '/invoice') return json(await kirimInvoice(env, kode), 200, cors);
         if (url.pathname === '/snap') return json(await buatSnap(env, kode, tahap, b.halaman === true && origin ? origin + '/' : ''), 200, cors);   // origin sudah lolos ALLOWED_ORIGINS
 
         const oDoc = await queryEq(env, 'orders', 'kodePelunasan', kode);
