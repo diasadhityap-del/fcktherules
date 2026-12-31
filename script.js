@@ -1155,6 +1155,7 @@ function injectFooters() {
                     <div class="footer-contact-info">
                         WhatsApp: <a href="https://wa.me/6285725706337">085725706337</a><br>
                         Email: <a href="mailto:gloriammakestand@gmail.com">gloriammakestand@gmail.com</a><br>
+                        Instagram: <a href="https://www.instagram.com/gloriam____" target="_blank" rel="noopener">gloriam____</a>, <a href="https://www.instagram.com/gloriam.exe" target="_blank" rel="noopener">gloriam.exe</a><br>
                         <a href="https://whatsapp.com/channel/0029Vb7jjbj8vd1GK8ZiTz0y" target="_blank" rel="noopener">Ikuti saluran WhatsApp</a>
                     </div>
                 </div>
