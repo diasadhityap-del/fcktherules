@@ -1,4 +1,4 @@
-/* Pintu pembayaran untuk toko Wfactory (web.fucktherules.my.id), supaya kunci Midtrans tetap hanya ada di Worker ini.
+/* Pintu pembayaran untuk toko Wfactory (web.gloriam.id), supaya kunci Midtrans tetap hanya ada di Worker ini.
      POST /wfactory/snap   -> {kode, jumlah, barang, nama, email, selesai}  buat transaksi Snap, balas {url}
      POST /wfactory/ongkir -> {kode, asal, tujuan, gram}  tarif semua kurir dari api.co.id untuk pelanggan yang berlangganan cek ongkir
      POST /wfactory/status -> {kode}  status transaksi Wfactory. Pesanan toko baju tidak bisa dibaca dari sini
@@ -34,7 +34,7 @@ export async function wfactory(env, alamat, req, { HttpError, snapBase, midAuth,
   if (alamat !== '/wfactory/snap') throw new HttpError(404, 'Not found');
 
   if (!Number.isInteger(b.jumlah) || b.jumlah < 1000 || b.jumlah > MAKS) throw new HttpError(400, 'Jumlah tidak valid.');
-  const situs = env.WFACTORY_SITUS; if (!String(b.selesai || '').startsWith(situs + '/')) throw new HttpError(400, 'Alamat selesai tidak valid.');
+  const situs = String(env.WFACTORY_SITUS || '').split(',').find(s => s && String(b.selesai || '').startsWith(s + '/')); if (!situs) throw new HttpError(400, 'Alamat selesai tidak valid.');
   const res = await fetch(`${snapBase(env)}/snap/v1/transactions`, {
     method: 'POST',
     // Kabar pembayarannya dikirim langsung ke Wfactory, bukan ke /notify toko baju

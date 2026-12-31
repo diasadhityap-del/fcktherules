@@ -6,7 +6,7 @@ import worker from './worker.js';
 
 const b64 = b => Buffer.from(b).toString('base64'), A = { name: 'ECDSA', namedCurve: 'P-256' };
 const pasangan = await crypto.subtle.generateKey(A, true, ['sign', 'verify']), asing = await crypto.subtle.generateKey(A, true, ['sign', 'verify']);
-const env = { MIDTRANS_SERVER_KEY: 'SB-tes', ALLOWED_ORIGINS: 'https://toko.tes', APICOID_KEY: 'k-tes', WFACTORY_SITUS: 'https://wf.tes', WFACTORY_KUNCI: b64(await crypto.subtle.exportKey('raw', pasangan.publicKey)) };
+const env = { MIDTRANS_SERVER_KEY: 'SB-tes', ALLOWED_ORIGINS: 'https://toko.tes', APICOID_KEY: 'k-tes', WFACTORY_SITUS: 'https://wf-baru.tes,https://wf.tes', WFACTORY_KUNCI: b64(await crypto.subtle.exportKey('raw', pasangan.publicKey)) };
 let dikirim, status;
 globalThis.fetch = async (url, o) => {
   dikirim.push({ url: String(url), h: new Headers(o.headers), b: o.body && JSON.parse(o.body) });

@@ -1184,7 +1184,7 @@ function injectFooters() {
                 </div>
             </div>
             <p class="copyright">© 2026 Gloriam Store. All rights reserved.</p>
-            <a class="foot-powered" href="https://web.fucktherules.my.id/" target="_blank" rel="noopener">
+            <a class="foot-powered" href="https://web.gloriam.id/" target="_blank" rel="noopener">
                 <span>Powered by</span>
                 <img src="/logo-ftr.webp" alt="Gloriam" width="225" height="330" loading="lazy">
                 <b>Wfactory by Gloriam</b>
