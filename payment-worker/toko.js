@@ -3,7 +3,7 @@
      Gloriam      : database gloriam-store, kode pesanan selalu diawali "GLRM-"
    Toko dipilih dari asal halaman pembeli, dari ?toko=gloriam untuk panel admin, dan dari awalan nomor pesanan untuk kabar Midtrans.
    Kode GLRM- tidak pernah diterima toko FucktheRules, dan sebaliknya, jadi status lunas tidak bisa salah toko.
-   Rahasia Gloriam: FIREBASE_SERVICE_ACCOUNT_GLORIAM (wajib), GAS_SECRET_GLORIAM (untuk email dan spreadsheet). */
+   Rahasia Gloriam: FIREBASE_SERVICE_ACCOUNT_GLORIAM (wajib), GAS_SECRET_GLORIAM (untuk spreadsheet). Email: lihat email.js. */
 export const AWALAN_GLORIAM = 'GLRM-';
 const daftar = s => String(s || '').split(',').map(x => x.trim()).filter(Boolean);
 export const kodeGloriam = kode => String(kode || '').toUpperCase().startsWith(AWALAN_GLORIAM);

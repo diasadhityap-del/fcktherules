@@ -43,5 +43,6 @@ GLORIAM_ADMIN_EMAIL = "gloriammakestand@gmail.com,diasadhityap@gmail.com,fvckthe
 # 0, 15, 30, 45 = FucktheRules. 7 = Gloriam.
 crons = ["0,7,15,30,45 * * * *"]
 
+# BREVO_KEY (email pembeli, lihat email.js) diisi langsung di dasbor Cloudflare. Tanpa itu email tetap lewat Apps Script.
 # Rahasia (MIDTRANS_SERVER_KEY, MIDTRANS_CLIENT_KEY, FIREBASE_SERVICE_ACCOUNT) TIDAK ditulis di sini.
 # Diisi lewat GitHub Secrets -> di-push otomatis oleh .github/workflows/deploy-payment.yml

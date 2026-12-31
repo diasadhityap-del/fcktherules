@@ -15,7 +15,7 @@ const env = {
 };
 const enc = v => v === null ? { nullValue: null } : typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'boolean' ? { booleanValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } }
   : typeof v === 'object' ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } } : { stringValue: String(v) };
-let db, ver, snap, gas, status, tokenSalah;
+let db, ver, snap, gas, status, tokenSalah, brevo = 201;
 const taruh = (path, d) => db.set(path, { fields: Object.fromEntries(Object.entries(d).map(([k, v]) => [k, enc(v)])), updateTime: String(++ver) });
 const nilai = (path, k) => Object.values(db.get(path).fields[k] || { x: undefined })[0];
 const res = (d, s = 200) => new Response(JSON.stringify(d), { status: s });
@@ -23,6 +23,7 @@ globalThis.fetch = async (url, o = {}) => {
   url = String(url);
   if (url.includes('oauth2')) { const klaim = JSON.parse(Buffer.from(o.body.get('assertion').split('.')[1], 'base64url')); return res({ access_token: klaim.iss.split('@')[0], expires_in: 3600 }); }
   if (url.startsWith('https://gas.tes/')) { gas.push([url.split('/').pop(), JSON.parse(o.body)]); return new Response('OK'); }
+  if (url.includes('api.brevo.com')) return res({}, brevo);
   if (url.includes('/snap/v1/')) { const b = JSON.parse(o.body); snap.push(b); return res({ token: 'T', redirect_url: 'https://m' }); }
   if (url.includes('/v2/') && url.includes('midtrans')) return res(status[decodeURIComponent(url.split('/v2/')[1].split('/')[0])] || { status_code: '404' });
   if (url.includes('api.co.id')) return res({ is_success: true, data: { rates: [{ courier_name: 'J&T Express', service_code: 'EZ', normal_price: 12000 }] } });
@@ -59,6 +60,13 @@ test('kabar lunas FucktheRules tetap seperti biasa', async () => {
   assert.equal((await minta('/notify', kabar('FVCK-BBBB22_Fabcde'))).status, 200);
   assert.equal(st('ftr', 'FVCK-BBBB22'), 'lunas'); assert.equal(st('glr', 'FVCK-BBBB22'), 'pending');
   assert.equal(gas[0][0], 'ftr'); assert.equal(gas[0][1].secret, 'x');
+});
+test('email lewat Brevo: Apps Script tetap mencatat, dan hanya mengirim email kalau Brevo gagal', async () => {
+  for (const [kode, sisaEmail] of [[201, ''], [500, 'a@tes.id']]) {
+    brevo = kode; gas = []; const id = 'FVCK-E' + kode; pesan('ftr', id, { email: 'a@tes.id' });
+    assert.equal((await minta('/notify', kabar(id + '_Fabcde'), undefined, { BREVO_KEY: 'k' })).status, 200);
+    assert.equal(gas.length, 1); assert.equal(gas[0][1].email, sisaEmail);
+  }
 });
 test('token tiap toko terpisah walau dipanggil bergantian', async () => {
   pesan('ftr', 'FVCK-C1'); pesan('glr', 'GLRM-C1');

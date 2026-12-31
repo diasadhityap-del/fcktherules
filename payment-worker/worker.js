@@ -23,6 +23,7 @@
    ========================================================================== */
 
 import { wfactory } from './wfactory.js';
+import { kirimEmail } from './email.js';
 import { lacakResi } from './resi.js';
 import { envPermintaan, envPesanan, envGloriam, kodeCocok } from './toko.js';
 import { kirim, cariJnt, hitungTarif, hitungJatah, simpanHitungan } from './kirim.js';
@@ -410,12 +411,14 @@ async function prosesTransaksi(env, midOrderId, st, ctx) {
       throw e;
     }
     if (notif) {
-      const p = kirimGAS(env, {
+      const data = {
         kodePelunasan: kode, tahap: notif.tahap, status: notif.status, dibayar: notif.dibayar, sisa: notif.sisa, metode: st.payment_type || '',
         orderNo: o.orderNo || '', sumber: o.sumber || env.TOKO || '', nama: o.nama || '', wa: o.wa || '', email: o.email || '', alamat: o.alamat || '',
         produk: o.produk, tambahan: o.tambahan || '', warna: o.warna || '', size: o.size || '',
         hargaKaos: Number(o.hargaKaos) || 0, ongkir: Number(o.ongkir) || 0, voucherKode: o.voucherKode || '', voucherDeskripsi: o.voucherDeskripsi || '', totalAkhir: total
-      });
+      };
+      // Sudah terkirim lewat Brevo: Apps Script hanya mencatat, supaya pembeli tidak mendapat dua email
+      const p = kirimEmail(env, { ...data, produkText: produkText(o) }).then(ok => kirimGAS(env, ok ? { ...data, email: '' } : data));
       if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p;
     }
     if (tulisTimeline) {
