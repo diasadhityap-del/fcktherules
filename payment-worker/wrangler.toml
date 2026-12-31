@@ -31,11 +31,12 @@ ADMIN_EMAIL = "diasadhityap@gmail.com,fvcktherules3404@gmail.com"
 WFACTORY_SITUS = "https://web.fucktherules.my.id"
 WFACTORY_KUNCI = "BF90Ii5GNKg1Y/IiwW3Jh0vhiQ05WXvb99xD0a5n8fqqE+Z88ys0zQG3Gyi4qibepft6nC86rUTq2A5WdvT10Hw="
 
-# Toko Gloriam memakai Worker ini juga, dengan database sendiri, lihat toko.js. Rahasianya: FIREBASE_SERVICE_ACCOUNT_GLORIAM dan GAS_SECRET_GLORIAM.
+# Toko Gloriam memakai Worker ini juga, dengan database sendiri, lihat toko.js. Rahasianya: FIREBASE_SERVICE_ACCOUNT_GLORIAM.
 GLORIAM_PROJECT_ID = "gloriam-store"
 GLORIAM_ORIGINS = "https://gloriam.id,https://www.gloriam.id"
-# Diisi setelah Apps Script Gloriam dipasang. Kosong = email dan spreadsheet Gloriam dilewati.
-GLORIAM_GAS_URL = ""
+# Apps Script spreadsheet Gloriam dari web lama: satu untuk satu barang, satu untuk keranjang.
+GLORIAM_GAS_URL = "https://script.google.com/macros/s/AKfycbwezvCW3_8uBhPEY9GrU_3Ue6MzAv1_GNhXauBZSI9Bj5QRAeeVitzLBtH5twBkSULVfA/exec"
+GLORIAM_GAS_URL_KERANJANG = "https://script.google.com/macros/s/AKfycbwT4_P20_b0UsbL4absLW6G7nNpK_PGfQv97VVjyJpcm622JzjAAAf6dzSKs-97jyfZvw/exec"
 # Sama dengan isAdmin() di sumber/firestore.rules repo gloriam.id
 GLORIAM_ADMIN_EMAIL = "gloriammakestand@gmail.com,diasadhityap@gmail.com,fvcktherules3404@gmail.com"
 

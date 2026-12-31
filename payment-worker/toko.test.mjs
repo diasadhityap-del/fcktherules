@@ -11,7 +11,7 @@ const FTR = 'https://fucktherules.my.id', GLR = 'https://gloriam.id', ADMIN = 'h
 const env = {
   MIDTRANS_SERVER_KEY: 'SB-tes', MIDTRANS_CLIENT_KEY: 'c', APICOID_KEY: 'k', ASAL_ONGKIR: '340411', PEMBERSIHAN: 'aktif', PEMBERSIHAN_SEJAK: '2026-01-01T00:00:00Z',
   FIREBASE_PROJECT_ID: 'ftr', FIREBASE_SERVICE_ACCOUNT: sa('ftr@tes'), ALLOWED_ORIGINS: FTR, ADMIN_ORIGINS: ADMIN, ADMIN_EMAIL: 'a@tes', GAS_URL: 'https://gas.tes/ftr', GAS_SECRET: 'x',
-  GLORIAM_PROJECT_ID: 'glr', FIREBASE_SERVICE_ACCOUNT_GLORIAM: sa('glr@tes'), GLORIAM_ORIGINS: GLR, GLORIAM_ADMIN_EMAIL: 'g@tes', GLORIAM_GAS_URL: 'https://gas.tes/glr', GAS_SECRET_GLORIAM: 'y'
+  GLORIAM_PROJECT_ID: 'glr', FIREBASE_SERVICE_ACCOUNT_GLORIAM: sa('glr@tes'), GLORIAM_ORIGINS: GLR, GLORIAM_ADMIN_EMAIL: 'g@tes', GLORIAM_GAS_URL: 'https://gas.tes/glr', GLORIAM_GAS_URL_KERANJANG: 'https://gas.tes/keranjang'
 };
 const enc = v => v === null ? { nullValue: null } : typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'boolean' ? { booleanValue: v } : Array.isArray(v) ? { arrayValue: { values: v.map(enc) } }
   : typeof v === 'object' ? { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, enc(x)])) } } : { stringValue: String(v) };
@@ -53,7 +53,7 @@ test('kabar lunas Gloriam hanya mengubah database Gloriam dan memakai email Glor
   pesan('glr', 'GLRM-AAAA11'); pesan('ftr', 'FVCK-AAAA11'); pesan('ftr', 'GLRM-AAAA11');
   assert.equal((await minta('/notify', kabar('GLRM-AAAA11_Fabcde'))).status, 200);
   assert.equal(st('glr', 'GLRM-AAAA11'), 'lunas'); assert.equal(st('ftr', 'FVCK-AAAA11'), 'pending'); assert.equal(st('ftr', 'GLRM-AAAA11'), 'pending');
-  assert.equal(gas.length, 1); assert.equal(gas[0][0], 'glr'); assert.equal(gas[0][1].secret, 'y'); assert.equal(gas[0][1].sumber, 'gloriam');
+  assert.equal(gas.length, 1); assert.equal(gas[0][0], 'glr'); assert.equal(gas[0][1].secret, undefined); assert.equal(gas[0][1].tipeBayar, 'lunas'); assert.equal(gas[0][1].buktiURL, 'Midtrans GLRM-AAAA11');
 });
 test('kabar lunas FucktheRules tetap seperti biasa', async () => {
   pesan('ftr', 'FVCK-BBBB22'); pesan('glr', 'FVCK-BBBB22');
@@ -75,6 +75,11 @@ test('invoice: sekali per pesanan, sesuai toko, dan ok:false kalau belum diatur,
   assert.equal(await ke('GLRM-I1', GLR), true); assert.equal(await ke('GLRM-I1', GLR), true); assert.equal(surat.length, 1); assert.match(surat[0].from, /^Gloriam </);
   assert.equal(await ke('GLRM-I1', FTR), 404); assert.equal(await ke('FVCK-I3', FTR), false); assert.equal(await ke('FVCK-I4', FTR), false); assert.equal(surat.length, 1);
   resend = 500; assert.equal(await ke('FVCK-I2', FTR), false);
+});
+test('spreadsheet Gloriam: keranjang ke script keranjang, rumus dari pembeli dimatikan', async () => {
+  pesan('glr', 'GLRM-S1', { nama: '=IMPORTXML(1)', produk: [{ nama: 'A', warna: 'White', size: 'L' }] });
+  await minta('/notify', kabar('GLRM-S1_Fabcde'));
+  assert.equal(gas[0][0], 'keranjang'); assert.equal(gas[0][1].nama, "'=IMPORTXML(1)"); assert.equal(gas[0][1].produk[0].size, 'L'); assert.equal(gas[0][1].produkText, 'A');
 });
 test('token tiap toko terpisah walau dipanggil bergantian', async () => {
   pesan('ftr', 'FVCK-C1'); pesan('glr', 'GLRM-C1');

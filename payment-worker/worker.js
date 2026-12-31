@@ -25,7 +25,7 @@
 import { wfactory } from './wfactory.js';
 import { emailBayar, emailInvoice } from './email.js';
 import { lacakResi } from './resi.js';
-import { envPermintaan, envPesanan, envGloriam, kodeCocok } from './toko.js';
+import { envPermintaan, envPesanan, envGloriam, kodeCocok, catatGloriam } from './toko.js';
 import { kirim, cariJnt, hitungTarif, hitungJatah, simpanHitungan } from './kirim.js';
 
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
@@ -425,12 +425,12 @@ async function prosesTransaksi(env, midOrderId, st, ctx) {
     if (notif) {
       const data = {
         kodePelunasan: kode, tahap: notif.tahap, status: notif.status, dibayar: notif.dibayar, sisa: notif.sisa, metode: st.payment_type || '',
-        orderNo: o.orderNo || '', sumber: o.sumber || env.TOKO || '', nama: o.nama || '', wa: o.wa || '', email: o.email || '', alamat: o.alamat || '',
+        produkText: produkText(o), orderNo: o.orderNo || '', sumber: o.sumber || env.TOKO || '', nama: o.nama || '', wa: o.wa || '', email: o.email || '', alamat: o.alamat || '',
         produk: o.produk, tambahan: o.tambahan || '', warna: o.warna || '', size: o.size || '',
         hargaKaos: Number(o.hargaKaos) || 0, ongkir: Number(o.ongkir) || 0, voucherKode: o.voucherKode || '', voucherDeskripsi: o.voucherDeskripsi || '', totalAkhir: total
       };
       // Sudah terkirim lewat Resend: Apps Script hanya mencatat, supaya pembeli tidak mendapat dua email
-      const p = emailBayar(env, { ...data, produkText: produkText(o) }).then(ok => kirimGAS(env, ok ? { ...data, email: '' } : data));
+      const p = emailBayar(env, data).then(ok => env.TOKO === 'gloriam' ? catatGloriam(env, data) : kirimGAS(env, ok ? { ...data, email: '' } : data));
       if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p;
     }
     if (tulisTimeline) {
