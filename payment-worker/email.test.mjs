@@ -25,6 +25,9 @@ test('pesanan baru: keranjang dan satu barang, voucher dan DP hanya kalau ada', 
   const [a, b] = isi();
   assert.equal(a.subject, 'Pesanan Anda Telah Kami Terima - Menunggu Pembayaran DP (FVCK-1)'); assert.equal(b.subject, 'Pesanan Anda Telah Kami Terima - Menunggu Pembayaran (FVCK-1)');
   assert.match(a.text, /- KAOS A \(Hitam \| L\)\n- TOPI\n/); assert.match(a.text, /Voucher +: V20/); assert.match(a.text, /Sisa Pelunasan +: Rp112\.000/);
+  const tautan = (m, tahap) => m.html.includes('/?pindah=' + encodeURIComponent(JSON.stringify({ b: ['FVCK-1', tahap] })));
+  await emailBayar(env, { ...d, status: 'dp', dibayar: 70000, sisa: 65000 }); await emailBayar(env, { ...d, status: 'lunas', dibayar: 135000 });
+  assert.ok(tautan(b, 'F')); assert.ok(tautan(isi()[2], 'P')); assert.ok(!isi()[3].html.includes('pindah'));   // tombol bayar hanya selama masih ada tagihan
   assert.match(b.text, /- KAOS B \(Putih \| M\)/); assert.ok(!/Voucher|DP/.test(b.text));
 });
 test('pesanan dikirim memuat nomor resi dan alamat', async () => {

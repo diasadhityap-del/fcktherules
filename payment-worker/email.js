@@ -92,14 +92,14 @@ function teksPelangganBaru(r, info) {
   return 'Yth. ' + r.nama + ',\n\nTerima kasih telah berbelanja di ' + CFG.NAMA_TOKO + '. Pesanan Anda telah kami terima dan saat ini menunggu penyelesaian pembayaran' + (dp ? ' DP' : '') + '.\n\n' +
     'ID Order : ' + r.kode + '\nWaktu    : ' + r.waktu + '\nStatus   : Menunggu Pembayaran' + (dp ? ' DP' : '') + '\n\nPRODUK:\n' + daftarProduk(r) + '\n\n' + rincianBiaya(r) + '\n' + blokBayar(r, info) +
     (dp ? '\nSisa pelunasan dapat diselesaikan kemudian melalui menu Pelunasan pada ' + CFG.SITUS + ' setelah DP diterima.\n' : '') +
-    '\nMohon selesaikan pembayaran melalui halaman pembayaran yang telah dibuka. Pesanan akan dibatalkan secara otomatis apabila pembayaran tidak diselesaikan dalam batas waktu yang berlaku.\n\n' +
+    '\nMohon selesaikan pembayaran melalui tautan berikut:\n' + urlBayar(r.kode, 'F') + '\n\nPesanan akan dibatalkan secara otomatis apabila pembayaran tidak diselesaikan dalam batas waktu yang berlaku.\n\n' +
     'Status pesanan dapat dipantau pada ' + CFG.SITUS + '/pantau dengan memasukkan ID Order di atas.' + ttd();
 }
 function teksPelangganBayar(r, info) {
   var sapa = 'Yth. ' + r.nama + ',\n\n';
   var judul = info.pelunasan ? 'Pelunasan pesanan Anda telah kami terima. Terima kasih.' : info.label === 'DP' ? 'Pembayaran DP pesanan Anda telah kami terima. Terima kasih.' : 'Pembayaran Anda telah kami terima. Terima kasih.';
   var t = sapa + judul + '\n\nID Order : ' + r.kode + '\nAtas Nama : ' + r.nama + '\n\nPRODUK:\n' + daftarProduk(r) + '\n\n' + rincianBiaya(r) + '\n' + blokBayar(r, info);
-  if (info.label === 'DP' && !info.pelunasan) t += '\nSisa pembayaran dapat diselesaikan melalui menu Pelunasan pada ' + CFG.SITUS + ' dengan kode pelunasan Anda.\n';
+  if (info.label === 'DP' && !info.pelunasan) t += '\nSisa pembayaran dapat diselesaikan melalui menu Pelunasan pada ' + CFG.SITUS + ' dengan kode pelunasan Anda, atau langsung lewat tautan berikut:\n' + urlBayar(r.kode, 'P') + '\n';
   return t + '\nPesanan Anda akan segera kami proses. Informasi pengiriman beserta nomor resi akan kami kirimkan melalui email ini.\nStatus pesanan dapat dipantau pada ' + CFG.SITUS + '/pantau.' + ttd();
 }
 function teksPelangganKirim(r) {
@@ -133,6 +133,7 @@ function hBiaya(r) {
   if (r.voucher) t += sel('Voucher', r.voucher + (r.vdesk ? ' (' + r.vdesk + ')' : ''));
   return t + sel('Total Pesanan', rp(r.total), true) + '</table>';
 }
+function urlBayar(kode, tahap) { return CFG.SITUS + '/?pindah=' + encodeURIComponent(JSON.stringify({ b: [kode, tahap] })); }   // dibaca "pindahan" di script.js toko
 function hTombol(teks, url) {
   return '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:6px"><tr><td bgcolor="' + WARNA.tinta + '" style="background:' + WARNA.tinta + ';padding:11px 22px"><a href="' + h(url) + '" style="font:bold 13px ' + FONT + ';color:#ffffff;text-decoration:none;letter-spacing:.5px">' + h(teks) + '</a></td></tr></table>';
 }
@@ -151,9 +152,9 @@ function hLayout(o) {
 function emailPelangganBaru(r, info) {
   var dp = info.payMode === 'dp';
   var o = { judul: 'Pesanan Anda Telah Kami Terima', label: 'MENUNGGU PEMBAYARAN' + (dp ? ' DP' : ''), warna: WARNA.amber, footer: FOOTER_PELANGGAN,
-    pengantar: 'Yth. ' + r.nama + ',\n\nTerima kasih telah berbelanja di ' + CFG.NAMA_TOKO + '. Pesanan Anda telah kami terima dan saat ini menunggu penyelesaian pembayaran' + (dp ? ' DP' : '') + '. Mohon selesaikan pembayaran melalui halaman pembayaran yang telah dibuka. Pesanan dibatalkan otomatis apabila pembayaran tidak diselesaikan dalam batas waktu yang berlaku.' };
+    pengantar: 'Yth. ' + r.nama + ',\n\nTerima kasih telah berbelanja di ' + CFG.NAMA_TOKO + '. Pesanan Anda telah kami terima dan saat ini menunggu penyelesaian pembayaran' + (dp ? ' DP' : '') + '. Mohon selesaikan pembayaran melalui tombol BAYAR SEKARANG di bawah. Pesanan dibatalkan otomatis apabila pembayaran tidak diselesaikan dalam batas waktu yang berlaku.' };
   o.bagian = [hBagian('Ringkasan Pesanan', hKV([['ID Order', r.kode], ['Waktu Order', r.waktu], ['Status', 'Menunggu Pembayaran' + (dp ? ' DP' : '')]])), hBagian('Pembayaran', hKV(barisBayar(r, info))), hBagian('Produk', hProduk(r)), hBagian('Rincian Biaya', hBiaya(r)),
-    '<tr><td style="padding:0 24px 22px">' + (dp ? '<div style="font:13px/1.6 ' + FONT + ';color:#374151;padding-bottom:10px">Sisa pelunasan dapat diselesaikan kemudian melalui menu Pelunasan pada ' + h(CFG.SITUS) + ' setelah DP diterima.</div>' : '') + hTombol('PANTAU PESANAN', CFG.SITUS + '/pantau') + '</td></tr>'];
+    '<tr><td style="padding:0 24px 22px">' + (dp ? '<div style="font:13px/1.6 ' + FONT + ';color:#374151;padding-bottom:10px">Sisa pelunasan dapat diselesaikan kemudian melalui menu Pelunasan pada ' + h(CFG.SITUS) + ' setelah DP diterima.</div>' : '') + hTombol('BAYAR SEKARANG', urlBayar(r.kode, 'F')) + hTombol('PANTAU PESANAN', CFG.SITUS + '/pantau') + '</td></tr>'];
   return { teks: teksPelangganBaru(r, info), html: hLayout(o) };
 }
 function emailPelangganBayar(r, info) {
@@ -162,7 +163,7 @@ function emailPelangganBayar(r, info) {
   var o = { judul: judul, label: info.pelunasan ? 'PELUNASAN DITERIMA' : dp ? 'DP DITERIMA' : 'LUNAS', warna: dp ? WARNA.biru : WARNA.hijau, footer: FOOTER_PELANGGAN,
     pengantar: 'Yth. ' + r.nama + ',\n\nTerima kasih. ' + (info.pelunasan ? 'Pelunasan pesanan Anda telah kami terima.' : dp ? 'Pembayaran DP pesanan Anda telah kami terima.' : 'Pembayaran Anda telah kami terima.') + ' Pesanan Anda akan segera kami proses. Informasi pengiriman beserta nomor resi akan kami kirimkan melalui email ini.' };
   o.bagian = [hBagian('Ringkasan Pesanan', hKV([['ID Order', r.kode], ['Atas Nama', r.nama], ['Status', info.pelunasan ? 'Lunas' : dp ? 'DP Diterima' : 'Lunas']])), hBagian('Pembayaran', hKV(barisBayar(r, info))), hBagian('Produk', hProduk(r)), hBagian('Rincian Biaya', hBiaya(r)),
-    '<tr><td style="padding:0 24px 22px">' + (dp ? '<div style="font:13px/1.6 ' + FONT + ';color:#374151;padding-bottom:10px">Sisa pembayaran dapat diselesaikan melalui menu Pelunasan pada ' + h(CFG.SITUS) + ' dengan kode pelunasan Anda.</div>' : '') + hTombol('PANTAU PESANAN', CFG.SITUS + '/pantau') + '</td></tr>'];
+    '<tr><td style="padding:0 24px 22px">' + (dp ? '<div style="font:13px/1.6 ' + FONT + ';color:#374151;padding-bottom:10px">Sisa pembayaran dapat diselesaikan melalui menu Pelunasan pada ' + h(CFG.SITUS) + ' dengan kode pelunasan Anda.</div>' + hTombol('LUNASI SEKARANG', urlBayar(r.kode, 'P')) : '') + hTombol('PANTAU PESANAN', CFG.SITUS + '/pantau') + '</td></tr>'];
   return { teks: teksPelangganBayar(r, info), html: hLayout(o) };
 }
 function emailPelangganKirim(r) {
