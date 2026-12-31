@@ -54,10 +54,20 @@ export function alamatKaos({ url, kotak }, sisi) {   // potongan bajunya saja, d
 }
 export const alamatDesain = u => DASAR.test(u || '') ? u.replace(DASAR, '$1c_limit,w_1000,h_1500,f_auto,q_90/') : '';
 const simpan = new Map();
-export function kaosProduk(foto, warna) {   // foto: alamat foto detail produk; hasilnya diingat selama halaman terbuka
-    const kunci = foto.join('|') + '#' + warna.join('|'); if (simpan.has(kunci)) return simpan.get(kunci);
-    const janji = Promise.all(foto.filter(u => DASAR.test(u)).slice(0, 8).map(async url => {
-        try { const i = await muat(url.replace(DASAR, '$1c_limit,w_360,h_480,f_png/')), k = document.createElement('canvas'); k.width = i.naturalWidth; k.height = i.naturalHeight; const c = k.getContext('2d', { willReadFrequently: true }); c.drawImage(i, 0, 0); return { url, baju: cariBaju(c.getImageData(0, 0, k.width, k.height).data, k.width, k.height) }; } catch (e) { return { url, baju: [] }; }
-    })).then(daftar => { const o = cocokkan(daftar, warna); if (!daftar.some(f => f.baju.length)) simpan.delete(kunci); return o; });
+async function bacaBaju(url) {
+    try {
+        const i = await muat(url.replace(DASAR, '$1c_limit,w_360,h_480,f_png/')), w = i.naturalWidth, h = i.naturalHeight, k = document.createElement('canvas'), c = k.getContext('2d', { willReadFrequently: true });
+        const cari = t => { k.width = w + 2 * t; k.height = h + 2 * t; c.drawImage(i, t, t); return cariBaju(c.getImageData(0, 0, k.width, k.height).data, k.width, k.height).map(b => ({ ...b, kotak: lepasTepi(b.kotak, w, h, t) })); };
+        const baju = cari(0); return { url, baju: baju.length ? baju : cari(12) };   // PNG yang dipotong pas di tepi kaos baru terbaca setelah diberi tepi kosong
+    } catch (e) { return { url, baju: [] }; }
+}
+export const lepasTepi = ([x, y, l, t], w, h, tepi) => [(x * (w + 2 * tepi) - tepi) / w, (y * (h + 2 * tepi) - tepi) / h, l * (w + 2 * tepi) / w, t * (h + 2 * tepi) / h];
+export function kaosProduk(foto, warna, png = {}) {   // foto: alamat foto detail produk, png: { nama warna: alamat PNG kaos dari admin }; hasilnya diingat selama halaman terbuka
+    const kunci = JSON.stringify([foto, warna, png]); if (simpan.has(kunci)) return simpan.get(kunci);
+    const janji = Promise.all([Promise.all(foto.filter(u => DASAR.test(u)).slice(0, 8).map(bacaBaju)), Promise.all(warna.filter(w => DASAR.test(png[w] || '')).map(async w => [w, await bacaBaju(png[w])]))]).then(([daftar, dariAdmin]) => {
+        const o = cocokkan(daftar, warna); if (![...daftar, ...dariAdmin.map(x => x[1])].some(f => f.baju.length)) simpan.delete(kunci);
+        for (const [w, f] of dariAdmin) o[w] = cocokkan([f], [w])[w] || o[w];   // PNG dari admin selalu menang
+        return o;
+    });
     simpan.set(kunci, janji); return janji;
 }

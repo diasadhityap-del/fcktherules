@@ -195,10 +195,10 @@ async function simpan() {
     Object.assign(document.createElement('a'), { href: tampil.url, download: f.name }).click();
 }
 
-/* o: server (alamat tanpa garis miring di akhir), keadaan() -> { nama, harga, foto, fotoProduk: [alamat], desain: alamat PNG transparan dari admin atau kosong, warna: [{ nama, aktif, ada, contoh }], ukuran }, pilih(jenis, nama), beli(), catat(kejadian) */
+/* o: server (alamat tanpa garis miring di akhir), keadaan() -> { nama, harga, foto, fotoProduk: [alamat], kaosCoba: { nama warna: alamat PNG kaos }, desain: alamat PNG transparan dari admin atau kosong, warna: [{ nama, aktif, ada, contoh }], ukuran }, pilih(jenis, nama), beli(), catat(kejadian) */
 export async function bukaCobaFoto(o) {
     opsi = o; if (!dlg) buat(); await css; bersih(); peta = {};
-    const s = o.keadaan(), siap = kaosProduk(s.fotoProduk, s.warna.map(x => x.nama)); gambarPilihan(); awal();
+    const s = o.keadaan(), siap = kaosProduk(s.fotoProduk, s.warna.map(x => x.nama), s.kaosCoba); gambarPilihan(); awal();
     if (!dlg.open) dlg.showModal(); document.documentElement.style.overflow = 'hidden';
     fetch(o.server + '/sisa').then(r => r.json()).then(j => { if (j.ada === false && dlg.open && opsi === o && dlg.dataset.keadaan === 'awal') gagal('habis'); }).catch(() => {});
     siapPeta = siap.then(p => { if (opsi === o) { peta = p; if (!foto) gambarPilihan(); } }); await siapPeta;

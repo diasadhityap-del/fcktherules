@@ -901,6 +901,7 @@ window.onload = async () => {
                 addons: Array.isArray(p.tambahan) ? p.tambahan.filter(a => a && a.nama).map(a => ({ nama: String(a.nama), harga: Number(a.harga) || 0 })) : [],
                 poClosed: !!p.poClosed,
                 desain: p.desain || '',
+                kaosCoba: p.kaosCoba || {},
                 order: p.order || 0
             }));
             const dariAks = rawAks.map(p => ({
@@ -1384,7 +1385,7 @@ document.addEventListener('keydown', e => {   // pilihan berupa div: Enter dan s
 });
 
 /* ---- Coba di badanmu (folder coba-foto) ----
-   Pembeli memberi satu foto, AI memakaikan kaos dan warna pilihannya. Foto kaosnya dicari sendiri dari foto detail produk, dan desainnya ditempel dari gambar desain di admin, jadi kaos baru langsung bisa dicoba. */
+   Pembeli memberi satu foto, AI memakaikan kaos dan warna pilihannya. Foto kaosnya dari PNG kaos di admin (kaosCoba), atau dicari sendiri dari foto detail produk, dan desainnya ditempel dari gambar desain di admin, jadi kaos baru langsung bisa dicoba. */
 const SERVER_COBA = 'https://fvck-coba-foto.gooletok.workers.dev';
 const bisaDicoba = p => !p.acc && !produkHabis(p) && p.colors.length > 0 && [...p.details, p.thumbnail].some(u => /^https:\/\/res\.cloudinary\.com\//.test(u));
 async function cobaBadan() {
@@ -1397,7 +1398,7 @@ async function cobaBadan() {
         await bukaCobaFoto({
             server: SERVER_COBA, teksBeli: 'Beli sekarang',
             keadaan: () => ({
-                nama: p.name, harga: formatRupiah(hargaItem(p, cart.addons)), foto: gambar(p.thumbnail, 600), fotoProduk: p.details.length ? p.details : [p.thumbnail], desain: p.desain,
+                nama: p.name, harga: formatRupiah(hargaItem(p, cart.addons)), foto: gambar(p.thumbnail, 600), fotoProduk: p.details.length ? p.details : [p.thumbnail], desain: p.desain, kaosCoba: p.kaosCoba,
                 warna: p.colors.map(c => ({ nama: c, aktif: cart.color === c, ada: warnaTersedia(p, c), contoh: contohWarna(c) })),
                 ukuran: STOK_SIZES.map(s => ({ nama: s, aktif: cart.size === s, ada: sizeTersedia(p, cart.color, s) })).filter(s => s.ada)
             }),
