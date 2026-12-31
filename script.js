@@ -1079,13 +1079,45 @@ window.bukaProduk = (e, id) => {
     return false;
 };
 
+// Susunan galeri: tiap blok selebar halaman dan rapat, isinya foto dengan lebar dan tinggi berbeda [kolom, baris, lebar, tinggi]
+const BLOK_HP = [   // 12 kolom
+    [[1, 1, 12, 15]],
+    [[1, 1, 7, 18], [8, 1, 5, 8], [8, 9, 5, 10]],
+    [[1, 1, 12, 9]],
+    [[1, 1, 5, 8], [6, 1, 7, 12], [1, 9, 5, 13], [6, 13, 7, 9]],
+    [[1, 1, 8, 12], [9, 1, 4, 12]],
+    [[1, 1, 5, 11], [6, 1, 7, 17], [1, 12, 5, 6]],
+];
+const BLOK_PC = [   // 24 kolom
+    [[1, 1, 9, 14], [10, 1, 9, 8], [19, 1, 6, 8], [10, 9, 15, 6]],
+    [[1, 1, 6, 11], [7, 1, 11, 11], [18, 1, 7, 11]],
+    [[1, 1, 7, 9], [8, 1, 11, 16], [19, 1, 6, 6], [19, 7, 6, 10], [1, 10, 7, 7]],
+    [[1, 1, 14, 11], [15, 1, 10, 11]],
+    [[1, 1, 24, 12]],
+];
+function susunGaleri(jumlah, blok) {
+    const letak = [];
+    let i = 0, baris = 0;
+    while (letak.length < jumlah) {
+        const sisa = jumlah - letak.length, urut = blok.map((_, n) => blok[(i + n) % blok.length]);
+        // pilih blok yang pas dengan sisa foto, jadi tidak pernah ada kotak kosong di akhir
+        const b = urut.find(x => x.length <= sisa && (sisa - x.length !== 1 || blok === BLOK_HP) && (x.length > 1 || blok === BLOK_HP)) || urut.find(x => x.length <= sisa);
+        b.forEach(([k, r, w, h]) => letak.push([`${baris + r} / ${k} / span ${h} / span ${w}`, w]));
+        baris += Math.max(...b.map(x => x[1] + x[3] - 1));
+        i = blok.indexOf(b) + 1;
+    }
+    return letak;
+}
+
 function renderGallery() {
     const container = document.getElementById('gallery-container');
     if (!container) return;
     container.innerHTML = '';
-    galleryImages.forEach(img => {
-        container.innerHTML += `<img src="${gambar(img, 600)}" alt="Galeri FvcktheRules" loading="lazy" decoding="async" onclick="vibrate(20); openImage('${gambar(img, 1600)}')">`;
-    });
+    const hp = susunGaleri(galleryImages.length, BLOK_HP), pc = susunGaleri(galleryImages.length, BLOK_PC);
+    container.innerHTML = galleryImages.map((img, i) => {
+        const lebar = hp[i][1] > 8 || pc[i][1] > 11 ? 1200 : 800;
+        return `<img src="${gambar(img, lebar)}" style="--hp:${hp[i][0]};--pc:${pc[i][0]}" alt="Galeri FvcktheRules" loading="lazy" decoding="async" onclick="vibrate(20); openImage('${gambar(img, 1600)}')">`;
+    }).join('');
 }
 
 function openImage(src) {
