@@ -11,7 +11,7 @@
 .cf-latar, .cf-gambar { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
 @container (min-aspect-ratio:.66) and (max-aspect-ratio:.9) { .cf-latar, .cf-gambar { object-fit:cover; } }   /* tanpa garis hitam tipis di HP */
 .cf-gambar { animation:cf-muncul .45s ease-out; } @keyframes cf-muncul { from { opacity:0; } }
-.cf-awal { position:absolute; inset:0; display:grid; place-items:center; padding:64px 24px 20px; } .cf-awal img { width:100%; height:100%; object-fit:contain; mix-blend-mode:multiply; }
+.cf-awal { position:absolute; inset:0; display:grid; grid-template:minmax(0,1fr) / minmax(0,1fr); place-items:center; padding:64px 24px 20px; } .cf-awal img { width:100%; height:100%; object-fit:contain; mix-blend-mode:multiply; }
 /* kain putih yang turun pelan selama AI bekerja */
 .cf-sapu { position:absolute; inset:0; background:linear-gradient(180deg, transparent 0 34%, rgba(255,255,255,.38) 49%, rgba(255,255,255,.7) 50%, transparent 50.6%); background-size:100% 200%; animation:cf-sapu 2.2s cubic-bezier(.45,0,.4,1) infinite alternate; }
 @keyframes cf-sapu { from { background-position:0 100%; } to { background-position:0 0; } }
@@ -23,7 +23,7 @@
 .cf-bawah { flex:none; display:grid; gap:13px; padding:18px 16px calc(14px + env(safe-area-inset-bottom)); background:#fff; }
 .cf-kepala h3 { margin:0; font-family:inherit; font-size:19px; font-weight:700; line-height:1.25; letter-spacing:-.01em; text-transform:none; color:#111; }
 .cf-kepala p { margin:4px 0 0; font-size:14.5px; line-height:1.5; color:#4a4a47; }
-.cf-pilih { display:flex; flex-wrap:wrap; gap:8px; }
+.cf-pilih { display:grid; grid-template-columns:repeat(3, 1fr); gap:8px; }   /* berjajar 3 seperti pilihan di halaman produk */
 .cf-pilih button { display:inline-flex; align-items:center; gap:8px; min-width:46px; min-height:44px; justify-content:center; padding:8px 15px; border:1.5px solid #d6d6d4; border-radius:99px; background:#fff; color:#111; font-size:14px; font-weight:600; }
 .cf-pilih button[aria-pressed=true] { background:#111; border-color:#111; color:#fff; } .cf-pilih button:disabled { opacity:.35; text-decoration:line-through; cursor:default; }
 .cf-pilih .contoh-warna { flex:none; width:16px; height:16px; margin:0; border-radius:50%; box-shadow:0 0 0 1px rgba(0,0,0,.25); } .cf-pilih button[aria-pressed=true] .contoh-warna { box-shadow:0 0 0 1.5px rgba(255,255,255,.75); }
