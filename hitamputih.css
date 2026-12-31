@@ -21,24 +21,25 @@ body, #home, .page { background:#fff; color:var(--ink); }
 .eyebrow, .page-sub { text-transform:none; letter-spacing:0; color:var(--muted); }
 .eyebrow { text-transform:uppercase; letter-spacing:.14em; font-size:11px; }
 
-/* header putih, garis tipis di bawahnya */
-.mast { background:#fff; color:var(--ink); border:0; border-bottom:1px solid var(--line); box-shadow:none; }
-.mast-in, .cats { background:#fff; border-color:var(--line); }
-.mast .logo { display:inline-flex; align-items:center; gap:8px; color:var(--ink); background:none; }
+/* header hitam, menyatu dengan pita slogan dan kaki halaman */
+.mast { background:var(--ink); color:#fff; border:0; box-shadow:none; }
+.mast-in, .cats { background:var(--ink); }
+.mast-in { border-color:transparent; }
+.mast .logo { display:inline-flex; align-items:center; gap:8px; color:#fff; background:none; }
 .mast .logo img { height:36px; width:auto; display:block; }
-.mast .logo i { background:var(--ink); color:#fff; border:0; border-radius:4px; font:700 9px/1 var(--font-ui); letter-spacing:.14em; padding:5px 6px; transform:none; margin:0; }
+.mast .logo i { background:#fff; color:var(--ink); border:0; border-radius:4px; font:700 9px/1 var(--font-ui); letter-spacing:.14em; padding:5px 6px; transform:none; margin:0; }
 .mast .burger { background:none; border-color:transparent; box-shadow:none; }
-.mast .burger .bar { background:var(--ink); }
-.auth-btn, .auth-btn:hover { background:#fff; color:var(--ink); border:1px solid var(--line-2); border-radius:var(--r); box-shadow:none; }
-.auth-btn:hover { border-color:var(--ink); }
-.auth-btn.masuk::after { background:var(--ink); }
-.mast-tas, .mast-tas:hover { background:var(--ink); color:#fff; border-color:var(--ink); border-radius:var(--r); }
+.mast .burger .bar { background:#fff; }
+.auth-btn, .auth-btn:hover { background:none; color:#fff; border:1px solid #4a4a4a; border-radius:var(--r); box-shadow:none; }
+.auth-btn:hover { border-color:#fff; }
+.auth-btn.masuk::after { background:#fff; }
+.mast-tas, .mast-tas:hover { background:#fff; color:var(--ink); border-color:#fff; border-radius:var(--r); }
 .mast-tas b, .fab-badge { background:#fff; color:var(--ink); border:1.5px solid var(--ink); }
-.cats { border-top:1px solid var(--line); }
-.cats a, .cats a:hover { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; background:none; }
-.cats a:hover { color:var(--ink); }
-.cats a[aria-current="page"], .cats a[aria-current="page"]:hover { background:var(--ink); color:#fff; border-radius:6px; }
-.mast :focus-visible { outline-color:var(--ink); }
+.cats { border-top:1px solid #333; }
+.cats a, .cats a:hover { color:#b5b5b5; font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; background:none; }
+.cats a:hover { color:#fff; }
+.cats a[aria-current="page"], .cats a[aria-current="page"]:hover { background:#fff; color:var(--ink); border-radius:6px; }
+.mast :focus-visible { outline-color:#fff; }
 @media (max-width:600px) { .mast-kanan .auth-btn { border-radius:var(--r); } .mast .logo img { height:32px; } }
 @media (max-width:380px) { .cats a { font-size:11px; letter-spacing:0; } .mast .logo i { display:none; } }
 
