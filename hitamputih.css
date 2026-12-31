@@ -51,8 +51,8 @@ body, #home, .page { background:#fff; color:var(--ink); }
 .dlink.small { font-weight:600; letter-spacing:0; }
 .dlink:hover, .dlink[aria-current="page"] { color:var(--ink); background:var(--abu); }
 
-/* pembuka: logo putih di layar hitam */
-.loader { background:#000; }
+/* pembuka */
+.loader { background:#fff; }
 .loader img { filter:none; }
 
 /* beranda */

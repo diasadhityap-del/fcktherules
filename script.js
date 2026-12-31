@@ -1144,7 +1144,7 @@ function injectFooters() {
         <footer class="foot">
             <div class="wrap foot-in">
                 <div class="foot-brand">
-                    <img src="https://res.cloudinary.com/dfbxrouwf/image/upload/f_auto,q_auto,c_limit,w_600/v1788256148/Tak_berjudul26_20260901160311_g4gy1e.png" alt="Gloriam" class="foot-logo">
+                    <img src="/logo-gloriam.webp" width="900" height="305" alt="Gloriam" class="foot-logo">
                     <div class="footer-slogan">MAKE STAND WITH PRIDE</div>
                     <div class="footer-socials">
                         <a href="https://www.instagram.com/gloriam____" target="_blank" aria-label="Instagram" onclick="vibrate(30)"><i class="fab fa-instagram"></i></a>
