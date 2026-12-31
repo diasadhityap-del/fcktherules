@@ -1029,10 +1029,15 @@ window.onload = async () => {
 };
 
 // Tata letak dari admin (settings/tataLetak): urutan kartu per halaman. Item yang belum tercantum tampil paling atas.
+// Halaman yang belum disusun ikut urutan Beranda, lalu barang yang tidak tampil di Beranda.
 let tataLetak = {};
 function urutLayout(items, key) {
     const ids = Array.isArray(tataLetak[key]) ? tataLetak[key] : [];
-    if (!ids.length) return items;
+    if (!ids.length) {
+        if (key === 'home') return items;
+        const beranda = urutLayout(products.filter(p => p.showcase === 'yes'), 'home');
+        return [...beranda.filter(p => items.includes(p)), ...items.filter(p => !beranda.includes(p))];
+    }
     const pos = new Map(ids.map((id, i) => [id, i]));
     return [...items.filter(p => !pos.has(p.id)), ...items.filter(p => pos.has(p.id)).sort((a, b) => pos.get(a.id) - pos.get(b.id))];
 }
