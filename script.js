@@ -67,7 +67,7 @@ function updateMeta(title, description) {
 }
 
 const META = {
-    home: { title: 'FvcktheRules (FucktheRules) | Soccer Culture. Street Attitude. Born to Disobey.', desc: 'FvcktheRules (Fuck the Rules) adalah brand kaos dan streetwear sepak bola Indonesia sejak 2024. Kaos, scarf, pre order, berita, dan jurnal. Born to Disobey.' },
+    home: { title: 'FvcktheRules | FucktheRules', desc: 'FvcktheRules (Fuck the Rules) adalah brand kaos dan streetwear sepak bola Indonesia sejak 2024. Kaos, scarf, pre order, berita, dan jurnal. Born to Disobey.' },
     katalog: { title: 'Katalog | FvcktheRules', desc: 'Katalog kaos, longsleeve, dan scarf FvcktheRules (FucktheRules): streetwear sepak bola Indonesia.' },
     preorder: { title: 'Pre Order | FvcktheRules', desc: 'Pre order kaos dan scarf sepak bola terbaru dari FvcktheRules (FucktheRules).' },
     arsip: { title: 'Arsip | FvcktheRules', desc: 'Arsip kaos dan desain lama FvcktheRules (FucktheRules).' },
