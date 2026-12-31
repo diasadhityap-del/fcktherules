@@ -789,7 +789,7 @@ if (/otomatis/.test(location.hash)) (async function () {
   await aman('buka tes lagi', async function () { $('a[href="/tes-"]').click(); await T(1500); return ket(); });
   await aman('langsung ke Sweet Chaos', async function () { $('#home a[href="/sweet-chaos"]').click(); await T(1500); return ket(); });
   await aman('geser foto', async function () { var d = $('#detImgs'); d.scrollBy({ left: d.clientWidth, behavior: 'smooth' }); await T(1000); return ket() + ' hitung=' + $('#detHitung').textContent; });
-  await aman('pilih White', async function () { var b = [].filter.call(document.querySelectorAll('#detPilihan button'), function (x) { return x.textContent.trim() === 'White'; })[0]; b.click(); await T(1200); return ket() + ' hitung=' + $('#detHitung').textContent; });
+  await aman('pilih White', async function () { var b = [].filter.call(document.querySelectorAll('#detail *'), function (x) { return x.textContent.trim().toLowerCase() === 'white' && x.offsetWidth; }).pop(); b.click(); await T(1200); return ket() + ' hitung=' + $('#detHitung').textContent; });
   await aman('kembali ke tes', async function () { history.back(); await T(1500); return ket(); });
   await aman('maju ke Sweet Chaos', async function () { history.forward(); await T(1500); return ket(); });
   await aman('ke beranda', async function () { history.go(-2); await T(1500); return ket(); });
