@@ -31,8 +31,17 @@ ADMIN_EMAIL = "diasadhityap@gmail.com,fvcktherules3404@gmail.com"
 WFACTORY_SITUS = "https://web.fucktherules.my.id"
 WFACTORY_KUNCI = "BF90Ii5GNKg1Y/IiwW3Jh0vhiQ05WXvb99xD0a5n8fqqE+Z88ys0zQG3Gyi4qibepft6nC86rUTq2A5WdvT10Hw="
 
+# Toko Gloriam memakai Worker ini juga, dengan database sendiri, lihat toko.js. Rahasianya: FIREBASE_SERVICE_ACCOUNT_GLORIAM dan GAS_SECRET_GLORIAM.
+GLORIAM_PROJECT_ID = "gloriam-store"
+GLORIAM_ORIGINS = "https://gloriam.id,https://www.gloriam.id"
+# Diisi setelah Apps Script Gloriam dipasang. Kosong = email dan spreadsheet Gloriam dilewati.
+GLORIAM_GAS_URL = ""
+# Sama dengan isAdmin() di sumber/firestore.rules repo gloriam.id
+GLORIAM_ADMIN_EMAIL = "gloriammakestand@gmail.com,diasadhityap@gmail.com,fvcktherules3404@gmail.com"
+
 [triggers]
-crons = ["*/15 * * * *"]
+# 0, 15, 30, 45 = FucktheRules. 7 = Gloriam.
+crons = ["0,7,15,30,45 * * * *"]
 
 # Rahasia (MIDTRANS_SERVER_KEY, MIDTRANS_CLIENT_KEY, FIREBASE_SERVICE_ACCOUNT) TIDAK ditulis di sini.
 # Diisi lewat GitHub Secrets -> di-push otomatis oleh .github/workflows/deploy-payment.yml
