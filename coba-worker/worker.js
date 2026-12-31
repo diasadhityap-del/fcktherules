@@ -3,7 +3,8 @@
    Berhenti sebelum jatah gratis harian Workers AI (10.000 neuron) habis, jadi tidak menimbulkan biaya. */
 const GAMBAR = '@cf/black-forest-labs/flux-2-klein-4b', LIHAT = '@cf/google/gemma-4-26b-a4b-it';
 const BIAYA_GAMBAR = 115, BIAYA_LIHAT = 15, BATAS = 9000;
-const KAOS = 'https://res.cloudinary.com/dfbxrouwf/image/upload/';
+// foto produk FucktheRules dan Gloriam. ASAL di pengaturan Worker juga memuat alamat kedua toko
+const KAOS = ['dfbxrouwf', 'dpkmdjfbt'].map(x => `https://res.cloudinary.com/${x}/image/upload/`);
 
 const SABLON = 'Keep the printed graphic identical to image 1: same lettering, same colours, same size relative to the shirt, same position on the chest. Natural fabric folds and shading that match the light of the scene.';
 const TETAP = 'Keep the face, hair, expression, body shape, pose, hands, phone, background, framing and lighting of image 0 exactly unchanged.';
@@ -60,7 +61,7 @@ export default {
         if (Number(req.headers.get('content-length') || 9e9) > 1.5e6) return json({ kode: 'terlalu_besar' }, 413, k);
 
         const mulai = Date.now(), f = await req.formData().catch(() => null), berkasFoto = f && f.get('foto'), alamat = String(f && f.get('kaos') || ''), panjang = f && f.get('panjang') === '1', warna = String(f && f.get('warna') || '');
-        if (!berkasFoto || typeof berkasFoto === 'string' || !alamat.startsWith(KAOS)) return json({ kode: 'data_kurang' }, 400, k);
+        if (!berkasFoto || typeof berkasFoto === 'string' || !KAOS.some(x => alamat.startsWith(x))) return json({ kode: 'data_kurang' }, 400, k);
         if (!await pesan(BIAYA_LIHAT + BIAYA_GAMBAR)) return json({ kode: 'habis' }, 429, k);
 
         const foto = new Uint8Array(await berkasFoto.arrayBuffer());

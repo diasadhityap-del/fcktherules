@@ -19,10 +19,12 @@
 
    Secret (dari GitHub Secrets, TIDAK ada di kode):
      MIDTRANS_SERVER_KEY, MIDTRANS_CLIENT_KEY, FIREBASE_SERVICE_ACCOUNT, APICOID_KEY, APICOID_TEST_KEY, RAJAONGKIR_KEY
+   Melayani dua toko (FucktheRules dan Gloriam), lihat toko.js.
    ========================================================================== */
 
 import { wfactory } from './wfactory.js';
 import { lacakResi } from './resi.js';
+import { envPermintaan, envPesanan, envGloriam, kodeCocok } from './toko.js';
 import { kirim, cariJnt, hitungTarif, hitungJatah, simpanHitungan } from './kirim.js';
 
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
@@ -50,7 +52,7 @@ async function sha512hex(s) {
 }
 
 /* ---------- Firestore REST (service account, melewati security rules) ---------- */
-let _tok = { v: '', exp: 0 };
+const _tok = new Map();   // satu token per database toko
 const b64u = buf => {
   const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   let s = ''; for (const c of b) s += String.fromCharCode(c);
@@ -59,7 +61,9 @@ const b64u = buf => {
 const b64uStr = s => b64u(new TextEncoder().encode(s));
 
 async function googleToken(env) {
-  if (_tok.v && _tok.exp > Date.now() + 60000) return _tok.v;
+  const ada = _tok.get(env.FIREBASE_PROJECT_ID);
+  if (ada && ada.exp > Date.now() + 60000) return ada.v;
+  if (!env.FIREBASE_SERVICE_ACCOUNT) throw new HttpError(503, 'Pembayaran toko ini belum dipasang.');
   const sa = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT);
   const now = Math.floor(Date.now() / 1000);
   const head = b64uStr(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
@@ -74,8 +78,8 @@ async function googleToken(env) {
   });
   const d = await r.json();
   if (!r.ok) throw new Error('Auth Google gagal: ' + (d.error_description || d.error));
-  _tok = { v: d.access_token, exp: Date.now() + (d.expires_in || 3600) * 1000 };
-  return _tok.v;
+  _tok.set(env.FIREBASE_PROJECT_ID, { v: d.access_token, exp: Date.now() + (d.expires_in || 3600) * 1000 });
+  return d.access_token;
 }
 
 const fsBase = env => `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents`;
@@ -319,7 +323,7 @@ async function buatSnap(env, kode, tahap, pulang) {
   const orderId = `${kode}_${tahap}${randId(5)}`;
   const body = {
     transaction_details: { order_id: orderId, gross_amount: amount },
-    item_details: [{ id: kode, price: amount, quantity: 1, name: label.slice(0, 50) }],
+    item_details: [{ id: kode, price: amount, quantity: 1, name: ((env.TOKO_NAMA ? env.TOKO_NAMA + ' ' : '') + label).slice(0, 50) }],
     customer_details: { first_name: String(o.nama || 'Customer').slice(0, 60), phone: String(o.wa || '').slice(0, 20), ...(o.email ? { email: o.email } : {}) },
     expiry: { unit: 'minutes', duration: menit },
     custom_field1: kode, custom_field2: tahap,
@@ -408,7 +412,7 @@ async function prosesTransaksi(env, midOrderId, st, ctx) {
     if (notif) {
       const p = kirimGAS(env, {
         kodePelunasan: kode, tahap: notif.tahap, status: notif.status, dibayar: notif.dibayar, sisa: notif.sisa, metode: st.payment_type || '',
-        orderNo: o.orderNo || '', sumber: o.sumber || '', nama: o.nama || '', wa: o.wa || '', email: o.email || '', alamat: o.alamat || '',
+        orderNo: o.orderNo || '', sumber: o.sumber || env.TOKO || '', nama: o.nama || '', wa: o.wa || '', email: o.email || '', alamat: o.alamat || '',
         produk: o.produk, tambahan: o.tambahan || '', warna: o.warna || '', size: o.size || '',
         hargaKaos: Number(o.hargaKaos) || 0, ongkir: Number(o.ongkir) || 0, voucherKode: o.voucherKode || '', voucherDeskripsi: o.voucherDeskripsi || '', totalAkhir: total
       });
@@ -536,10 +540,16 @@ async function cekOngkir(env, b, ip) {
 }
 
 const layanan = {
-  async scheduled(event, env) { await bersihkanPending(env); },
-  async fetch(req, env, ctx) {
+  // Menit ke-7 tiap jam milik Gloriam, selebihnya FucktheRules. Dipisah supaya jatah permintaan per jalan tidak dibagi dua.
+  async scheduled(event, env) {
+    const menit = event && event.scheduledTime ? new Date(event.scheduledTime).getUTCMinutes() : 0;
+    if (menit % 15 !== 7) return bersihkanPending(env);
+    if (env.GLORIAM_PROJECT_ID && env.FIREBASE_SERVICE_ACCOUNT_GLORIAM) await bersihkanPending(envGloriam(env));
+  },
+  async fetch(req, envUtama, ctx) {
     const url = new URL(req.url);
     const origin = req.headers.get('Origin') || '';
+    const env = envPermintaan(envUtama, url, origin);
     const voucherPath = url.pathname === '/voucher' || url.pathname === '/voucher/pakai';
     const kirimPath = url.pathname.startsWith('/kirim/');
     const allowed = String((env.ALLOWED_ORIGINS || '') + (voucherPath ? ',' + (env.VOUCHER_ORIGINS || '') : '') + (kirimPath ? ',' + (env.ADMIN_ORIGINS || '') : '')).split(',').map(s => s.trim()).filter(Boolean);
@@ -553,7 +563,7 @@ const layanan = {
         const sig = await sha512hex(String(b.order_id) + String(b.status_code) + String(b.gross_amount) + env.MIDTRANS_SERVER_KEY);
         if (sig !== b.signature_key) return json({ error: 'signature tidak valid' }, 403);
         const st = await midtransStatus(env, b.order_id);                   // sumber kebenaran = API Midtrans, bukan isi webhook
-        if (st) await prosesTransaksi(env, b.order_id, st, ctx);
+        if (st) await prosesTransaksi(envPesanan(env, b.order_id), b.order_id, st, ctx);
         return json({ ok: true });
       }
 
@@ -570,6 +580,7 @@ const layanan = {
         if (url.pathname === '/voucher') return json({ voucher: await cekVoucher(env, b.kode, req.headers.get('CF-Connecting-IP') || '-') }, 200, cors);
         const kode = bersihKode(b.kode);
         if (!kode) throw new HttpError(400, 'Kode pesanan kosong.');
+        if (!kodeCocok(env, kode)) throw new HttpError(404, 'Pesanan tidak ditemukan.');
         await potongKuotaVoucher(env, kode);
         return json({ ok: true }, 200, cors);
       }
@@ -582,7 +593,9 @@ const layanan = {
       if (url.pathname === '/resi' && req.method === 'POST') {
         if (!origin) return json({ error: 'Origin tidak diizinkan' }, 403);
         const b = await req.json().catch(() => ({}));
-        return json(await lacakResi(env, bersihKode(b.kode), req.headers.get('CF-Connecting-IP') || '-', { HttpError, getDocRaw, commit, wUpdate }), 200, cors);
+        const kode = bersihKode(b.kode);
+        if (kode && !kodeCocok(env, kode)) throw new HttpError(404, 'Pesanan tidak ditemukan.');
+        return json(await lacakResi(env, kode, req.headers.get('CF-Connecting-IP') || '-', { HttpError, getDocRaw, commit, wUpdate }), 200, cors);
       }
 
       if (kirimPath && req.method === 'POST') {
@@ -595,6 +608,7 @@ const layanan = {
         const b = await req.json().catch(() => ({}));
         const kode = bersihKode(b.kode), tahap = b.tahap === 'P' ? 'P' : 'F';
         if (!kode) throw new HttpError(400, 'Kode pesanan kosong.');
+        if (!kodeCocok(env, kode)) throw new HttpError(404, 'Pesanan tidak ditemukan.');
         if (url.pathname === '/snap') return json(await buatSnap(env, kode, tahap, b.halaman === true && origin ? origin + '/' : ''), 200, cors);   // origin sudah lolos ALLOWED_ORIGINS
 
         const oDoc = await queryEq(env, 'orders', 'kodePelunasan', kode);
