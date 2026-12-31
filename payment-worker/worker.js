@@ -24,7 +24,7 @@
    ========================================================================== */
 
 import { wfactory } from './wfactory.js';
-import { emailBayar, emailInvoice } from './email.js';
+import { emailBayar, emailInvoice, emailKirim } from './email.js';
 import { lacakResi } from './resi.js';
 import { salinGloriam } from './salin.js';
 import { kirim, cariJnt, hitungTarif, hitungJatah, simpanHitungan } from './kirim.js';
@@ -292,12 +292,27 @@ function randId(n) {
 // Tepat 1x per pesanan. ok:false = email tidak terkirim, toko meneruskan alamatnya ke Apps Script (Gmail).
 async function kirimInvoice(env, kode) {
   if (!env.RESEND_KEY) return { ok: false };
-  const oDoc = await queryEq(env, 'orders', 'kodePelunasan', kode);
-  if (!oDoc) throw new HttpError(404, 'Pesanan tidak ditemukan.');
-  if (oDoc.data.invoiceDikirim) return { ok: true };
-  if (oDoc.data.status !== 'pending' || !oDoc.data.email) return { ok: false };
-  await commit(env, [wUpdate(env, `orders/${oDoc.id}`, { invoiceDikirim: true }, { updateTime: oDoc.updateTime })]);   // ditandai dulu supaya tidak dobel
-  return { ok: await emailInvoice(env, oDoc.data) };
+  return kirimSekali(env, kode, o => o.status === 'pending' && 'invoiceDikirim', true, emailInvoice);
+}
+
+/* ---------- POST /dikirim ---------- */
+// Tepat 1x per nomor resi, dipanggil admin setelah resi disimpan. Resi dan alamat email dibaca dari pesanan, bukan dari pemanggil.
+async function kirimResi(env, kode) {
+  if (!env.RESEND_KEY) return { ok: false };
+  return kirimSekali(env, kode, o => o.resi && ['dp', 'lunas'].includes(o.status) && 'resiDikirim', o => o.resi, emailKirim);
+}
+async function kirimSekali(env, kode, tanda, nilai, email) {
+  for (let i = 0; i < 4; i++) {
+    const oDoc = await queryEq(env, 'orders', 'kodePelunasan', kode);
+    if (!oDoc) throw new HttpError(404, 'Pesanan tidak ditemukan.');
+    const o = oDoc.data, k = tanda(o), v = typeof nilai === 'function' ? nilai(o) : nilai;
+    if (k && o[k] === v) return { ok: true };
+    if (!k || !o.email) return { ok: false };
+    try { await commit(env, [wUpdate(env, `orders/${oDoc.id}`, { [k]: v }, { updateTime: oDoc.updateTime })]); }   // ditandai dulu supaya tidak dobel
+    catch (e) { if (e.status === 409 || e.fsStatus === 'ABORTED' || e.fsStatus === 'FAILED_PRECONDITION') continue; throw e; }   // /snap menulis pesanan yang sama bersamaan
+    return { ok: await email(env, o) };
+  }
+  return { ok: false };
 }
 
 /* ---------- POST /snap ---------- */
@@ -431,7 +446,7 @@ async function prosesTransaksi(env, midOrderId, st, ctx) {
         hargaKaos: Number(o.hargaKaos) || 0, ongkir: Number(o.ongkir) || 0, voucherKode: o.voucherKode || '', voucherDeskripsi: o.voucherDeskripsi || '', totalAkhir: total
       };
       // Sudah terkirim lewat Resend: Apps Script hanya mencatat, supaya pembeli tidak mendapat dua email
-      const p = emailBayar(env, data).then(ok => kirimGAS(env, ok ? { ...data, email: '' } : data));
+      const p = emailBayar(env, data).then(ok => kirimGAS(env, ok ? { ...data, email: '', emailPembeli: data.email } : data));
       if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p;
     }
     if (tulisTimeline) {
@@ -575,8 +590,8 @@ const layanan = {
     const url = new URL(req.url);
     const origin = req.headers.get('Origin') || '';
     const voucherPath = url.pathname === '/voucher' || url.pathname === '/voucher/pakai';
-    const kirimPath = url.pathname.startsWith('/kirim/');
-    const allowed = String((env.ALLOWED_ORIGINS || '') + (voucherPath ? ',' + (env.VOUCHER_ORIGINS || '') : '') + (kirimPath ? ',' + (env.ADMIN_ORIGINS || '') : '')).split(',').map(s => s.trim()).filter(Boolean);
+    const kirimPath = url.pathname.startsWith('/kirim/') || url.pathname === '/dikirim';
+    const allowed = String((env.ALLOWED_ORIGINS || '') + (voucherPath || url.pathname === '/invoice' ? ',' + (env.VOUCHER_ORIGINS || '') : '') + (kirimPath ? ',' + (env.ADMIN_ORIGINS || '') : '')).split(',').map(s => s.trim()).filter(Boolean);
     const cors = origin && allowed.includes(origin)
       ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Allow-Headers': kirimPath ? 'Content-Type, Authorization' : 'Content-Type', Vary: 'Origin' } : {};
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
@@ -628,12 +643,13 @@ const layanan = {
         return h instanceof ArrayBuffer ? new Response(h, { headers: { 'Content-Type': 'application/pdf', ...cors } }) : json(h, 200, cors);
       }
 
-      if (['/snap', '/sync', '/invoice'].includes(url.pathname) && req.method === 'POST') {
+      if (['/snap', '/sync', '/invoice', '/dikirim'].includes(url.pathname) && req.method === 'POST') {
         const b = await req.json().catch(() => ({}));
         const kode = bersihKode(b.kode), tahap = b.tahap === 'P' ? 'P' : 'F';
         if (!kode) throw new HttpError(400, 'Kode pesanan kosong.');
         await pastikanAda(env, kode);
         if (url.pathname === '/invoice') return json(await kirimInvoice(env, kode), 200, cors);
+        if (url.pathname === '/dikirim') return json(await kirimResi(env, kode), 200, cors);
         if (url.pathname === '/snap') return json(await buatSnap(env, kode, tahap, b.halaman === true && origin ? origin + '/' : ''), 200, cors);   // origin sudah lolos ALLOWED_ORIGINS
 
         const oDoc = await queryEq(env, 'orders', 'kodePelunasan', kode);

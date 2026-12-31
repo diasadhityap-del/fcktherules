@@ -515,7 +515,7 @@ async function catatPesanan(url, orderData) {
     if (orderData.email) try { ok = (await payApi('/invoice', { kode: orderData.kodePelunasan })).ok; } catch (e) { console.warn('invoice:', e); }
     if (url) await fetch(url, {
         method: "POST", mode: "no-cors", cache: "no-cache", keepalive: true,
-        headers: { "Content-Type": "text/plain" }, body: JSON.stringify(ok ? { ...orderData, email: '' } : orderData)
+        headers: { "Content-Type": "text/plain" }, body: JSON.stringify(ok ? { ...orderData, email: '', emailPembeli: orderData.email } : orderData)
     }).catch(err => console.error(err));
 }
 
