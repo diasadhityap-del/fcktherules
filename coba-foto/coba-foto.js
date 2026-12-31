@@ -121,11 +121,11 @@ async function pakaiFoto(berkas) {
 let pekerja = null, nomorTugas = 0; const janjiTugas = new Map();
 function kerjakan(p, pindah) {
     if (pekerja === null) try {
-        pekerja = new Worker(new URL('hitung.js?v=9', import.meta.url), { type: 'module' });
+        pekerja = new Worker(new URL('hitung.js?v=10', import.meta.url), { type: 'module' });
         pekerja.onmessage = ({ data }) => { const j = janjiTugas.get(data.id); janjiTugas.delete(data.id); if (j) data.gagal ? j[1](new Error(data.gagal)) : j[0](data.r); };
         pekerja.onerror = () => { pekerja = false; for (const j of janjiTugas.values()) j[1](new Error('pekerja')); janjiTugas.clear(); };
     } catch (e) { pekerja = false; }
-    if (!pekerja) return import('./hitung.js?v=9').then(m => m.hitung(p));
+    if (!pekerja) return import('./hitung.js?v=10').then(m => m.hitung(p));
     return new Promise((ok, no) => { const id = ++nomorTugas; janjiTugas.set(id, [ok, no]); pekerja.postMessage({ ...p, id }, pindah.map(a => a.buffer)); });
 }
 const kerja = async (buatTugas, pindah) => { const p = buatTugas(); try { return await kerjakan(p, pindah(p)); } catch (e) { if (pekerja !== false) throw e; return kerjakan(buatTugas(), []); } };

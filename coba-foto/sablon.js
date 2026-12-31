@@ -231,6 +231,39 @@ function tataLetak(r, m, S, tinggi, kecil) {
     o.skala = pakai; o.dx = ux * naik - uy * samping; o.dy = uy * naik + ux * samping; return o;
 }
 
+/* Sablon yang dipasang harus menutup seluruh sablon buatan AI. Kadang letaknya cocok miring atau menyempit ke sebagian gambar saja, dan sisanya tertinggal di sebelahnya.
+   Kalau begitu, r dipindah ke kotak seluruh sablon AI: lurus, tanpa mencong. false: bentuk sablon AI-nya terlalu beda, jangan dipasang.
+   shortcut: yang dilihat hanya warna yang jelas beda dari kain; sablon hitam putih tidak diperiksa, tambah cek terang gelap kalau itu juga pernah tertinggal. */
+const beda = (d, i, k) => { const a = d[i] - k[0], b = d[i + 1] - k[1], c = d[i + 2] - k[2]; return Math.max(a, b, c) - Math.min(a, b, c) > 45; };
+const rentang = a => { a.sort((x, y) => x - y); return [a[a.length * .01 | 0], a[a.length * .99 | 0]]; };
+const sumbuPanjang = (x, y) => {
+    const n = x.length, p = x.reduce((a, b) => a + b, 0) / n, q = y.reduce((a, b) => a + b, 0) / n; let a = 0, b = 0, c = 0; for (let i = 0; i < n; i++) { a += (x[i] - p) ** 2; b += (y[i] - q) ** 2; c += (x[i] - p) * (y[i] - q); }
+    const d = Math.hypot(a - b, 2 * c); return a + b + d > 1.8 * (a + b - d) ? [Math.atan2(2 * c, a - b) / 2] : null;
+};
+export function tutupSemua(r, Tk, m, S) {
+    const G = Tk.w, V = Tk.h, L = r.lebar / 2, cx = r.cx / 2, cy = r.cy / 2, ry = S.g.h / S.g.w, k = [[], [], []];
+    const jauhnya = (x, y) => { const [u, v] = letak(r.p, (x + .5 - cx) / L, (y + .5 - cy) / L); return Math.max(Math.abs(u) - .5, Math.abs(v) - ry / 2); };
+    for (let i = 0; i < G * V; i += 3) if (m[i] > .95) for (let c = 0; c < 3; c++) k[c].push(Tk.d[i * 3 + c]);
+    if (!k[0].length) return true; const kn = k.map(median), cat = new Uint8Array(G * V); for (let i = 0; i < G * V; i++) cat[i] = m[i] > .9 && beda(Tk.d, i * 3, kn) ? 1 : 0;
+    // sablon AI: yang berwarna di tempat terpasang, lalu menjalar ke yang berdekatan
+    const a = [], lihat = new Uint8Array(G * V), J = Math.max(3, Math.round(L * .08)); let sisa = 0;
+    for (let y = 0; y < V; y++) for (let x = 0; x < G; x++) if (cat[y * G + x] && jauhnya(x, y) < 0) { lihat[y * G + x] = 1; a.push(y * G + x); }
+    for (let n = 0; n < a.length; n++) { const x = a[n] % G, y = a[n] / G | 0; for (let v = Math.max(0, y - J); v <= Math.min(V - 1, y + J); v++) for (let u = Math.max(0, x - J); u <= Math.min(G - 1, x + J); u++) { const j = v * G + u; if (cat[j] && !lihat[j]) { lihat[j] = 1; a.push(j); } } }
+    for (const i of a) if (jauhnya(i % G, i / G | 0) > .04) sisa++;
+    if (sisa < a.length * .02) return true;
+    const sx = [], sy = []; for (let y = 0; y < S.g.h; y += 2) for (let x = 0; x < S.g.w; x += 2) { const i = (y * S.g.w + x) * 4; if (S.g.d[i + 3] > .5 && beda(S.g.d, i, S.kain)) { sx.push(x / S.g.w - .5); sy.push(y / S.g.w - ry / 2); } }
+    if (sx.length < 50) return true;
+    // miringnya dari arah memanjang sablon; sablon yang hampir persegi tidak punya arah, jadi ikut letak yang ditemukan
+    const s1 = sumbuPanjang(a.map(i => i % G), a.map(i => i / G | 0)), s2 = sumbuPanjang(sx, sy), p = r.p;
+    const awal = Math.atan2(-p[7], p[8]) / 2 + Math.atan2(p[2], p[1]) / 2, sudut = s1 && s2 ? Math.atan(Math.tan(s1[0] - s2[0])) : awal;
+    if (Math.abs(sudut - awal) > .3) return false;
+    const c = Math.cos(sudut), q = Math.sin(sudut);
+    const [x0, x1] = rentang(a.map(i => (i % G) * c + (i / G | 0) * q)), [y0, y1] = rentang(a.map(i => (i / G | 0) * c - (i % G) * q)), [u0, u1] = rentang(sx), [v0, v1] = rentang(sy);
+    const l = (x1 - x0) / (u1 - u0), t = (y1 - y0) / (v1 - v0); if (Math.abs(Math.log(l / t)) > .25) return false;
+    const X = (x0 + x1) / 2 - (u0 + u1) / 2 * l, Y = (y0 + y1) / 2 - (v0 + v1) / 2 * l;
+    r.lebar = l * 2; r.cx = (X * c - Y * q + .5) * 2; r.cy = (X * q + Y * c + .5) * 2; r.p = [0, c, q, 0, 0, 0, 0, -q, c, 0, 0, 0]; return true;
+}
+
 /* gambar: RGBA hasil gabungan (w x h), m: topeng kaos 384x512 (1 = kain kaos dari AI), S: siapkanSablon(). Mengubah gambar langsung; mengembalikan { skor, dipasang }.
    Letak dan miringnya dari sablon yang digambar AI, lalu ukuran dan tempatnya dicocokkan dengan foto produk (tataLetak).
    halang: peta 384x512 dari topeng() (1 = tangan atau benda di depan kaos). Kosong untuk jilbab dan jaket: penghalangnya dikira-kira dari warnanya.
@@ -253,6 +286,7 @@ export function pasangSablon(rgba, w, h, m, S, halang, asing, lihat) {
     if (baik.skor < .45) return { skor: baik.skor, dipasang: false };
     const r = rapikan(T, Tk, S, baik.awal, [[28, 3, 8], [56, 3, 8], [56, 6, 8], [110, 6, 8]], topeng); if (r.skor > baik.skor - .12) baik = r;
     if (baik.skor < .7) return { skor: baik.skor, dipasang: false };
+    if (!tutupSemua(baik, Tk, m, S)) return { skor: baik.skor, dipasang: false };
 
     // semua hitungan berikut hanya di kotak sekitar sablon, pada ukuran gambar akhir
     const f = w / 768, L = baik.lebar * f, cx = baik.cx * f, cy = baik.cy * f, ry = S.g.h / S.g.w, tl = tataLetak(baik, m, S, ry, ubahUkuran(penuh, 384, 512)), fm = w / 384, ax = tl.x * fm, ay = tl.y * fm, bx = ax + tl.dx * fm, by = ay + tl.dy * fm; let pindah = !!halang && (tl.skala !== 1 || tl.dx !== 0 || tl.dy !== 0);

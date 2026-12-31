@@ -1,6 +1,6 @@
 /* Hitungan gambar di luar jalur utama, supaya layar HP tidak macet. Dipakai sebagai Worker, atau langsung kalau Worker tidak ada. */
 import { topeng } from './gabung.js?v=9';
-import { siapkanSablon, sablonDesain, desainSama, gantiKain, kainGambar, pasangSablon, dariRGBA } from './sablon.js?v=9';
+import { siapkanSablon, sablonDesain, desainSama, gantiKain, kainGambar, pasangSablon, dariRGBA } from './sablon.js?v=10';
 const sablon = new Map();
 /* Sumber sablon: gambar desain dari admin kalau ada dan cocok dengan warna ini, kalau tidak dari foto kaosnya.
    p.kainNama diisi untuk warna yang belum difoto (rgb, atau 0 kalau nama warnanya tidak dikenal): foto p.kaos milik warna lain. */
