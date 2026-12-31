@@ -1405,7 +1405,7 @@ async function cobaBadan() {
     vibrate(20); ftrEv('coba', p.name);
     if (!cart.color) selOpt('color', p.colors.find(c => warnaTersedia(p, c)) || p.colors[0], document.querySelector('#colorArea .option-box > :not(.disabled)'));
     try {
-        const { bukaCobaFoto } = await import('./coba-foto/coba-foto.js?v=13');
+        const { bukaCobaFoto } = await import('./coba-foto/coba-foto.js?v=14');
         await bukaCobaFoto({
             server: SERVER_COBA, teksBeli: 'Beli sekarang',
             keadaan: () => ({
@@ -1616,10 +1616,10 @@ async function tabUkuran(tab) {
     if (tab !== 'cari' || !p) return;
     vibrate(20);
     try {
-        const { cariUkuran } = await import('./ukuran.js?v=1');
+        const { cariUkuran } = await import('./ukuran.js?v=2');
         await cariUkuran(document.querySelector('#sizeModal [data-panel="cari"]'), {
             badan: bacaSimpanan('localStorage', KUNCI_BADAN), simpan: badan => tulisSimpanan('localStorage', KUNCI_BADAN, badan),
-            tabel: bacaTabelUkuran, hitung: hitungUkuran, warna: () => cart.color, ada: u => sizeTersedia(p, cart.color, u),
+            tabel: bacaTabelUkuran, warna: () => cart.color, ada: u => sizeTersedia(p, cart.color, u),
             pakai: u => {
                 closeSize();
                 const el = [...document.querySelectorAll('#sizeArea .option-box:not(.addon-box) > div')].find(d => d.innerText.trim() === u);
@@ -1639,21 +1639,6 @@ function bacaTabelUkuran() {
     const cm = td => parseFloat(String(td?.textContent).replace(',', '.'));
     const baris = [...document.querySelectorAll('#sizeModal .tabel-ukuran tbody tr')].map(tr => ({ u: samakanUkuran(tr.dataset.ukuran), l: cm(tr.cells[1]), p: cm(tr.cells[2]) }));
     return STOK_SIZES.map(s => baris.find(b => b.u === s)).filter(b => b && b.l > 0 && b.p > 0);
-}
-// Berat menentukan lebar: lingkar dada orang dewasa diperkirakan dari berat, lalu dipilih ukuran terkecil yang masih lega 4 cm.
-// Tinggi menentukan panjang: ukurannya dinaikkan kalau kaosnya kependekan. Jadi makin tinggi atau makin berat tidak pernah turun ukuran.
-function hitungUkuran({ t, b, longgar }, tabel) {
-    const dada = 54.3 + .62 * b, akhir = tabel.length - 1;
-    let i = tabel.findIndex(x => 2 * x.l >= dada + 4), karena = '';
-    if (i < 0) {
-        if (2 * tabel[akhir].l < dada) return { lewat: true };
-        i = akhir; karena = 'ketat';
-    }
-    const cukup = tabel.findIndex(x => x.p >= .4 * t - 2), panjang = Math.min(cukup < 0 ? akhir : cukup, i + 2);
-    if (panjang > i) { i = panjang; karena = 'tinggi'; }
-    if (longgar) { if (i < akhir) i++; else karena = karena || 'mentok'; }
-    else if (i === 0 && 2 * tabel[0].l - dada > 14) karena = 'kecil';
-    return { i, karena };
 }
 function tandaiUkuran() { document.querySelectorAll('.tabel-ukuran tr').forEach(t => t.classList.toggle('dipilih', !!cart.size && t.dataset.ukuran === cart.size)); }
 // Angka dari admin menggantikan baris bawaan yang tertulis di HTML

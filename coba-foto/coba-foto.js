@@ -121,7 +121,8 @@ async function pakaiFoto(berkas) {
 let pekerja = null, nomorTugas = 0; const janjiTugas = new Map();
 function kerjakan(p, pindah) {
     if (pekerja === null) try {
-        pekerja = new Worker(new URL('hitung.js?v=10', import.meta.url), { type: 'module' });
+        // lewat blob: browser menolak Worker dari domain lain, dan game memuat file ini dari gloriam.id
+        pekerja = new Worker(URL.createObjectURL(new Blob([`import '${new URL('hitung.js?v=10', import.meta.url).href}';`], { type: 'text/javascript' })), { type: 'module' });
         pekerja.onmessage = ({ data }) => { const j = janjiTugas.get(data.id); janjiTugas.delete(data.id); if (j) data.gagal ? j[1](new Error(data.gagal)) : j[0](data.r); };
         pekerja.onerror = () => { pekerja = false; for (const j of janjiTugas.values()) j[1](new Error('pekerja')); janjiTugas.clear(); };
     } catch (e) { pekerja = false; }

@@ -1,5 +1,5 @@
-/* Tab "Cari ukuran" di Panduan Ukuran. script.js memanggil cariUkuran() saat tabnya dibuka.
-   Di sini hanya tampilannya. Hitungannya hitungUkuran() di script.js, memakai tabel ukuran dari admin.
+/* Tab "Cari ukuran" di Panduan Ukuran. script.js dan shop.js di game memanggil cariUkuran() saat tabnya dibuka.
+   Sarannya dihitung dari tabel ukuran di admin.
    Tinggi dan berat hanya disimpan di HP pembeli, tidak pernah dikirim. */
 const css = new Promise(ok => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('ukuran.css?v=1', import.meta.url).href; l.onload = l.onerror = ok; document.head.append(l); });
 const PX = 9;   // jarak antar garis penggaris
@@ -30,9 +30,11 @@ function buatIsi(el) {
     $('.uk-pakai').onclick = () => tindakan && tindakan();
     document.addEventListener('tabel-ukuran', () => wadah.classList.contains('buka') && gambar());    // angka dari admin berubah atau baru datang
     // Keyboard HP menutupi bagian bawah layar: kartunya dinaikkan dan dirapatkan supaya hasilnya tetap terlihat.
-    const v = window.visualViewport, m = wadah.closest('.modal-overlay');
-    if (!v || !m) return;
+    const v = window.visualViewport;
+    if (!v) return;
     const naik = () => {
+        const m = wadah.closest('.modal-overlay');   // di game kartunya dibuat baru tiap dibuka
+        if (!m) return;
         const k = Math.max(0, innerHeight - v.height - v.offsetTop), diKolom = document.activeElement?.matches('.uk-nilai input');
         const ada = k > 80 || (diKolom && innerHeight < 480 && matchMedia('(pointer: coarse)').matches);   // browser dalam aplikasi mengecilkan halamannya, bukan menutupinya
         m.style.setProperty('--papan-ketik', `${k > 80 ? Math.round(k) : 0}px`);
@@ -127,7 +129,7 @@ function gambar() {
         return tulis(c ? `Cek lagi ${c.nama.toLowerCase()} badanmu. Isi angka ${c.min} sampai ${c.maks} ${c.satuan}.` : 'Geser penggarisnya atau ketik angkanya.',
             kurang.length === 1 ? `Tinggal isi ${KOLOM[kurang[0]].nama.toLowerCase()}` : 'Isi tinggi dan berat dulu');
     }
-    const h = opsi.hitung(badan, tabel);
+    const h = hitungUkuran(badan, tabel);
     gambarLapangan(tabel, h.lewat ? tabel.length : h.i);
     opsi.simpan({ ...badan });
     if (h.lewat) return tulis('Badanmu di atas ukuran terbesar kami. Tanya dulu supaya tidak salah beli.', 'Tanya via WhatsApp', opsi.tanya);
@@ -136,6 +138,21 @@ function gambar() {
     const lain = tabel.slice(h.i + 1).find(y => opsi.ada(y.u)), habis = `Ukuranmu ${x.u}, sedang habis${opsi.warna() ? ` untuk warna ${opsi.warna()}` : ''}.`;
     if (lain) return tulis(`${habis} ${lain.u} masih ada, jatuhnya lebih longgar.`, `Pakai ukuran ${lain.u}`, pakai(lain.u));
     tulis(habis, 'Tanya via WhatsApp', opsi.tanya);
+}
+// Berat menentukan lebar: lingkar dada orang dewasa diperkirakan dari berat, lalu dipilih ukuran terkecil yang masih lega 4 cm.
+// Tinggi menentukan panjang: ukurannya dinaikkan kalau kaosnya kependekan. Jadi makin tinggi atau makin berat tidak pernah turun ukuran.
+function hitungUkuran({ t, b, longgar }, tabel) {
+    const dada = 54.3 + .62 * b, akhir = tabel.length - 1;
+    let i = tabel.findIndex(x => 2 * x.l >= dada + 4), karena = '';
+    if (i < 0) {
+        if (2 * tabel[akhir].l < dada) return { lewat: true };
+        i = akhir; karena = 'ketat';
+    }
+    const cukup = tabel.findIndex(x => x.p >= .4 * t - 2), panjang = Math.min(cukup < 0 ? akhir : cukup, i + 2);
+    if (panjang > i) { i = panjang; karena = 'tinggi'; }
+    if (longgar) { if (i < akhir) i++; else karena = karena || 'mentok'; }
+    else if (i === 0 && 2 * tabel[0].l - dada > 14) karena = 'kecil';
+    return { i, karena };
 }
 const cm = n => String(n).replace('.', ',');
 
