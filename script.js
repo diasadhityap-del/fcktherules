@@ -67,12 +67,12 @@ function updateMeta(title, description) {
 }
 
 const META = {
-    home: { title: 'FvcktheRules | Soccer Culture. Street Attitude. Born to Disobey.', desc: 'FvcktheRules is a football culture ecosystem: clothing, news, culture, opinion, journal, zine, e-book, and discussion. Soccer culture. Street attitude. Born to Disobey.' },
-    katalog: { title: 'Katalog | FvcktheRules', desc: 'Koleksi lengkap FvcktheRules Store.' },
-    preorder: { title: 'Pre Order | FvcktheRules', desc: 'Pre order produk terbaru FvcktheRules.' },
-    arsip: { title: 'Arsip | FvcktheRules', desc: 'Koleksi arsip FvcktheRules Store.' },
-    galeri: { title: 'Galeri | FvcktheRules', desc: 'Galeri foto FvcktheRules Store.' },
-    tentang: { title: 'Tentang Kami | FvcktheRules', desc: 'FvcktheRules: soccer culture, street attitude, born to disobey. Clothing label, media platform, publishing space, and community built around football culture.' },
+    home: { title: 'FvcktheRules (FucktheRules) | Soccer Culture. Street Attitude. Born to Disobey.', desc: 'FvcktheRules (Fuck the Rules) adalah brand kaos dan streetwear sepak bola Indonesia sejak 2024. Kaos, scarf, pre order, berita, dan jurnal. Born to Disobey.' },
+    katalog: { title: 'Katalog | FvcktheRules', desc: 'Katalog kaos, longsleeve, dan scarf FvcktheRules (FucktheRules): streetwear sepak bola Indonesia.' },
+    preorder: { title: 'Pre Order | FvcktheRules', desc: 'Pre order kaos dan scarf sepak bola terbaru dari FvcktheRules (FucktheRules).' },
+    arsip: { title: 'Arsip | FvcktheRules', desc: 'Arsip kaos dan desain lama FvcktheRules (FucktheRules).' },
+    galeri: { title: 'Galeri | FvcktheRules', desc: 'Foto kaos dan streetwear sepak bola FvcktheRules (FucktheRules).' },
+    tentang: { title: 'Tentang FvcktheRules (FucktheRules)', desc: 'FvcktheRules (Fuck the Rules): soccer culture, street attitude, born to disobey. Clothing label, media platform, publishing space, and community built around football culture.' },
     berita: { title: 'Berita | FvcktheRules Journal', desc: 'Berita football, Indonesia, dan budaya jalanan dari FvcktheRules.' },
     pantau: { title: 'Cek Pesanan | FvcktheRules', desc: 'Lihat status pesanan, lacak paket, dan lunasi sisa pembayaran dengan ID Order, email, atau nomor HP.' },
     diskusi: { title: 'Diskusi | FvcktheRules Journal', desc: 'Diskusi komunitas FvcktheRules: post tim, reaksi, dan balasan.' }
