@@ -140,7 +140,7 @@ async function minta(kaos, tanda) {
 const muatPiksel = a => new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = no; i.src = a; });
 const piksel = (sumber, w, h) => { const k = kanvas(w, h), c = k.getContext('2d', { willReadFrequently: true }); c.imageSmoothingQuality = 'high'; c.drawImage(sumber, 0, 0, w, h); return c.getImageData(0, 0, w, h).data; };
 const besar = new Map();   // sumber sablon aslinya: foto kaos ukuran besar dan gambar desain dari admin
-function ambil1(a) { if (!a) return null; if (!besar.has(a)) besar.set(a, muatPiksel(a).catch(() => { besar.delete(a); return null; })); return besar.get(a); }
+function ambil1(a) { if (!a) return null; if (!besar.has(a)) besar.set(a, muatPiksel(a).catch(() => muatPiksel(a)).catch(() => { besar.delete(a); return null; })); return besar.get(a); }
 const ambilSablon = kaos => Promise.all([ambil1(kaos.kotak && alamatKaos(kaos, SISI)), ambil1(alamatDesain(opsi.keadaan().desain))]);
 
 async function satukan({ gambar, tertutup, jaket, polos, wajah }, kaos, aktif) {
