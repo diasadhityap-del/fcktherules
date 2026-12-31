@@ -11,11 +11,12 @@
     const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }, esc = s => String(s || '').replace(/[&<>"]/g, c => ESC[c]);
 
     /* ---------- Foto potongan (latar bening) per produk. Kunci = nama produk huruf kecil, spasi jadi "-".
-       "warna" dipakai saat pembeli memilih warna itu. Produk baru cukup ditambah satu baris di sini. ---------- */
+       "warna" dipakai saat pembeli memilih warna itu. "dari" = ID foto katalog asal potongannya: kalau foto itu diganti di admin,
+       potongannya tidak dipakai lagi dan foto baru dari admin yang tampil. Produk baru cukup ditambah satu baris di sini. ---------- */
     const POTONG = {
-        'sweet-chaos': { utama: 'hitam', warna: [[/black|hitam/i, 'hitam'], [/white|putih/i, 'putih']], terang: 'putih' },
-        'scraf-lflw': { utama: 'scraf' },
-        'city-series-1-sleman': { utama: 'sleman' },
+        'sweet-chaos': { utama: 'hitam', warna: [[/black|hitam/i, 'hitam'], [/white|putih/i, 'putih']], terang: 'putih', dari: 'gmo5otkp4xfyip2izk9s' },
+        'scraf-lflw': { utama: 'scraf', dari: 'ogaskzp9f7bqsuhzvjh6' },
+        'city-series-1-sleman': { utama: 'sleman', dari: 'cxwyvsibnhu8fzatpn1b' },
     };
     const kunci = n => String(n).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     const berkas = n => `/tema/potongan/${n}.webp`;
@@ -28,13 +29,19 @@
     function kartu(wadah) {
         $$('.card', wadah).forEach(k => {
             const p = potong($('h3', k)?.textContent.trim()), m = $('.card-media', k), i = m && $('img', m);
-            if (!p || !i || m.classList.contains('potong')) return;
+            if (!p || !i || m.classList.contains('potong') || !i.src.includes(p.dari)) return;
             m.classList.add('potong'); m.dataset.p = utama(p); i.src = berkas(utama(p));
         });
     }
 
     /* ---------- Pembuka beranda: Warna dan Angin memakai produk, Lapang memakai banner dari admin ---------- */
     const OMBAK = '<svg class="ombak" viewBox="0 0 390 91" preserveAspectRatio="none" aria-hidden="true"><path d="M0 52C70 8 128 6 196 38S322 88 390 30V91H0Z"/></svg>';
+    // Potongan produk itu, asal foto katalognya di admin belum diganti
+    const potongBerlaku = nama => {
+        const p = potong(nama);
+        const k = p && $$('#list-home, #list-katalog, #list-preorder, #list-arsip').flatMap(w => { kartu(w); return $$('.card', w); }).find(x => $('h3', x)?.textContent.trim() === nama);
+        return k && !$('.card-media.potong', k) ? null : p;
+    };
     const beranda = $('#home'), bungkus = $('.banner-wrap', beranda);
     let ke = 0, sidik = '';
     function daftar() {
@@ -43,7 +50,7 @@
             const a = $('h3 a', k), nama = $('h3', k).textContent.trim();
             if (!a || lihat.has(nama)) return;
             lihat.add(nama);
-            const p = potong(nama), i = $('.card-media img', k);
+            const p = potongBerlaku(nama), i = $('.card-media img', k);
             ada.push({ nama, harga: $('.price', k).textContent.trim(), url: a.getAttribute('href'), klik: a.getAttribute('onclick') || '', foto: p ? berkas(utama(p)) : i?.getAttribute('src'), potong: !!p });
         });
         // Banner pertama di admin menentukan produk pertama dan kalimatnya
@@ -67,18 +74,30 @@
         if (s === sidik) return;
         sidik = s; ke = Math.min(ke, d.length - 1);
         const h = wadahPembuka('pentas');
-        const gambar = () => {
-            const x = d[ke], w = kata(x.nama), awal = x.nama.slice(0, x.nama.lastIndexOf(w)).trim(), akhir = x.nama.slice(x.nama.lastIndexOf(w)).trim();
-            h.dataset.ke = ke; h.classList.toggle('foto', !x.potong);
+        // Satu layar per produk di dalam rel yang digeser jari (gulir bawaan peramban, jadi gulir ke bawah tetap jalan)
+        const layar = (x, i) => {
+            const w = kata(x.nama), awal = x.nama.slice(0, x.nama.lastIndexOf(w)).trim(), akhir = x.nama.slice(x.nama.lastIndexOf(w)).trim();
             const tombol = `<a class="btn" href="${esc(x.url)}" onclick="${esc(x.klik)}">Pilih ukuran</a>`;
-            const gbr = `<img class="tokoh" src="${esc(x.foto)}" alt="${esc(x.nama)}" fetchpriority="high">`;
-            const titik = d.length > 1 ? `<div class="jejak">${d.map((y, i) => `<button type="button" data-ke="${i}" aria-label="${esc(y.nama)}"${i === ke ? ' aria-current="true"' : ''}></button>`).join('')}</div>` : '';
-            h.innerHTML = T === 'warna'
-                ? `<b class="raksasa" aria-hidden="true" style="--n:${w.length}">${esc(w)}</b>${gbr}${titik}<div class="ket"><h2>${esc(x.nama)}, ${esc(x.harga)}</h2>${x.kalimat ? `<p>${esc(x.kalimat)}</p>` : ''}${tombol}</div>`
-                : `<h2 class="besar" style="--n:${Math.max(Math.min(awal.length, 9), akhir.length, 5)}">${awal ? `${esc(awal)} ` : ''}<i>${esc(akhir)}</i></h2>${gbr}<div class="ket"><b>${esc(x.harga)}</b>${tombol}${titik}</div>${OMBAK}`;
+            const gbr = `<img class="tokoh" src="${esc(x.foto)}" alt="${esc(x.nama)}" draggable="false" ${i ? 'loading="lazy"' : 'fetchpriority="high"'}>`;
+            const isi = T === 'warna'
+                ? `<b class="raksasa" aria-hidden="true" style="--n:${w.length}">${esc(w)}</b>${gbr}<div class="ket"><h2>${esc(x.nama)}, ${esc(x.harga)}</h2>${x.kalimat ? `<p>${esc(x.kalimat)}</p>` : ''}${tombol}</div>`
+                : `<h2 class="besar" style="--n:${Math.max(Math.min(awal.length, 9), akhir.length, 5)}">${awal ? `${esc(awal)} ` : ''}<i>${esc(akhir)}</i></h2>${gbr}<div class="ket"><b>${esc(x.harga)}</b>${tombol}</div>`;
+            return `<div class="layar${x.potong ? '' : ' foto'}">${isi}</div>`;
         };
-        gambar();
-        h.onclick = e => { const b = e.target.closest('button[data-ke]'); if (b) { ke = +b.dataset.ke; gambar(); } };
+        h.innerHTML = `<div class="rel">${d.map(layar).join('')}</div>${T === 'angin' ? OMBAK : ''}`
+            + (d.length > 1 ? `<div class="jejak">${d.map((y, i) => `<button type="button" data-ke="${i}" aria-label="${esc(y.nama)}"></button>`).join('')}</div>` : '');
+        const rel = $('.rel', h), titik = $$('.jejak button', h);
+        const tandai = () => titik.forEach((b, i) => i === ke ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current'));
+        rel.scrollLeft = ke * rel.clientWidth; tandai();
+        rel.addEventListener('scroll', () => { const n = Math.round(rel.scrollLeft / (rel.clientWidth || 1)); if (n !== ke) { ke = n; tandai(); } }, { passive: true });
+        // Foto produk berikutnya disiapkan setelah halaman selesai dimuat, supaya sudah ada saat digeser
+        const siapkan = () => $$('.tokoh', rel).forEach(i => { i.loading = 'eager'; });
+        if (document.readyState === 'complete') siapkan(); else addEventListener('load', siapkan, { once: true });
+        h.onclick = e => {
+            const b = e.target.closest('button[data-ke]');
+            if (b) rel.scrollTo({ left: b.dataset.ke * rel.clientWidth, behavior: 'smooth' });
+            else if (e.target.matches('.tokoh')) $('.btn', e.target.parentElement).click();   // fotonya membuka produk itu juga
+        };
     }
     function lapang() {
         const s = $('.banner-slider', bungkus), t = $('#bannerTrack');
@@ -118,7 +137,7 @@
     const foto = $('#detImgs');
     const pilihWarna = p => { const w = $('#colorArea .option-box .active')?.textContent || ''; return (p.warna || []).find(([r]) => r.test(w))?.[1] || utama(p); };
     function panggung() {
-        const nama = $('#detName').textContent.trim(), p = potong(nama);
+        const nama = $('#detName').textContent.trim(), p = potongBerlaku(nama);
         if (!p || !foto.children.length || $('.panggung', foto)) return;
         const w = kata(nama), d = document.createElement('div'), n = pilihWarna(p);
         d.className = 'panggung'; d.dataset.p = n;
@@ -130,7 +149,7 @@
         const g = $('.panggung', foto), p = potong($('#detName').textContent.trim());
         if (!g || !p) return;
         const n = pilihWarna(p);
-        if (g.dataset.p !== n) { g.dataset.p = n; $('img', g).src = berkas(n); }
+        if (g.dataset.p !== n) { g.dataset.p = n; $('img', g).src = berkas(n); foto.scrollTo({ left: 0, behavior: 'smooth' }); }   // foto warnanya dibawa ke layar
     }).observe($('#colorArea'), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
 
     /* ---------- Tanda "sedang melihat contoh" dari tombol Lihat dulu di admin ---------- */

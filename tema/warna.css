@@ -8,14 +8,14 @@ h1, h2, h3, .sec-title, .page-title, .footer-slogan, .mast .logo, .raksasa { fon
 html:not(.mast-ringkas):has(#home.active .pentas) .mast { background:transparent; color:#fff; }
 html:has(#home.active .pentas) #barAtas { position:absolute; left:0; right:0; z-index:2; color:#fff; pointer-events:none; }
 html:has(#home.active .pentas) #barAtas a { pointer-events:auto; }
-.pentas { position:relative; height:clamp(620px,92svh,790px); overflow:hidden; color:#fff; background:var(--biru); transition:background .45s; }
-.pentas[data-ke="1"] { background:var(--merah); }
-.pentas[data-ke="2"] { background:var(--hijau); }
-.pentas[data-ke="3"] { background:#16171a; }
+.pentas { position:relative; height:clamp(620px,92svh,790px); overflow:hidden; color:#fff; background:var(--biru); }
+.layar:nth-child(2) { background:var(--merah); }
+.layar:nth-child(3) { background:var(--hijau); }
+.layar:nth-child(4) { background:#16171a; }
 .pentas .raksasa { top:112px; font-size:min(calc(205vw / var(--n)), 64vw); }
 .pentas .tokoh { position:absolute; left:50%; top:29%; width:min(93vw,47svh); transform:translateX(-50%); }
-.pentas.foto .tokoh { width:min(64vw,36svh); aspect-ratio:3/4; object-fit:cover; border-radius:4px; }
-.jejak { position:absolute; left:18px; bottom:190px; display:flex; gap:4px; align-items:center; }
+.pentas .foto .tokoh { width:min(64vw,36svh); aspect-ratio:3/4; object-fit:cover; border-radius:4px; }
+.jejak { position:absolute; right:14px; bottom:30px; display:flex; gap:4px; align-items:center; }
 .jejak button { width:32px; height:36px; padding:0; border:0; background:none; display:grid; place-items:center; }
 .jejak button::before { content:''; width:15px; height:15px; border-radius:50%; border:1.5px solid #fff; transition:.25s; }
 .jejak button[aria-current]::before { width:27px; height:27px; }
@@ -69,7 +69,7 @@ html:has(#home.active .pentas) #barAtas a { pointer-events:auto; }
     .mast .logo { font-size:36px; }
     .pentas .raksasa { top:70px; font-size:min(calc(173vw / var(--n)), 74svh); }
     .pentas .tokoh { width:min(41vw,66svh); top:auto; bottom:-9%; }
-    .pentas.foto .tokoh { width:min(30vw,46svh); bottom:7%; }
+    .pentas .foto .tokoh { width:min(30vw,46svh); bottom:7%; }
     .pentas .ket { left:48px; right:auto; bottom:48px; width:310px; }
     .jejak { left:auto; right:44px; bottom:56px; }
     .products { grid-template-columns:repeat(4,minmax(0,1fr)); gap:34px 14px; }
