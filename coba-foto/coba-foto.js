@@ -2,7 +2,7 @@
    Fotonya hanya ada di memori HP selama dialog ini terbuka dan dikirim sekali untuk diproses; tidak ada yang disimpan.
    Yang diambil dari AI hanya kaosnya (gabung.js), lalu sablonnya diganti sablon asli (sablon.js). Foto kaos per warna dicari sendiri (pilih-kaos.js). */
 import { UKURAN } from './gabung.js?v=9';
-import { kaosProduk, alamatKaos, alamatDesain, rgbWarna } from './pilih-kaos.js?v=9';
+import { kaosProduk, alamatKaos, alamatDesain, rgbWarna } from './pilih-kaos.js?v=10';
 
 const css = new Promise(ok => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('coba-foto.css?v=9', import.meta.url).href; l.onload = l.onerror = ok; document.head.append(l); });
 const $ = s => dlg.querySelector(s), sentuh = matchMedia('(pointer:coarse)').matches;

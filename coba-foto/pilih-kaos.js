@@ -34,8 +34,10 @@ export function cariBaju(d, w, h) {
 
 /* daftar: [{ url, baju: cariBaju() }] urut foto; warna: nama warna produk. Mengembalikan { nama: { url, kotak, panjang } | null }. */
 export function cocokkan(daftar, warna) {
-    const semua = daftar.flatMap(f => f.baju.map(b => ({ url: f.url, ...b }))), o = {}, jarak = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-    for (const nama of warna) { o[nama] = null; const c = rgbWarna(nama); if (!c) continue; const j = semua.map(b => jarak(b.kain, c)), m = Math.min(...j); if (m < 95) o[nama] = semua[j.findIndex(v => v <= m + 14)]; }
+    const ketemu = daftar.flatMap(f => f.baju.map(b => ({ url: f.url, ...b }))), o = {}, jarak = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    // yang tampil besar di fotonya didahulukan: stiker atau pin di foto bonus bisa lebih mirip nama warnanya daripada kaosnya sendiri
+    const luas = b => b.kotak[2] * b.kotak[3], batas = Math.max(...ketemu.map(luas)) / 2, besar = ketemu.filter(b => luas(b) >= batas), semua = [...besar, ...ketemu.filter(b => luas(b) < batas)];
+    for (const nama of warna) { o[nama] = null; const c = rgbWarna(nama); if (!c) continue; for (const calon of [besar, semua]) { const j = calon.map(b => jarak(b.kain, c)), m = Math.min(...j); if (m < 95) { o[nama] = calon[j.findIndex(v => v <= m + 14)]; break; } } }
     // nama warna yang tidak dikenal: pakai baju yang belum terpakai dan jelas berbeda warnanya, kalau tinggal satu pilihan
     const kosong = warna.filter(x => !o[x]), pakai = Object.values(o).filter(Boolean), sisa = []; for (const b of semua) if (![...pakai, ...sisa].some(p => jarak(p.kain, b.kain) < 40)) sisa.push(b);
     if (kosong.length === 1 && sisa.length >= 1) o[kosong[0]] = sisa[0];
