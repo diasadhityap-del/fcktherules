@@ -63,14 +63,46 @@ function bangun(templat, p, slug) {
   h = h.replace(/\s*<meta\s+(?:property="og:description"|name="twitter:description"|name="description")[^>]*>/g, '');
   for (const [attr, nama, isi] of [
     ['property', 'og:title', p.nama], ['property', 'og:image', gambar], ['property', 'og:image:alt', p.nama],
-    ['property', 'og:url', url], ['property', 'og:type', 'product'],
-    ['property', 'og:description', DESKRIPSI], ['name', 'description', DESKRIPSI],
+    ['property', 'og:url', url + '/'], ['property', 'og:type', 'product'],
+    ['property', 'og:description', DESKRIPSI], ['name', 'description', ringkas(p, merek(templat))],
     ['name', 'twitter:title', p.nama], ['name', 'twitter:description', DESKRIPSI], ['name', 'twitter:image', gambar]
   ]) h = setMeta(h, attr, nama, isi);
   h = h.replace(/<meta property="og:image:(width|height)"[^>]*>\s*/g, '');     // ukuran gambar default tidak berlaku untuk gambar produk
-  h = h.replace('</head>', `<meta property="product:price:amount" content="${esc(String(p.harga || '').replace(/\D/g, ''))}">\n<meta property="product:price:currency" content="IDR">\n</head>`);
+  h = h.replace(`href="${esc(url)}"`, `href="${esc(url)}/"`);   // canonical pakai garis miring: tanpa itu GitHub Pages mengalihkan (301)
+  h = h.replace('</head>', `<meta property="product:price:amount" content="${esc(String(p.harga || '').replace(/\D/g, ''))}">\n<meta property="product:price:currency" content="IDR">\n<script type="application/ld+json">${dataProduk(p, url + '/', gambar, merek(templat))}</script>\n</head>`);
   return h;
 }
+
+/* ---- untuk Google ---- */
+const merek = html => html.match(/property="og:site_name" content="([^"]*)"/)[1];
+const polos = s => String(s || '').replace(/<[^>]*>/g, ' ').replace(/\\n|\s+/g, ' ').replace(/ {2,}/g, ' ').trim();
+const ringkas = (p, toko) => {
+  const s = `${p.nama.trim()} dari ${toko}, ${rupiah(p.harga)}.${p.warna ? ` Warna ${String(p.warna).split('/').join(', ')}.` : ''} ${polos(p.specs)}`.trim();
+  return s.length > 160 ? s.slice(0, 157).replace(/\s+\S*$/, '') + '...' : s;
+};
+const STOK = { pre: 'PreOrder', ready: 'InStock', sold: 'SoldOut' };
+const dataProduk = (p, url, image, toko) => JSON.stringify({
+  '@context': 'https://schema.org', '@type': 'Product', name: p.nama.trim(), image, url, description: ringkas(p, toko), brand: { '@type': 'Brand', name: toko },
+  offers: { '@type': 'Offer', url, priceCurrency: 'IDR', price: Number(String(p.harga || '').replace(/\D/g, '')), availability: STOK[p.badge] && 'https://schema.org/' + STOK[p.badge] }
+}).replace(/</g, '\\u003c');
+
+/* Halaman menu (/katalog/, /tentang/, ...) harus punya file sendiri. Tanpa itu GitHub Pages menjawab 404 dan Google tidak mencatatnya.
+   Judul dan deskripsinya diambil dari META di script.js. */
+function halamanMenu(templat) {
+  const meta = new Function(`return ${fs.readFileSync(path.join(ROOT, 'script.js'), 'utf8').match(/const META = (\{[\s\S]*?\n\});/)[1]}`)();
+  return Object.entries(meta).filter(([id]) => id !== 'home' && id !== 'pantau' && templat.includes(`class="page" id="${id}"`)).map(([id, m]) => {
+    let h = templat.replace('src="ftr-track.js"', 'src="/ftr-track.js"').replace(/<title>[^<]*<\/title>/, () => `<title>${esc(m.title)}</title>`)
+      .replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${SITE}/${id}/$2`);
+    for (const [attr, nama, isi] of [['name', 'description', m.desc], ['property', 'og:title', m.title], ['property', 'og:description', m.desc],
+      ['property', 'og:url', `${SITE}/${id}/`], ['name', 'twitter:title', m.title], ['name', 'twitter:description', m.desc]]) h = setMeta(h, attr, nama, isi);
+    return [id, h];
+  });
+}
+const petaSitus = alamat => `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${['', ...alamat.map(a => a + '/')].map(a => `    <url><loc>${SITE}/${a}</loc></url>`).join('\n')}
+</urlset>
+`;
 
 async function main() {
   const templat = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
@@ -78,16 +110,20 @@ async function main() {
   const semua = fixture ? JSON.parse(fs.readFileSync(fixture, 'utf8')) : [...await baca('produk'), ...await baca('aksesoris')];
   const lama = fs.existsSync(MANIFEST) ? JSON.parse(fs.readFileSync(MANIFEST, 'utf8')) : [];
   const dibuat = [], dilewati = [];
+  const tulis = (slug, isi) => {
+    const dir = path.join(ROOT, slug), file = path.join(dir, 'index.html');
+    if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== isi) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, isi); }
+    dibuat.push(slug);
+  };
+  for (const [id, isi] of halamanMenu(templat)) tulis(id, isi);
 
   for (const p of semua) {
     const slug = p.nama ? slugify(p.nama) : '';
-    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) || RESERVED.has(slug)) { dilewati.push(`${p.nama || p.id}: nama tidak aman dijadikan alamat`); continue; }
+    if (!/^[a-z0-9]+(-+[a-z0-9]+)*$/.test(slug) || RESERVED.has(slug)) { dilewati.push(`${p.nama || p.id}: nama tidak aman dijadikan alamat`); continue; }
     if (dibuat.includes(slug)) { dilewati.push(`${p.nama}: alamat kembar`); continue; }
-    const dir = path.join(ROOT, slug), file = path.join(dir, 'index.html');
+    const dir = path.join(ROOT, slug);
     if (fs.existsSync(dir) && !lama.includes(slug)) { dilewati.push(`${p.nama}: /${slug} sudah dipakai file lain`); continue; }
-    const isi = bangun(templat, p, slug);
-    if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== isi) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, isi); }
-    dibuat.push(slug);
+    tulis(slug, bangun(templat, p, slug));
   }
   for (const slug of lama) {          // produk yang sudah dihapus: bersihkan halamannya
     if (dibuat.includes(slug) || !/^[a-z0-9-]+$/.test(slug)) continue;
@@ -95,6 +131,7 @@ async function main() {
     if (fs.existsSync(dir) && fs.readdirSync(dir).join() === 'index.html') fs.rmSync(dir, { recursive: true });
   }
   fs.writeFileSync(MANIFEST, JSON.stringify(dibuat.sort(), null, 2) + '\n');
-  console.log(`Halaman pratinjau: ${dibuat.length} produk.` + (dilewati.length ? `\nDilewati:\n- ${dilewati.join('\n- ')}` : ''));
+  fs.writeFileSync(path.join(ROOT, 'sitemap.xml'), petaSitus(dibuat));
+  console.log(`Halaman dibuat: ${dibuat.length}.` + (dilewati.length ? `\nDilewati:\n- ${dilewati.join('\n- ')}` : ''));
 }
 main().catch(e => { console.error('Gagal:', e.message); process.exit(1); });
