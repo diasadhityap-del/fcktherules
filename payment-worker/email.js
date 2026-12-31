@@ -1,25 +1,21 @@
-/* Email ke pembeli lewat Resend, untuk FvcktheRules dan Gloriam: invoice saat pesan, dan kabar saat pembayaran diterima.
+/* Email ke pembeli lewat Resend: invoice saat pesan, dan kabar saat pembayaran diterima.
    Rahasia: RESEND_KEY. Domain pengirim harus sudah aktif di Resend.
    Balas true hanya kalau Resend menerimanya. Selain itu pemanggil tetap memakai Apps Script (Gmail). */
-const PENGIRIM = 'pesanan@fucktherules.my.id';
-const TOKO = {
-  frls: { nama: 'FvcktheRules', situs: 'https://fucktherules.my.id', balas: 'fvcktherules3404@gmail.com' },
-  gloriam: { nama: 'Gloriam', situs: 'https://gloriam.id', balas: 'gloriammakestand@gmail.com' }
-};
+const PENGIRIM = 'Gloriam <pesanan@gloriam.id>', SITUS = 'https://gloriam.id', BALAS = 'gloriammakestand@gmail.com';
 const rp = n => 'Rp' + Number(n || 0).toLocaleString('id-ID');
 const aman = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 async function kirim(env, d, judul, kabar, isi) {
   if (!env.RESEND_KEY || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email || '')) return false;
-  const t = TOKO[env.TOKO === 'gloriam' ? 'gloriam' : 'frls'], garis = 'padding:8px 0;border-bottom:1px solid #ddd';
+  const garis = 'padding:8px 0;border-bottom:1px solid #ddd';
   isi = [['ID Pesanan', d.kodePelunasan], ...isi].filter(x => x[1]);
   try {
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST', headers: { Authorization: 'Bearer ' + env.RESEND_KEY, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(10000),
       body: JSON.stringify({
-        from: `${t.nama} <${PENGIRIM}>`, to: [d.email], reply_to: t.balas, subject: `${judul} ${d.kodePelunasan} | ${t.nama}`,
-        text: `Hai ${d.nama},\n${kabar}\n\n${isi.map(x => x.join(': ')).join('\n')}\n\nCek pesanan: ${t.situs}/pantau`,
-        html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#111"><h2 style="background:#000;color:#fff;padding:18px;margin:0">${t.nama.toUpperCase()}</h2><p>Hai ${aman(d.nama)},<br>${kabar}</p><table style="width:100%;border-collapse:collapse">${isi.map(x => `<tr><td style="${garis}">${aman(x[0])}</td><td style="${garis};text-align:right"><b>${aman(x[1])}</b></td></tr>`).join('')}</table><p><a href="${t.situs}/pantau" style="display:inline-block;background:#000;color:#fff;padding:12px 20px;text-decoration:none">Cek pesanan</a></p></div>`
+        from: PENGIRIM, to: [d.email], reply_to: BALAS, subject: `${judul} ${d.kodePelunasan} | Gloriam`,
+        text: `Hai ${d.nama},\n${kabar}\n\n${isi.map(x => x.join(': ')).join('\n')}\n\nCek pesanan: ${SITUS}/pantau`,
+        html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#111"><h2 style="background:#000;color:#fff;padding:18px;margin:0">GLORIAM</h2><p>Hai ${aman(d.nama)},<br>${kabar}</p><table style="width:100%;border-collapse:collapse">${isi.map(x => `<tr><td style="${garis}">${aman(x[0])}</td><td style="${garis};text-align:right"><b>${aman(x[1])}</b></td></tr>`).join('')}</table><p><a href="${SITUS}/pantau" style="display:inline-block;background:#000;color:#fff;padding:12px 20px;text-decoration:none">Cek pesanan</a></p></div>`
       })
     });
     if (!r.ok) console.error('Resend', r.status, (await r.text()).slice(0, 200));

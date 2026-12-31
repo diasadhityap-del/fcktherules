@@ -1,4 +1,4 @@
-/* Membuat halaman pratinjau per produk, supaya link produk (misal https://fucktherules.my.id/sweet-chaos)
+/* Membuat halaman pratinjau per produk, supaya link produk (misal https://gloriam.id/sweet-chaos)
    tampil sebagai kartu produk (gambar, judul, harga, deskripsi) di WhatsApp, Instagram, Telegram, dan sejenisnya.
    Penyebabnya: pembaca pratinjau tidak menjalankan JavaScript, jadi mereka hanya membaca tag <meta> di HTML.
    Skrip ini membaca koleksi "produk" dan "aksesoris" (publik) lalu menulis /<slug>/index.html dari index.html
@@ -9,15 +9,15 @@ import path from 'node:path';
 
 const PROJECT = 'fvcktherules-store';
 const API_KEY = 'AIzaSyCVL_C4opQiKC6fNG_Rw4l-519rQZICH58';   // kunci web publik (sama dengan firebase.js), bukan rahasia
-const SITE = 'https://fucktherules.my.id';
+const SITE = 'https://gloriam.id';
 const ROOT = process.cwd();
 const MANIFEST = path.join(ROOT, '.pratinjau-produk.json');
-const RESERVED = new Set(['', 'preorder', 'katalog', 'arsip', 'galeri', 'tentang', 'pantau', 'resi', 'pelunasan', 'keranjang', 'admin', 'journal', 'berita', 'diskusi', 'tools', 'assets']);
+const RESERVED = new Set(['', 'preorder', 'katalog', 'arsip', 'galeri', 'tentang', 'pantau', 'resi', 'pelunasan', 'keranjang', 'admin', 'journal', 'berita', 'diskusi', 'list', 'game', 'city', 'ai', 'jurnal', 'rail', 'web', 'tools', 'assets']);
 
 /* sama persis dengan slugify() di script.js, agar alamatnya cocok dengan yang dibaca situs */
 const slugify = t => String(t).toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').trim();
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const DESKRIPSI = 'Fuck the Rules';
+const DESKRIPSI = 'Make a stand with pride';
 /* gambar Cloudinary dikecilkan (lebar maks 1200, JPG, ukuran file kecil) TANPA mengubah rasio/bentuk foto aslinya.
    Foto PNG asli terlalu besar untuk WhatsApp, makanya WA jatuh ke ikon situs. */
 const kecil = u => /^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\//.test(u) && !/\/upload\/[^/]*(w_\d|f_jpg)/.test(u)
@@ -40,7 +40,7 @@ async function baca(koleksi) {
   do {
     const url = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/${koleksi}?pageSize=300&key=${API_KEY}${token ? '&pageToken=' + encodeURIComponent(token) : ''}`;
     const r = await fetch(url, { headers: { Referer: SITE + '/', Origin: SITE } });
-    if (!r.ok) throw new Error(`${koleksi}: HTTP ${r.status}` + (r.status === 403 ? ' (kunci API dibatasi? tambahkan fucktherules.my.id dan *.github.io pada pembatasan referrer, atau hapus pembatasan)' : ''));
+    if (!r.ok) throw new Error(`${koleksi}: HTTP ${r.status}` + (r.status === 403 ? ' (kunci API dibatasi? tambahkan gloriam.id dan *.github.io pada pembatasan referrer, atau hapus pembatasan)' : ''));
     const j = await r.json();
     for (const d of j.documents || []) hasil.push({ id: d.name.split('/').pop(), ...Object.fromEntries(Object.entries(d.fields || {}).map(([k, x]) => [k, nilai(x)])) });
     token = j.nextPageToken || '';
@@ -54,12 +54,12 @@ function setMeta(html, attr, nama, isi) {
   return re.test(html) ? html.replace(re, `$1${esc(isi)}$2`) : html.replace('</head>', `<meta ${attr}="${nama}" content="${esc(isi)}">\n</head>`);
 }
 function bangun(templat, p, slug) {
-  const url = `${SITE}/${slug}`, judulTab = `${p.nama} | FvcktheRules`;
+  const url = `${SITE}/${slug}`, judulTab = `${p.nama} | Gloriam`;
   const gambar = /^https:\/\//.test(p.thumbnail || '') ? kecil(p.thumbnail) : `${SITE}/og-default.jpg`;
   let h = templat.replace('src="ftr-track.js"', 'src="/ftr-track.js"');   // alamat relatif akan rusak di /<slug>/
   h = h.replace(/<title>[^<]*<\/title>/, `<title>${esc(judulTab)}</title>`);
   h = h.replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${esc(url)}$2`);
-  /* kartu pratinjau: judul = nama produk, deskripsi = "Fuck the Rules" (sama di IG, WA, Telegram, dll). Deskripsi lama dibuang lalu ditulis ulang. */
+  /* kartu pratinjau: judul = nama produk, deskripsi = DESKRIPSI (sama di IG, WA, Telegram, dll). Deskripsi lama dibuang lalu ditulis ulang. */
   h = h.replace(/\s*<meta\s+(?:property="og:description"|name="twitter:description"|name="description")[^>]*>/g, '');
   for (const [attr, nama, isi] of [
     ['property', 'og:title', p.nama], ['property', 'og:image', gambar], ['property', 'og:image:alt', p.nama],

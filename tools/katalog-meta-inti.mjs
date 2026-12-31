@@ -2,8 +2,8 @@
    File ini ada di dua repo dan isinya HARUS sama:
    - web utama : tools/katalog-meta-inti.mjs  (link otomatis /katalog-meta.csv)
    - admin     : katalog-meta.js              (tombol unduh sheet) */
-const SITE = 'https://fucktherules.my.id';
-const BRAND = 'FVCKTHERULES';
+const SITE = 'https://gloriam.id';
+const BRAND = 'GLORIAM';
 export const KOLOM = ['id', 'title', 'description', 'availability', 'condition', 'price', 'link', 'image_link', 'additional_image_link', 'brand', 'item_group_id', 'color', 'size', 'gender', 'age_group'];
 
 /* Produk yang sudah terlanjur masuk katalog lewat file manual: pakai ID yang sama supaya tidak dobel. JANGAN diubah. */
@@ -20,7 +20,7 @@ const jpg = (u, atur) => /^https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\
 /* Meta minta teks polos, tanpa HTML dan tanpa link. */
 function deskripsi(p, po) {
   const bersih = String(p.specs || '').replace(/<[^>]*>/g, '').replace(/&amp;/g, '&')
-    .split('\n').map(b => b.trim()).filter(b => b && !/fucktherules\.my\.id|https?:\/\//i.test(b))
+    .split('\n').map(b => b.trim()).filter(b => b && !/fucktherules\.my\.id|gloriam\.id|https?:\/\//i.test(b))
     .join(' ').replace(/fuck\s+the\s+rules/gi, BRAND);
   const dp = String(p.dpAllowed) === 'yes' && p.dpMode === 'nominal' && angka(p.dpValue) ? ` Bisa DP mulai Rp${angka(p.dpValue).toLocaleString('id-ID')}.` : '';
   return (bersih || `${p.nama} dari ${BRAND}.${po ? ' Pre-order.' : ''}${dp}`).slice(0, 5000);

@@ -13,7 +13,7 @@ new_sqlite_classes = ["WallDO"]
 
 [vars]
 # Domain yang boleh mengunggah / membaca (pisahkan dengan koma). Gambar dan daftar lapisan publik, jadi bisa dibaca dari mana saja.
-ALLOWED_ORIGINS = "https://game.fucktherules.my.id,https://city.fucktherules.my.id,https://fucktherules.my.id,https://admin.fucktherules.my.id,http://localhost:5173"
+ALLOWED_ORIGINS = "https://game.gloriam.id,https://city.gloriam.id,https://gloriam.id,https://admin.gloriam.id,https://game.fucktherules.my.id,https://city.fucktherules.my.id,https://fucktherules.my.id,https://admin.fucktherules.my.id,http://localhost:5173"
 # Admin: email harus sama dengan akun login admin (dan sudah terverifikasi). Kunci web Firebase ini publik, bukan rahasia.
 ADMIN_EMAILS = "diasadhityap@gmail.com,fvcktherules3404@gmail.com"
 FIREBASE_API_KEY = "AIzaSyCVL_C4opQiKC6fNG_Rw4l-519rQZICH58"

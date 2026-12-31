@@ -1,5 +1,5 @@
 /* Menulis /katalog-meta.csv: daftar produk untuk katalog Meta (Facebook/Instagram).
-   Pasang sekali di Commerce Manager > Sumber Data sebagai feed terjadwal: https://fucktherules.my.id/katalog-meta.csv
+   Pasang sekali di Commerce Manager > Sumber Data sebagai feed terjadwal: https://gloriam.id/katalog-meta.csv
    Isinya: semua Pre Order dan Ready. Produk yang pernah masuk lalu SOLD/ditutup tetap ditulis sebagai "out of stock".
    Kalau gagal membaca data, file lama TIDAK disentuh (supaya katalog tidak mendadak kosong).
    Dijalankan oleh .github/workflows/pratinjau-produk.yml. */
@@ -9,7 +9,7 @@ import { barisProduk, keCSV } from './katalog-meta-inti.mjs';
 
 const PROJECT = 'fvcktherules-store';
 const API_KEY = 'AIzaSyCVL_C4opQiKC6fNG_Rw4l-519rQZICH58';   // kunci web publik (sama dengan firebase.js), bukan rahasia
-const SITE = 'https://fucktherules.my.id';
+const SITE = 'https://gloriam.id';
 const FILE = path.join(process.cwd(), 'katalog-meta.csv');
 
 function nilai(v) {

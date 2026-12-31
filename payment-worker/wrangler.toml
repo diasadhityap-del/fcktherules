@@ -6,10 +6,10 @@ compatibility_date = "2024-11-01"
 # Alamat Google Apps Script (spreadsheet + email). Bukan rahasia. Kunci rahasianya (GAS_SECRET) ada di GitHub Secrets.
 GAS_URL = "https://script.google.com/macros/s/AKfycbypW_Y9MnUwXrC0kePXDn-IkSmYW23a5--sMcjzLBahNcXsq9XXsmP3MSPYYnKBd3x56g/exec"
 FIREBASE_PROJECT_ID = "fvcktherules-store"
-# Domain toko yang boleh memanggil API pembayaran ini (pisahkan dengan koma). game.fucktherules.my.id = toko 3D (repo game), memakai API yang sama.
-ALLOWED_ORIGINS = "https://fucktherules.my.id,https://www.fucktherules.my.id,https://game.fucktherules.my.id"
+# Domain toko yang boleh memanggil API pembayaran ini (pisahkan dengan koma). game.gloriam.id = toko 3D (repo game), memakai API yang sama. Alamat fucktherules.my.id tetap boleh untuk web cadangan.
+ALLOWED_ORIGINS = "https://gloriam.id,https://www.gloriam.id,https://game.gloriam.id,https://fucktherules.my.id,https://www.fucktherules.my.id,https://game.fucktherules.my.id"
 # Domain tambahan yang hanya boleh mengecek / memotong voucher (/voucher), tidak bisa membuat pembayaran.
-VOUCHER_ORIGINS = "https://city.fucktherules.my.id,https://ai.fucktherules.my.id"
+VOUCHER_ORIGINS = "https://city.gloriam.id,https://ai.gloriam.id,https://city.fucktherules.my.id,https://ai.fucktherules.my.id"
 # Batas waktu bayar (menit). Lewat batas => transaksi kedaluwarsa, order ditolak otomatis & stok dikembalikan
 PAYMENT_EXPIRY_MINUTES = "180"
 # Pembersihan order yang ditinggal tanpa memilih metode bayar: "aktif" | "catat" (hanya menghitung, lihat log Worker) | "mati"
@@ -22,7 +22,7 @@ ASAL_ONGKIR = "340411"
 
 # Buat resi dari panel admin (kirim.js). "uji" = kunci uji, tidak ada paket atau biaya sungguhan. "live" = saldo api.co.id terpotong.
 KIRIM_MODE = "live"
-ADMIN_ORIGINS = "https://admin.fucktherules.my.id"
+ADMIN_ORIGINS = "https://admin.gloriam.id,https://admin.fucktherules.my.id"
 # Sama dengan isAdmin() di firestore.rules
 ADMIN_EMAIL = "diasadhityap@gmail.com,fvcktherules3404@gmail.com"
 
@@ -31,17 +31,11 @@ ADMIN_EMAIL = "diasadhityap@gmail.com,fvcktherules3404@gmail.com"
 WFACTORY_SITUS = "https://web.fucktherules.my.id"
 WFACTORY_KUNCI = "BF90Ii5GNKg1Y/IiwW3Jh0vhiQ05WXvb99xD0a5n8fqqE+Z88ys0zQG3Gyi4qibepft6nC86rUTq2A5WdvT10Hw="
 
-# Toko Gloriam memakai Worker ini juga, dengan database sendiri, lihat toko.js. Rahasianya: FIREBASE_SERVICE_ACCOUNT_GLORIAM.
+# Database Gloriam lama. Hanya dibaca, untuk disalin ke database di atas (salin.js). Rahasianya: FIREBASE_SERVICE_ACCOUNT_GLORIAM.
 GLORIAM_PROJECT_ID = "gloriam-store"
-GLORIAM_ORIGINS = "https://gloriam.id,https://www.gloriam.id"
-# Apps Script spreadsheet Gloriam dari web lama: satu untuk satu barang, satu untuk keranjang.
-GLORIAM_GAS_URL = "https://script.google.com/macros/s/AKfycbwezvCW3_8uBhPEY9GrU_3Ue6MzAv1_GNhXauBZSI9Bj5QRAeeVitzLBtH5twBkSULVfA/exec"
-GLORIAM_GAS_URL_KERANJANG = "https://script.google.com/macros/s/AKfycbwT4_P20_b0UsbL4absLW6G7nNpK_PGfQv97VVjyJpcm622JzjAAAf6dzSKs-97jyfZvw/exec"
-# Sama dengan isAdmin() di sumber/firestore.rules repo gloriam.id
-GLORIAM_ADMIN_EMAIL = "gloriammakestand@gmail.com,diasadhityap@gmail.com,fvcktherules3404@gmail.com"
 
 [triggers]
-# 0, 15, 30, 45 = FucktheRules. 7 = Gloriam.
+# 0, 15, 30, 45 = bersihkan pesanan yang ditinggal. 7 = salin dari database Gloriam lama.
 crons = ["0,7,15,30,45 * * * *"]
 
 # RESEND_KEY (email pembeli, lihat email.js) diisi langsung di dasbor Cloudflare. Tanpa itu email tetap lewat Apps Script.

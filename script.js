@@ -2,8 +2,8 @@ import {
     listenProduk, listenStok, stokId, listenGaleri, listenBanners, listenBannerText,
     auth, customerSignUp, customerSignIn, customerSignOut, customerSignInGoogle, onAuthStateChanged,
     getCustomerProfile, updateCustomerProfile, getCustomerOrders
-} from './firebase.js?v=20261228';
-import * as FBX from './firebase.js?v=20261228';   // namespace: listenAksesoris dicek manual supaya firebase.js lama (cache) tidak mematikan seluruh situs
+} from './firebase.js?v=20261231';
+import * as FBX from './firebase.js?v=20261231';   // namespace: listenAksesoris dicek manual supaya firebase.js lama (cache) tidak mematikan seluruh situs
 
 let cartItems = [];
 const URL_GAS_BITESHIP = "https://script.google.com/macros/s/AKfycbyDTEPvP5yndja35U02nkC4lsYRy3vQqVe2s4NTx-MxBE8MCSB9co2ztG5ZDMtJzuAO/exec";
@@ -67,15 +67,15 @@ function updateMeta(title, description) {
 }
 
 const META = {
-    home: { title: 'FvcktheRules | FucktheRules', desc: 'FvcktheRules (Fuck the Rules) adalah brand kaos dan streetwear sepak bola Indonesia sejak 2024. Kaos, scarf, pre order, berita, dan jurnal. Born to Disobey.' },
-    katalog: { title: 'Katalog | FvcktheRules', desc: 'Katalog kaos, longsleeve, dan scarf FvcktheRules (FucktheRules): streetwear sepak bola Indonesia.' },
-    preorder: { title: 'Pre Order | FvcktheRules', desc: 'Pre order kaos dan scarf sepak bola terbaru dari FvcktheRules (FucktheRules).' },
-    arsip: { title: 'Arsip | FvcktheRules', desc: 'Arsip kaos dan desain lama FvcktheRules (FucktheRules).' },
-    galeri: { title: 'Galeri | FvcktheRules', desc: 'Foto kaos dan streetwear sepak bola FvcktheRules (FucktheRules).' },
-    tentang: { title: 'Tentang FvcktheRules (FucktheRules)', desc: 'FvcktheRules (Fuck the Rules): soccer culture, street attitude, born to disobey. Clothing label, media platform, publishing space, and community built around football culture.' },
-    berita: { title: 'Berita | FvcktheRules Journal', desc: 'Berita football, Indonesia, dan budaya jalanan dari FvcktheRules.' },
-    pantau: { title: 'Cek Pesanan | FvcktheRules', desc: 'Lihat status pesanan, lacak paket, dan lunasi sisa pembayaran dengan ID Order, email, atau nomor HP.' },
-    diskusi: { title: 'Diskusi | FvcktheRules Journal', desc: 'Diskusi komunitas FvcktheRules: post tim, reaksi, dan balasan.' }
+    home: { title: 'Gloriam | Kaos Sepak Bola & Streetwear. Make a Stand with Pride', desc: 'Gloriam (gloriam.id), brand kaos dan streetwear sepak bola Indonesia sejak 2024. Lihat katalog, pre order, dan arsip desain. Make a stand with pride.' },
+    katalog: { title: 'Katalog | Gloriam', desc: 'Katalog kaos, longsleeve, dan scarf Gloriam: streetwear sepak bola Indonesia.' },
+    preorder: { title: 'Pre Order | Gloriam', desc: 'Pre order kaos dan scarf sepak bola terbaru dari Gloriam.' },
+    arsip: { title: 'Arsip | Gloriam', desc: 'Arsip kaos dan desain lama Gloriam.' },
+    galeri: { title: 'Galeri | Gloriam', desc: 'Foto kaos dan streetwear sepak bola Gloriam.' },
+    tentang: { title: 'Tentang Gloriam, Streetwear Sepak Bola', desc: 'Gloriam: soccer culture, street attitude. Clothing label, media platform, publishing space, and community built around football culture.' },
+    berita: { title: 'Berita | Gloriam Journal', desc: 'Berita football, Indonesia, dan budaya jalanan dari Gloriam.' },
+    pantau: { title: 'Cek Pesanan | Gloriam', desc: 'Lihat status pesanan, lacak paket, dan lunasi sisa pembayaran dengan ID Order, email, atau nomor HP.' },
+    diskusi: { title: 'Diskusi | Gloriam Journal', desc: 'Diskusi komunitas Gloriam: post tim, reaksi, dan balasan.' }
 };
 
 function slugify(text) {
@@ -528,7 +528,7 @@ async function executeCheckout() {
 
     let kodeBaru = null;
     try {
-        const { saveOrder, kurangiStok } = await import('./firebase.js?v=20261228');
+        const { saveOrder, kurangiStok } = await import('./firebase.js?v=20261231');
 
         if (currentCheckoutType === 'single') {
             const n = document.getElementById('inName').value;
@@ -695,7 +695,7 @@ async function previewCartBukti(input) {
     const label = document.getElementById('cartLabelBukti');
     if (label) label.innerText = ' Mengupload...';
 
-    const { uploadGambar } = await import('./firebase.js?v=20261228');
+    const { uploadGambar } = await import('./firebase.js?v=20261231');
     uploadedCartBuktiURL = await uploadGambar(file, 'bukti');
 
     const fileChip = document.getElementById('cartFileChip');
@@ -732,7 +732,7 @@ async function previewBukti(input) {
     const label = document.getElementById('labelBukti');
     if (label) label.innerText = ' Mengupload...';
 
-    const { uploadGambar } = await import('./firebase.js?v=20261228');
+    const { uploadGambar } = await import('./firebase.js?v=20261231');
     uploadedBuktiURL = await uploadGambar(file, 'bukti');
 
     const fileChip = document.getElementById('fileChip');
@@ -853,7 +853,7 @@ window.onload = async () => {
         initProvinsiDropdown();
 
         // Berita & diskusi Journal (gagal pun tidak boleh mengganggu toko)
-        import('./journal.js?v=3').then(m => m.initJournal()).catch(err => console.warn('Journal tidak dimuat:', err));
+        import('./journal.js?v=4').then(m => m.initJournal()).catch(err => console.warn('Journal tidak dimuat:', err));
 
         listenBannerText((data) => {
             const barAtas = document.getElementById('barAtas');
@@ -1122,7 +1122,7 @@ function renderGallery() {
     const hp = susunGaleri(galleryImages.length, BLOK_HP), pc = susunGaleri(galleryImages.length, BLOK_PC);
     container.innerHTML = galleryImages.map((img, i) => {
         const lebar = hp[i][1] > 8 || pc[i][1] > 11 ? 1200 : 800;
-        return `<img src="${gambar(img, lebar)}" style="--hp:${hp[i][0]};--pc:${pc[i][0]}" alt="Galeri FvcktheRules" loading="lazy" decoding="async" onclick="vibrate(20); openImage('${gambar(img, 1600)}')">`;
+        return `<img src="${gambar(img, lebar)}" style="--hp:${hp[i][0]};--pc:${pc[i][0]}" alt="Galeri Gloriam" loading="lazy" decoding="async" onclick="vibrate(20); openImage('${gambar(img, 1600)}')">`;
     }).join('');
 }
 
@@ -1144,18 +1144,18 @@ function injectFooters() {
         <footer class="foot">
             <div class="wrap foot-in">
                 <div class="foot-brand">
-                    <img src="https://res.cloudinary.com/dfbxrouwf/image/upload/f_auto,q_auto,c_limit,w_600/v1788256148/Tak_berjudul26_20260901160311_g4gy1e.png" alt="FvcktheRules" class="foot-logo">
-                    <div class="footer-slogan">BORN TO DISOBEY</div>
+                    <img src="https://res.cloudinary.com/dfbxrouwf/image/upload/f_auto,q_auto,c_limit,w_600/v1788256148/Tak_berjudul26_20260901160311_g4gy1e.png" alt="Gloriam" class="foot-logo">
+                    <div class="footer-slogan">MAKE STAND WITH PRIDE</div>
                     <div class="footer-socials">
-                        <a href="https://www.instagram.com/fucktherules.exe?igsi=cDYyZDRnenR3MTY0" target="_blank" aria-label="Instagram" onclick="vibrate(30)"><i class="fab fa-instagram"></i></a>
+                        <a href="https://www.instagram.com/gloriam____" target="_blank" aria-label="Instagram" onclick="vibrate(30)"><i class="fab fa-instagram"></i></a>
                         <a href="https://wa.me/6285725706337" target="_blank" aria-label="WhatsApp" onclick="vibrate(30)"><i class="fab fa-whatsapp"></i></a>
-                        <a href="https://shopee.co.id/fvcktherules__" target="_blank" aria-label="Shopee" onclick="vibrate(30)"><i class="fas fa-shopping-bag"></i></a>
+                        <a href="https://shopee.co.id/gloriam__" target="_blank" aria-label="Shopee" onclick="vibrate(30)"><i class="fas fa-shopping-bag"></i></a>
                     </div>
                     <div class="footer-contact-title">KONTAK</div>
                     <div class="footer-contact-info">
                         WhatsApp: <a href="https://wa.me/6285725706337">085725706337</a><br>
-                        Email: <a href="mailto:fvcktherules3404@gmail.com">fvcktherules3404@gmail.com</a><br>
-                        <a href="https://whatsapp.com/channel/0029VbD2hZqEKyZQXCFpkD2p" target="_blank" rel="noopener">Ikuti saluran WhatsApp</a>
+                        Email: <a href="mailto:gloriammakestand@gmail.com">gloriammakestand@gmail.com</a><br>
+                        <a href="https://whatsapp.com/channel/0029Vb7jjbj8vd1GK8ZiTz0y" target="_blank" rel="noopener">Ikuti saluran WhatsApp</a>
                     </div>
                 </div>
                 <div class="foot-cols">
@@ -1173,15 +1173,15 @@ function injectFooters() {
                         <b>JOURNAL</b>
                         <a href="/berita" onclick="return navLink(event,'berita')">Berita</a>
                         <a href="/diskusi" onclick="return navLink(event,'diskusi')">Diskusi</a>
-                        <a href="https://jurnal-fucktherules.my.id/">Situs Journal ↗</a>
+                        <a href="https://jurnal.gloriam.id/">Situs Journal ↗</a>
                     </nav>
                 </div>
             </div>
-            <p class="copyright">© 2026 FVCKTHERULES. All rights reserved.</p>
+            <p class="copyright">© 2026 Gloriam Store. All rights reserved.</p>
             <a class="foot-powered" href="https://web.fucktherules.my.id/" target="_blank" rel="noopener">
                 <span>Powered by</span>
-                <img src="/logo-ftr.webp" alt="FucktheRules" width="225" height="330" loading="lazy">
-                <b>Wfactory by FucktheRules</b>
+                <img src="/logo-ftr.webp" alt="Gloriam" width="225" height="330" loading="lazy">
+                <b>Wfactory by Gloriam</b>
             </a>
         </footer>`;
 
@@ -2366,7 +2366,7 @@ window.applyVoucherModal = async () => {
     msgEl.style.color = '#555'; msgEl.innerText = "Mengecek voucher...";
 
     try {
-        const { getVoucherByKode } = await import('./firebase.js?v=20261228');
+        const { getVoucherByKode } = await import('./firebase.js?v=20261231');
         const v = await getVoucherByKode(kode, jumlahKaos(type));
 
         if (!v) {
@@ -2949,7 +2949,7 @@ async function tampilPantau(kode) {
     box.innerHTML = '<p style="font-size:13px;opacity:.7;margin-top:14px">Memuat...</p>';
     let tl = [];
     try {
-        const { getTimeline, getPoUpdates } = await import('./firebase.js?v=20261228');
+        const { getTimeline, getPoUpdates } = await import('./firebase.js?v=20261231');
         tl = (await getTimeline(kode)).filter(e => e.kind !== 'legacy');
         // update per artikel (mis. "Kaos dikirim") ikut tampil, hanya yang terjadi setelah order dibuat
         const mulai = tsMillis(d.createdAt);
@@ -2996,7 +2996,7 @@ async function cekPantau() {
     const btn = document.getElementById('pantauBtn');
     btn.disabled = true; btn.innerText = 'MENCARI...';
     try {
-        const { cariLacak, cariPelunasan } = await import('./firebase.js?v=20261228'), q = klasifikasiPantau(val);
+        const { cariLacak, cariPelunasan } = await import('./firebase.js?v=20261231'), q = klasifikasiPantau(val);
         const [list, tagihan] = await Promise.all([cariLacak(q), cariPelunasan(q).catch(e => { console.error(e); return []; })]);
         list.forEach(d => { d.tagihan = tagihan.find(p => p.kode === d.kode); });
         // order DP lama yang belum punya data pelacakan tetap bisa dilunasi

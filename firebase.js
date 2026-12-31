@@ -192,7 +192,7 @@ export function bersihkanPrefix(p) { return String(p || '').toUpperCase().replac
 // ID PEMESANAN (identitas utama order, permanen): PREFIX-XXXXXX. Disimpan di field `kodePelunasan`
 // (nama field lama dipertahankan supaya pelunasan/lacak/riwayat existing tidak putus).
 // Order lama dengan 5 karakter acak tetap valid dan tidak diubah.
-export function buatKodePelunasan(prefix) { return (bersihkanPrefix(prefix) || 'FVCK') + '-' + randStr(6); }
+export function buatKodePelunasan(prefix) { return (bersihkanPrefix(prefix) || 'GLRM') + '-' + randStr(6); }
 function namaProdukUtama(o) {
     if (Array.isArray(o.produk)) return (o.produk[0] && o.produk[0].nama) || '';
     return o.produk || o.produkText || '';

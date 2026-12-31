@@ -1,7 +1,8 @@
-const CACHE_NAME = 'fvcktherules-v62';
+const CACHE_NAME = 'gloriam-v63';
 const ASSETS = [
   'index.html',
   'style.css',
+  'hitamputih.css',
   'script.js',
   'journal.js',
   'admin.html',

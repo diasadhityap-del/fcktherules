@@ -4,7 +4,7 @@
 (() => {
     'use strict';
     const T = document.documentElement.dataset.tema;
-    if (!T || T === 'default' || window.__temaJalan) return;
+    if (!T || T === 'default' || T === 'ceria' || window.__temaJalan) return;
     window.__temaJalan = 1;
     const $ = (s, a = document) => a.querySelector(s), $$ = (s, a = document) => [...a.querySelectorAll(s)];
     const amati = (el, f) => el && new MutationObserver(f).observe(el, { childList: true });
@@ -102,13 +102,13 @@
     function lapang() {
         const s = $('.banner-slider', bungkus), t = $('#bannerTrack');
         if (!s) return;
-        if (!$('.merek', s)) s.insertAdjacentHTML('beforeend', '<b class="merek" aria-hidden="true">FVCKTHERULES</b>');
+        if (!$('.merek', s)) s.insertAdjacentHTML('beforeend', '<b class="merek" aria-hidden="true">GLORIAM</b>');
         const kosong = !t.children.length && s.style.display === 'none', lama = $('.pentas', beranda);
         if (lama) lama.hidden = !kosong;
         if (!kosong) return;
         const x = daftar()[0];   // admin mematikan semua banner: pakai produk pertama
         if (!x) return;
-        wadahPembuka('pentas banner-slider').innerHTML = `<img class="tokoh${x.potong ? ' potong' : ''}" src="${esc(x.foto)}" alt=""><b class="merek" aria-hidden="true">FVCKTHERULES</b><div class="banner-content"><h3>${esc(x.nama)}</h3><p>${esc(x.harga)}</p><a href="${esc(x.url)}" onclick="${esc(x.klik)}">Lihat produk</a></div>`;
+        wadahPembuka('pentas banner-slider').innerHTML = `<img class="tokoh${x.potong ? ' potong' : ''}" src="${esc(x.foto)}" alt=""><b class="merek" aria-hidden="true">GLORIAM</b><div class="banner-content"><h3>${esc(x.nama)}</h3><p>${esc(x.harga)}</p><a href="${esc(x.url)}" onclick="${esc(x.klik)}">Lihat produk</a></div>`;
     }
     ['list-home', 'list-katalog', 'list-preorder', 'list-arsip'].forEach(id => {
         const w = document.getElementById(id);
@@ -122,9 +122,9 @@
     /* ---------- Judul bagian ---------- */
     const kepala = $('#homeProduk .sec-head');
     if (T === 'warna') kepala.insertAdjacentHTML('beforeend', `<nav class="tab" aria-label="Produk">${[['katalog', 'Semua'], ['preorder', 'Pre order'], ['arsip', 'Arsip']].map(([p, l]) => `<a href="/${p}" onclick="return navLink(event,'${p}')">${l}</a>`).join('')}</nav>`);
-    if (T === 'angin') $('#homeProduk').insertAdjacentHTML('beforebegin', '<p class="bisik">born to disobey</p>');
+    if (T === 'angin') $('#homeProduk').insertAdjacentHTML('beforebegin', '<p class="bisik">make stand with pride</p>');
     if (T === 'lapang') {   // kotak cek pesanan di bawah beranda, diteruskan ke halaman Cek Pesanan yang asli
-        $('.feed', beranda).insertAdjacentHTML('beforeend', `<section class="cek"><h2>Born to disobey</h2><p>Pantau pesananmu dengan ID pesanan.</p><form><input type="text" aria-label="ID pesanan, email, atau nomor HP" placeholder="${esc($('#pantauInput')?.placeholder)}" autocomplete="off"><button type="submit">Cek pesanan</button></form></section>`);
+        $('.feed', beranda).insertAdjacentHTML('beforeend', `<section class="cek"><h2>Make stand with pride</h2><p>Pantau pesananmu dengan ID pesanan.</p><form><input type="text" aria-label="ID pesanan, email, atau nomor HP" placeholder="${esc($('#pantauInput')?.placeholder)}" autocomplete="off"><button type="submit">Cek pesanan</button></form></section>`);
         $('.cek form', beranda).addEventListener('submit', e => {
             e.preventDefault();
             const v = $('.cek input', beranda).value.trim();

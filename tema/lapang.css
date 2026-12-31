@@ -72,7 +72,7 @@ html:has(#home.active) #barAtas { position:absolute; left:0; right:0; z-index:4;
 .footer-socials { justify-content:center; }
 .foot-cols { justify-content:center; text-align:left; margin-top:30px; }
 .foot-powered { margin-inline:auto; }
-.foot::after { content:'FVCKTHERULES'; display:block; font-weight:700; font-size:13.2vw; letter-spacing:-.04em; text-indent:-.04em; line-height:.95; margin-top:34px; white-space:nowrap; overflow:hidden; }
+.foot::after { content:'GLORIAM'; display:block; font-weight:700; font-size:13.2vw; letter-spacing:-.04em; text-indent:-.04em; line-height:.95; margin-top:34px; white-space:nowrap; overflow:hidden; }
 @media (min-width:900px) {
     .merek { bottom:70px; font-size:11vw; }
     #home .banner-content { left:32px; bottom:32px; }

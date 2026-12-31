@@ -8,11 +8,11 @@ globalThis.fetch = async (url, o) => { if (!kode) throw new Error('putus'); kiri
 const env = { RESEND_KEY: 'k' }, d = { email: 'a@tes.id', nama: '<b>A</b>', kodePelunasan: 'FVCK-1', produkText: 'KAOS', totalAkhir: 135000, dibayar: 135000, sisa: 0 };
 test.beforeEach(() => { kirim = []; kode = 200; });
 
-test('nama toko dan alamat balasan sesuai tokonya, isian pembeli tidak jadi HTML', async () => {
-  assert.equal(await emailBayar(env, d), true); assert.equal(await emailBayar({ ...env, TOKO: 'gloriam' }, { ...d, dibayar: 70000, sisa: 65000 }), true);
+test('pengirim dan alamat balasan Gloriam, isian pembeli tidak jadi HTML', async () => {
+  assert.equal(await emailBayar(env, d), true); assert.equal(await emailBayar(env, { ...d, dibayar: 70000, sisa: 65000 }), true);
   const [a, b] = kirim.map(x => x[2]);
-  assert.equal(a.from, 'FvcktheRules <pesanan@fucktherules.my.id>'); assert.match(a.subject, /^Pembayaran diterima FVCK-1/); assert.ok(!a.html.includes('<b>A</b>')); assert.ok(!a.html.includes('Sisa'));
-  assert.equal(b.from, 'Gloriam <pesanan@fucktherules.my.id>'); assert.equal(b.reply_to, 'gloriammakestand@gmail.com'); assert.match(b.subject, /^DP diterima/); assert.match(b.html, /Rp65\.000/); assert.ok(!/fvckthe/i.test(b.html + b.subject));
+  assert.equal(a.from, 'Gloriam <pesanan@gloriam.id>'); assert.match(a.subject, /^Pembayaran diterima FVCK-1/); assert.ok(!a.html.includes('<b>A</b>')); assert.ok(!a.html.includes('Sisa'));
+  assert.equal(b.from, 'Gloriam <pesanan@gloriam.id>'); assert.equal(b.reply_to, 'gloriammakestand@gmail.com'); assert.match(b.subject, /^DP diterima/); assert.match(b.html, /Rp65\.000/); assert.ok(!/f[uv]ckthe/i.test(b.html + b.subject));
 });
 test('gagal atau belum diatur = false, supaya Apps Script yang mengirim', async () => {
   assert.equal(await emailBayar({}, d), false); assert.equal(await emailBayar(env, { ...d, email: '' }), false); assert.equal(kirim.length, 0);

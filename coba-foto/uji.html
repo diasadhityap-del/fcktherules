@@ -42,7 +42,7 @@ $('coba').onclick = () => bukaCobaFoto({
     server: location.origin, kunci, teksBeli: 'Beli sekarang',
     keadaan: () => ({ nama: p.nama, harga: '', foto: kecil(p.sampul), fotoProduk: p.foto, desain: p.desain, ukuran: [], warna: p.warna.map(n => ({ nama: n, ada: true, aktif: n === w, contoh: `<i class="contoh-warna" style="background:${HEX[n.toLowerCase().split(/[^a-z]/)[0]] || '#999'}"></i>` })) }),
     pilih: (jenis, n) => { if (jenis === 'warna') { w = n; gambar(); } },
-    beli: () => open('https://fucktherules.my.id/', '_blank', 'noopener'), catat: x => x === 'jadi' && sisa()
+    beli: () => open('https://gloriam.id/', '_blank', 'noopener'), catat: x => x === 'jadi' && sisa()
 });
 gambar(); sisa();
 </script>

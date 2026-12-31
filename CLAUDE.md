@@ -1,45 +1,18 @@
-# Dua toko, satu kode: FRLS dan Gloriam
+# Gloriam
 
-- **FRLS** = FvcktheRules, repo ini (`diasadhityap-del/fcktherules`), web fucktherules.my.id. Ini web **induk**.
-- **Gloriam** = repo `gloriammakestand/gloriam.id`, web gloriam.id. Temanya **hitam putih penuh**.
-- Pemiliknya satu. Produk, pesanan, dan database tetap terpisah.
+Repo ini adalah web toko **Gloriam**, https://gloriam.id. FvcktheRules (FRLS) sudah digabung ke sini: satu web, satu database, satu admin.
 
-Perubahan di `main` repo ini disalin otomatis ke Gloriam, dicek tiap 15 menit. Arahnya hanya FRLS ke Gloriam.
+- Nama yang tampil ke pengunjung selalu **Gloriam**. Nama teknis lama dibiarkan karena menggantinya akan memutus data: project Firebase `fvcktherules-store`, Worker `fvck-pay`, `ftr-track.js`, kode pesanan lama berawalan `FVCK-`.
+- Bagian lain: game, city, ai, rail, jurnal, dan admin, semuanya `<nama>.gloriam.id` dengan repo masing-masing. `gloriam.id/game` dan sejenisnya (folder `game/`, `city/`, ...) hanya pengalih.
+- `gloriam.id/list` = halaman semua link, `list/index.html`.
+- Tema ada lima, dipilih di admin: `default` = Hitam Putih (`style.css` + `hitamputih.css`), `ceria` = tampilan hijau ungu yang lama (`style.css` saja), `warna`, `angin`, `lapang` (folder `tema/`).
+- Setelah mengubah file `.js` atau `.css`, naikkan `?v=` di semua tempat yang memuatnya. `404.html` harus sama dengan `index.html`.
 
-## Fitur baru ditaruh di mana?
+## Database Gloriam lama
 
-| Fitur untuk | Ubah di | Yang harus dilakukan |
-|---|---|---|
-| **Dua-duanya** (kalau tidak disebut apa-apa) | repo ini saja | Tidak ada. Gloriam ikut sendiri. Jangan diubah manual di sana juga |
-| **Hanya FRLS** | repo ini | Pesan commit memuat `[khusus frls]` |
-| **Hanya Gloriam** | repo gloriam.id | Tidak akan balik ke sini |
+Isi `gloriam-store` disalin ke database toko ini oleh `payment-worker/salin.js`, tiap jam menit ke-7. Hanya menyalin: database lama tidak pernah diubah dan data yang sudah ada di sini tidak ditimpa.
+Hasil penyalinan pertama tercatat di `settings/salinGloriam`.
 
-`[khusus frls]` berlaku untuk seluruh commit, jadi jangan dicampur dengan fitur untuk dua toko.
-Kalau lewat pull request, tulis juga di judul pull request-nya, karena yang dibaca adalah commit gabungannya.
+## Cadangan
 
-## Yang disalin
-
-- `index.html`, `wilayah.json`, `tools/pratinjau-produk.mjs`
-- file `.js`, `.css`, dan `.svg` di folder utama
-- isi folder `coba-foto/`
-
-**Tidak disalin:** `admin*`, `journal*`, `sw.js`, `tema/`, `manifest.json`, gambar di folder utama, halaman produk, dan semua folder worker.
-Admin memang satu untuk dua toko, ada di repo `trading-dot/admin`.
-
-## Yang dijaga saat menyalin
-
-- Yang digabung hanya baris yang berubah, jadi nama, logo, link, slogan, dan database Gloriam tetap.
-- Warna di gaya baru (CSS dan `style="..."`) otomatis jadi abu-abu yang terang gelapnya sama. Warna yang ditulis di dalam kode JavaScript tidak ikut diubah, jadi pakai `var(--...)` atau CSS.
-- Nomor versi `?v=` diurus sendiri oleh penyalin. Di repo ini tetap dinaikkan manual.
-- Sebelum dipasang, web dibuka di Chrome dan produknya harus muncul.
-
-## Kalau penyalin berhenti
-
-Ada laporan di tab **Issues** repo gloriam.id. Penyebabnya biasanya: baris yang diubah memang berbeda di kedua toko, baris baru menyebut nama atau alamat FRLS, atau tesnya gagal.
-
-1. Kerjakan perubahan itu di repo gloriam.id dengan isi yang cocok untuk Gloriam.
-2. Isi `.induk-frls` di sana dengan kode lengkap commit FRLS yang sudah dikerjakan, supaya penyalin lanjut dari situ.
-3. Tutup Issue-nya. Selama masih terbuka, laporan baru tidak dibuat.
-
-Menjalankan langsung tanpa menunggu: repo gloriam.id > Actions > **Salin fitur dari FvcktheRules** > Run workflow.
-Kodenya di `tools/salin-induk.mjs` repo gloriam.id, tesnya `node tools/salin-induk.test.mjs`.
+Web FvcktheRules lama disimpan utuh di repo `gloriammakestand/gloriam.id` dengan alamat fucktherules.my.id. Cloudflare mengalihkan pengunjungnya ke gloriam.id. Cara membukanya lagi ada di CLAUDE.md repo itu.

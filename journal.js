@@ -2,13 +2,13 @@
 // Data: koleksi "articles" dan "posts" (+ replies/reactions) di Firebase JURNAL (fvck-journal).
 // Akun: Firebase Auth toko (koleksi "customers"). Untuk menulis (balasan/reaksi) dipakai akun bayangan
 // di project jurnal dengan email + password yang sama (lihat journalShadowSignIn di firebase.js).
-import { db as mainDb, auth, onAuthStateChanged, journalDb as db, journalAuth, journalShadowSignIn, journalConfigured } from './firebase.js?v=20261228';
+import { db as mainDb, auth, onAuthStateChanged, journalDb as db, journalAuth, journalShadowSignIn, journalConfigured } from './firebase.js?v=20261231';
 import {
     collection, query, where, orderBy, limit, getDocs, getDoc, doc,
     setDoc, addDoc, deleteDoc, getCountFromServer, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js";
 
-export const JOURNAL_URL = 'https://jurnal-fucktherules.my.id';
+export const JOURNAL_URL = 'https://jurnal.gloriam.id';
 const CATS = [['football', 'Football'], ['indonesia', 'Indonesia'], ['world', 'World'], ['culture', 'Culture'], ['opinion', 'Opinion']];
 const TYPES = [['fire', '🔥'], ['heart', '❤️'], ['like', '👍']];
 
@@ -110,7 +110,7 @@ function renderHome() {
             bodyJ.innerHTML = `<a class="feature" href="${articleUrl(a.id)}">${coverHTML(a)}
                 <div class="feature-body"><div class="meta">${tagHTML(a)}<time>${fmtDate(a.publishedAt || a.createdAt)}</time></div>
                 <h3>${esc(a.title)}</h3><p>${esc(a.summary)}</p><span class="more-link">Baca selengkapnya →</span></div></a>`;
-            if ((document.documentElement.dataset.tema || 'default') !== 'default') bodyJ.innerHTML += articles.slice(1, 5).map(rowHTML).join('');   // tema lain menampilkan 5 berita
+            if (['warna', 'angin', 'lapang'].includes(document.documentElement.dataset.tema)) bodyJ.innerHTML += articles.slice(1, 5).map(rowHTML).join('');   // tema lain menampilkan 5 berita
             secJ.hidden = false;
         } else secJ.hidden = true;   // sedang memuat / gagal / belum ada berita: seksi disembunyikan
     }
@@ -121,7 +121,7 @@ function renderHome() {
             const stats = p.counts ? `<div class="disc-stats"><span>💬 ${p.replyCount || 0} balasan</span><span>${TYPES.map(([t, e]) => `${e} ${p.counts[t] || 0}`).join('  ')}</span></div>` : '<div></div>';
             bodyD.innerHTML = `<article class="disc">
                 <div class="disc-top"><span class="avatar" aria-hidden="true">F</span>
-                <div class="who"><strong>FvcktheRules</strong><span class="tag">Admin</span>${p.pinned ? '<span class="tag ai">Pinned</span>' : ''}<time>${fmtDateTime(p.createdAt)}</time></div></div>
+                <div class="who"><strong>Gloriam</strong><span class="tag">Admin</span>${p.pinned ? '<span class="tag ai">Pinned</span>' : ''}<time>${fmtDateTime(p.createdAt)}</time></div></div>
                 ${p.label ? `<h3>${esc(p.label)}</h3>` : ''}
                 <p class="txt">${esc(txt.length > 220 ? txt.slice(0, 220) + '…' : txt)}</p>
                 <div class="disc-foot">${stats}<button type="button" class="btn sm" onclick="showPage('diskusi')">Buka diskusi</button></div></article>`;
@@ -168,7 +168,7 @@ const reactBtns = (p) => TYPES.map(([t, e]) =>
 
 function postHTML(p) {
     return `<article class="post" data-id="${esc(p.id)}">
-    <header><span class="avatar" aria-hidden="true">F</span><div><strong>FvcktheRules</strong><span class="tag">Admin</span>${p.pinned ? '<span class="tag ai">Pinned</span>' : ''}<time>${fmtDateTime(p.createdAt)}</time></div></header>
+    <header><span class="avatar" aria-hidden="true">G</span><div><strong>Gloriam</strong><span class="tag">Admin</span>${p.pinned ? '<span class="tag ai">Pinned</span>' : ''}<time>${fmtDateTime(p.createdAt)}</time></div></header>
     ${p.label ? `<h2 class="post-label">${esc(p.label)}</h2>` : ''}
     <p class="post-text">${esc(p.content)}</p>
     ${p.image ? `<img class="post-img" src="${esc(p.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}

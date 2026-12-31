@@ -1,5 +1,5 @@
 /* ============================================================================
-   FvcktheRules — API Pembayaran (Midtrans Snap) di Cloudflare Workers
+   Gloriam — API Pembayaran (Midtrans Snap) di Cloudflare Workers
    ----------------------------------------------------------------------------
    Endpoint:
      GET  /config   -> client key + mode (dipakai browser untuk memuat Snap.js)
@@ -16,16 +16,17 @@
      POST /wfactory/snap, /wfactory/status, /wfactory/ongkir -> pembayaran dan langganan ongkir toko Wfactory, lihat wfactory.js
    Terjadwal (cron di wrangler.toml):
      bersihkanPending -> order yang lewat batas bayar tanpa transaksi: ditolak + stok dikembalikan
+     salinGloriam     -> isi database Gloriam lama disalin ke database toko ini, lihat salin.js
 
    Secret (dari GitHub Secrets, TIDAK ada di kode):
      MIDTRANS_SERVER_KEY, MIDTRANS_CLIENT_KEY, FIREBASE_SERVICE_ACCOUNT, APICOID_KEY, APICOID_TEST_KEY, RAJAONGKIR_KEY
-   Melayani dua toko (FucktheRules dan Gloriam), lihat toko.js.
+   FvcktheRules dan Gloriam sudah digabung jadi satu toko: Gloriam. Kode pesanan lama dari keduanya tetap berlaku.
    ========================================================================== */
 
 import { wfactory } from './wfactory.js';
 import { emailBayar, emailInvoice } from './email.js';
 import { lacakResi } from './resi.js';
-import { envPermintaan, envPesanan, envGloriam, kodeCocok, catatGloriam } from './toko.js';
+import { salinGloriam } from './salin.js';
 import { kirim, cariJnt, hitungTarif, hitungJatah, simpanHitungan } from './kirim.js';
 
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
@@ -53,7 +54,7 @@ async function sha512hex(s) {
 }
 
 /* ---------- Firestore REST (service account, melewati security rules) ---------- */
-const _tok = new Map();   // satu token per database toko
+const _tok = new Map();   // satu token per database
 const b64u = buf => {
   const b = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   let s = ''; for (const c of b) s += String.fromCharCode(c);
@@ -336,7 +337,7 @@ async function buatSnap(env, kode, tahap, pulang) {
   const orderId = `${kode}_${tahap}${randId(5)}`;
   const body = {
     transaction_details: { order_id: orderId, gross_amount: amount },
-    item_details: [{ id: kode, price: amount, quantity: 1, name: ((env.TOKO_NAMA ? env.TOKO_NAMA + ' ' : '') + label).slice(0, 50) }],
+    item_details: [{ id: kode, price: amount, quantity: 1, name: ('Gloriam ' + label).slice(0, 50) }],
     customer_details: { first_name: String(o.nama || 'Customer').slice(0, 60), phone: String(o.wa || '').slice(0, 20), ...(o.email ? { email: o.email } : {}) },
     expiry: { unit: 'minutes', duration: menit },
     custom_field1: kode, custom_field2: tahap,
@@ -425,12 +426,12 @@ async function prosesTransaksi(env, midOrderId, st, ctx) {
     if (notif) {
       const data = {
         kodePelunasan: kode, tahap: notif.tahap, status: notif.status, dibayar: notif.dibayar, sisa: notif.sisa, metode: st.payment_type || '',
-        produkText: produkText(o), orderNo: o.orderNo || '', sumber: o.sumber || env.TOKO || '', nama: o.nama || '', wa: o.wa || '', email: o.email || '', alamat: o.alamat || '',
+        produkText: produkText(o), orderNo: o.orderNo || '', sumber: o.sumber || '', nama: o.nama || '', wa: o.wa || '', email: o.email || '', alamat: o.alamat || '',
         produk: o.produk, tambahan: o.tambahan || '', warna: o.warna || '', size: o.size || '',
         hargaKaos: Number(o.hargaKaos) || 0, ongkir: Number(o.ongkir) || 0, voucherKode: o.voucherKode || '', voucherDeskripsi: o.voucherDeskripsi || '', totalAkhir: total
       };
       // Sudah terkirim lewat Resend: Apps Script hanya mencatat, supaya pembeli tidak mendapat dua email
-      const p = emailBayar(env, data).then(ok => env.TOKO === 'gloriam' ? catatGloriam(env, data) : kirimGAS(env, ok ? { ...data, email: '' } : data));
+      const p = emailBayar(env, data).then(ok => kirimGAS(env, ok ? { ...data, email: '' } : data));
       if (ctx && ctx.waitUntil) ctx.waitUntil(p); else await p;
     }
     if (tulisTimeline) {
@@ -554,17 +555,25 @@ async function cekOngkir(env, b, ip) {
   return hasil;
 }
 
+// Database Gloriam lama, hanya dibaca
+const envGloriam = env => ({ ...env, FIREBASE_PROJECT_ID: env.GLORIAM_PROJECT_ID, FIREBASE_SERVICE_ACCOUNT: env.FIREBASE_SERVICE_ACCOUNT_GLORIAM });
+const salin = env => salinGloriam(envGloriam(env), env, { fsFetch, fsBase, fsName, getDocRaw, commit, wUpdate });
+const bisaSalin = env => !!(env.GLORIAM_PROJECT_ID && env.FIREBASE_SERVICE_ACCOUNT_GLORIAM);
+// Pesanan yang baru dibuat di web Gloriam lama belum tentu sudah tersalin: ambil saat itu juga, supaya pembayarannya tidak hilang.
+async function pastikanAda(env, kode) {
+  if (kode.startsWith('GLRM-') && bisaSalin(env) && !await queryEq(env, 'orders', 'kodePelunasan', kode) && await queryEq(envGloriam(env), 'orders', 'kodePelunasan', kode)) await salin(env);
+}
+
 const layanan = {
-  // Menit ke-7 tiap jam milik Gloriam, selebihnya FucktheRules. Dipisah supaya jatah permintaan per jalan tidak dibagi dua.
+  // Menit ke-7 tiap jam untuk menyalin dari database Gloriam lama. Dipisah supaya jatah permintaan per jalan tidak dibagi dua.
   async scheduled(event, env) {
     const menit = event && event.scheduledTime ? new Date(event.scheduledTime).getUTCMinutes() : 0;
     if (menit % 15 !== 7) return bersihkanPending(env);
-    if (env.GLORIAM_PROJECT_ID && env.FIREBASE_SERVICE_ACCOUNT_GLORIAM) await bersihkanPending(envGloriam(env));
+    if (bisaSalin(env)) await salin(env);
   },
-  async fetch(req, envUtama, ctx) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url);
     const origin = req.headers.get('Origin') || '';
-    const env = envPermintaan(envUtama, url, origin);
     const voucherPath = url.pathname === '/voucher' || url.pathname === '/voucher/pakai';
     const kirimPath = url.pathname.startsWith('/kirim/');
     const allowed = String((env.ALLOWED_ORIGINS || '') + (voucherPath ? ',' + (env.VOUCHER_ORIGINS || '') : '') + (kirimPath ? ',' + (env.ADMIN_ORIGINS || '') : '')).split(',').map(s => s.trim()).filter(Boolean);
@@ -578,7 +587,7 @@ const layanan = {
         const sig = await sha512hex(String(b.order_id) + String(b.status_code) + String(b.gross_amount) + env.MIDTRANS_SERVER_KEY);
         if (sig !== b.signature_key) return json({ error: 'signature tidak valid' }, 403);
         const st = await midtransStatus(env, b.order_id);                   // sumber kebenaran = API Midtrans, bukan isi webhook
-        if (st) await prosesTransaksi(envPesanan(env, b.order_id), b.order_id, st, ctx);
+        if (st) { await pastikanAda(env, String(b.order_id).split('_')[0]); await prosesTransaksi(env, b.order_id, st, ctx); }
         return json({ ok: true });
       }
 
@@ -595,7 +604,7 @@ const layanan = {
         if (url.pathname === '/voucher') return json({ voucher: await cekVoucher(env, b.kode, req.headers.get('CF-Connecting-IP') || '-') }, 200, cors);
         const kode = bersihKode(b.kode);
         if (!kode) throw new HttpError(400, 'Kode pesanan kosong.');
-        if (!kodeCocok(env, kode)) throw new HttpError(404, 'Pesanan tidak ditemukan.');
+        await pastikanAda(env, kode);
         await potongKuotaVoucher(env, kode);
         return json({ ok: true }, 200, cors);
       }
@@ -609,7 +618,7 @@ const layanan = {
         if (!origin) return json({ error: 'Origin tidak diizinkan' }, 403);
         const b = await req.json().catch(() => ({}));
         const kode = bersihKode(b.kode);
-        if (kode && !kodeCocok(env, kode)) throw new HttpError(404, 'Pesanan tidak ditemukan.');
+        await pastikanAda(env, kode);
         return json(await lacakResi(env, kode, req.headers.get('CF-Connecting-IP') || '-', { HttpError, getDocRaw, commit, wUpdate }), 200, cors);
       }
 
@@ -623,7 +632,7 @@ const layanan = {
         const b = await req.json().catch(() => ({}));
         const kode = bersihKode(b.kode), tahap = b.tahap === 'P' ? 'P' : 'F';
         if (!kode) throw new HttpError(400, 'Kode pesanan kosong.');
-        if (!kodeCocok(env, kode)) throw new HttpError(404, 'Pesanan tidak ditemukan.');
+        await pastikanAda(env, kode);
         if (url.pathname === '/invoice') return json(await kirimInvoice(env, kode), 200, cors);
         if (url.pathname === '/snap') return json(await buatSnap(env, kode, tahap, b.halaman === true && origin ? origin + '/' : ''), 200, cors);   // origin sudah lolos ALLOWED_ORIGINS
 
