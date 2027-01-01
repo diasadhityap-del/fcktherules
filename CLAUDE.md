@@ -4,7 +4,7 @@ Repo ini adalah web toko **Gloriam**, https://gloriam.id. FvcktheRules (FRLS) su
 
 - Nama yang tampil ke pengunjung selalu **Gloriam**. Nama teknis lama dibiarkan karena menggantinya akan memutus data: project Firebase `fvcktherules-store`, Worker `fvck-pay`, `ftr-track.js`, kode pesanan lama berawalan `FVCK-`.
 - Bagian lain: game, city, ai, rail, jurnal, dan admin, semuanya `<nama>.gloriam.id` dengan repo masing-masing. `gloriam.id/game` dan sejenisnya (folder `game/`, `city/`, ...) hanya pengalih.
-- `gloriam.id/list` = halaman semua link, `list/index.html`.
+- `gloriam.id/lineup` = halaman semua link, `lineup/index.html`. Alamat lama `gloriam.id/list` hanya pengalih ke sana, jangan dihapus.
 - Tema ada lima, dipilih di admin: `default` = Hitam Putih (`style.css` + `hitamputih.css`), `ceria` = tampilan hijau ungu yang lama (`style.css` saja), `warna`, `angin`, `lapang` (folder `tema/`).
 - Setelah mengubah file `.js` atau `.css`, naikkan `?v=` di semua tempat yang memuatnya. `404.html` harus sama dengan `index.html`.
 

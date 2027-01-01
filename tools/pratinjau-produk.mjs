@@ -12,7 +12,7 @@ const API_KEY = 'AIzaSyCVL_C4opQiKC6fNG_Rw4l-519rQZICH58';   // kunci web publik
 const SITE = 'https://gloriam.id';
 const ROOT = process.cwd();
 const MANIFEST = path.join(ROOT, '.pratinjau-produk.json');
-const RESERVED = new Set(['', 'preorder', 'katalog', 'arsip', 'galeri', 'tentang', 'pantau', 'resi', 'pelunasan', 'keranjang', 'admin', 'journal', 'berita', 'diskusi', 'list', 'game', 'city', 'ai', 'jurnal', 'rail', 'web', 'tools', 'assets']);
+const RESERVED = new Set(['', 'preorder', 'katalog', 'arsip', 'galeri', 'tentang', 'pantau', 'resi', 'pelunasan', 'keranjang', 'admin', 'journal', 'berita', 'diskusi', 'list', 'lineup', 'game', 'city', 'ai', 'jurnal', 'rail', 'web', 'tools', 'assets']);
 
 /* sama persis dengan slugify() di script.js, agar alamatnya cocok dengan yang dibaca situs */
 const slugify = t => String(t).toLowerCase().replace(/[^a-z0-9\s-]/g, '').replace(/\s+/g, '-').trim();
