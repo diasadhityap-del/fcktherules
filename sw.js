@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gloriam-v63';
+const CACHE_NAME = 'gloriam-v64';
 const ASSETS = [
   'index.html',
   'style.css',
