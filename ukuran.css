@@ -8,7 +8,7 @@
 .uk-huruf span { position:absolute; bottom:2px; font:600 16px/1.1 var(--font-ui); transform:translateX(-50%); transition:transform .32s cubic-bezier(.2,1.3,.4,1) .14s, opacity .2s .1s; }
 .uk-huruf .lewat { opacity:0; transform:translate(-50%, 2px) rotate(-68deg); }
 .uk-huruf .kena { z-index:2; font-weight:700; transform:translate(calc(-50% + var(--dx)), -44px) rotate(11deg) scale(var(--besar)); }
-.uk-pemain { position:absolute; left:0; bottom:-1px; width:150px; height:auto; overflow:visible; transition:transform .42s cubic-bezier(.16,.84,.3,1); }
+.uk-pemain { position:absolute; left:0; bottom:-1px; width:37%; height:auto; overflow:visible; transition:transform .42s cubic-bezier(.16,.84,.3,1); }
 
 /* tinggi dan berat: angka besar yang bisa diketik, penggaris tipis di bawahnya */
 .uk-angka { display:grid; grid-template-columns:1fr 1fr; margin:0 -22px; }
@@ -43,6 +43,6 @@
 .mengetik .ukuran-panel:has(.uk.buka) { min-height:0; }
 .mengetik .uk-hasil { min-height:0; margin:0 0 10px; }
 
-@media (min-width:601px) { .uk-lapangan, .uk-angka, .uk .uk-longgar { margin-inline:-28px; } .uk .uk-longgar { padding-inline:28px; } .uk-lapangan { height:126px; } .uk-pemain { width:168px; } }
+@media (min-width:601px) { .uk-lapangan, .uk-angka, .uk .uk-longgar { margin-inline:-28px; } .uk .uk-longgar { padding-inline:28px; } .uk-lapangan { height:126px; } }
 @media (max-width:350px) { .uk-huruf span { font-size:14px; } .uk .uk-nilai input { font-size:36px; } }
 @media (prefers-reduced-motion:reduce) { .uk-pemain, .uk-huruf span, .uk .uk-longgar input, .uk .uk-longgar input::after { transition:none; } }
