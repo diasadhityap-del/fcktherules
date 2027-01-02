@@ -1,13 +1,14 @@
 /* Tarik ke bawah untuk memuat ulang (HP), sama di semua tema. Warnanya mengikuti variabel tema.
    Yang dimuat ulang diatur window.segarkanToko(idHalaman) di script.js. Di halaman isian pesanan fitur ini mati
    supaya data yang sedang diketik tidak hilang.
-   Ikonnya logo dari admin (Lain-lain > Animasi Logo): tampil sebagai logo, berputar hitam putih saat memuat, lalu jadi logo lagi.
-   Data: Firestore settings/tarikLogo { logo, rasio, siluet, garis }. Belum diisi = logo Gloriam; gambarnya gagal = panah melingkar. */
+   Ikon bawaan: tombol refresh hitam di latar putih. Kalau admin mengunggah logo (Lain-lain > Animasi Logo), logonya mencair jadi
+   tombol itu saat memuat, lalu jadi logo lagi. Data: Firestore settings/tarikLogo { logo }; penggambarnya logo-cair.js. */
 (function () {
     'use strict';
-    var D = document, MATI = ['form', 'summary', 'cartForm', 'cartSummary'], CELAH = 76, MIN_PUTAR = 900;
-    var LEBAR = 118, TINGGI = 42, BAWAAN = { logo: '/logo-gloriam.webp', rasio: 900 / 305, siluet: false, garis: '' };
+    var D = document, MATI = ['form', 'summary', 'cartForm', 'cartSummary'], CELAH = 76, MIN_PUTAR = 750;
     if (!('ontouchstart' in window) && !navigator.maxTouchPoints) return;
+
+    var TENANG = !!(window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches);
 
     var gaya = D.createElement('style');
     gaya.textContent =
@@ -15,96 +16,57 @@
         '#tarik{position:fixed;top:0;left:0;right:0;height:0;z-index:5;pointer-events:none;visibility:hidden;overflow:hidden}' +
         '#tarik.ada{visibility:visible}' +
         '#tarik.gelap{background:var(--ink,#171717)}' +
-        '#tarik i{position:absolute;left:50%;top:0;width:38px;height:38px;margin:-19px 0 0 -19px;border-radius:50%;display:grid;place-items:center;background:var(--ink,#171717);color:#fff;will-change:transform}' +
-        '#tarik.gelap i{background:#fff;color:var(--ink,#171717)}' +
-        '#tarik svg{width:19px;height:19px;display:block}' +
+        '#tarik i{position:absolute;left:50%;top:0;width:39px;height:39px;margin:-19.5px 0 0 -19.5px;border-radius:50%;background:#fff;color:#111;box-shadow:0 1px 5px rgba(0,0,0,.2);will-change:transform}' +
+        '#tarik svg,#tarik canvas{width:100%;height:100%;display:block}' +
+        '#tarik.logo i{width:150px;height:64px;margin:-32px 0 0 -75px;border-radius:0;background:none;box-shadow:none}' +
         '#tarik.lepas,#tarik.lepas i{transition:height .38s cubic-bezier(.22,1,.36,1),transform .38s cubic-bezier(.22,1,.36,1),opacity .25s}' +
-        '#tarik.putar svg{animation:tarik-putar .8s linear infinite}' +
+        '#tarik.putar svg{animation:tarik-putar .82s linear infinite}' +
         '@keyframes tarik-putar{to{transform:rotate(360deg)}}' +
-        /* logo: dua sisi seperti koin. Tiap sisi berisi gambar asli dan versi hitam atau putihnya, bertumpuk */
-        '#tarik.logo i,#tarik.logo.gelap i{width:130px;height:44px;margin:-22px 0 0 -65px;border-radius:0;background:none;perspective:420px}' +
-        '#tarik b{position:relative;display:block;transform-style:preserve-3d;-webkit-transform-style:preserve-3d}' +
-        '#tarik u{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}' +
-        '#tarik u+u{transform:rotateY(180deg)}' +
-        '#tarik img{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:contain;border:0;border-radius:0;box-shadow:none;background:none;opacity:1;transition:opacity .24s}' +
-        '#tarik img+img,#tarik.putar img{opacity:0}' +
-        '#tarik.putar img+img{opacity:1}' +
-        '#tarik.putar b{animation:tarik-koin 1.1s linear infinite}' +
-        '@keyframes tarik-koin{from{transform:rotateY(0)}to{transform:rotateY(360deg)}}' +
         '@keyframes tarik-kedip{50%{opacity:.35}}' +
-        '@media (prefers-reduced-motion:reduce){#tarik.putar svg{animation-duration:2.4s}#tarik.putar b{animation:tarik-kedip 1.8s ease-in-out infinite}}';
+        '@media (prefers-reduced-motion:reduce){#tarik.putar svg{animation-duration:2.4s}#tarik.putar canvas{animation:tarik-kedip 1.6s ease-in-out infinite}}';
     D.head.appendChild(gaya);
 
     var el = D.createElement('div');
     el.id = 'tarik'; el.setAttribute('role', 'status');
-    el.innerHTML = '<i aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20.5 2.8v4.6h-4.6"/></svg></i>';
+    el.innerHTML = '<i aria-hidden="true"><svg viewBox="-19.5 -19.5 39 39"><g transform="rotate(-60)"><path d="M10.23 4.57A11.2 11.2 0 1 1 10.23-4.57" fill="none" stroke="currentColor" stroke-width="5.6"/><path d="M4-7.8H16.8L10.4.8z" fill="currentColor"/></g></svg></i>';
     D.body.appendChild(el);
     var ikon = el.firstChild, svg = ikon.firstChild;
 
     var t = null, sibuk = false;   // t = tarikan yang sedang berjalan
-    var koin = null, siapPasang = null, terakhir = '';
+    var cair = null, ganti = null, terakhir = '';   // cair = logo yang terpasang, ganti = pemasang yang menunggu tarikan berikutnya
 
-    /* ---- logo ---- */
-    function rapikan(d) {
-        var r = d && +d.rasio;
-        if (!d || !/^https:\/\/res\.cloudinary\.com\/[\w\-.\/,%]+$/.test(d.logo || '') || !(r >= .1 && r <= 12)) return BAWAAN;
-        return { logo: d.logo, rasio: r, siluet: d.siluet === true, garis: d.garis === 'putih' || d.garis === 'hitam' ? d.garis : '' };
-    }
-    function garis(w) { return ['1px 0', '-1px 0', '0 1px', '0 -1px'].map(function (a) { return 'drop-shadow(' + a + ' 0 ' + (w === 'putih' ? '#fff' : '#111') + ')'; }).join(' '); }
-    function siapkan(d) {   // gambarnya dimuat dulu; dipasang di tarikan berikutnya supaya tidak berganti di tengah jalan
-        var kunci = JSON.stringify(d);
-        if (kunci === terakhir) return;
-        terakhir = kunci;
-        var g = new Image();
-        g.onload = function () { if (terakhir === kunci) siapPasang = d; };
-        g.onerror = function () { if (terakhir === kunci) { terakhir = ''; if (d !== BAWAAN && !koin) siapkan(BAWAAN); } };
-        g.src = d.logo;
-    }
-    function pasang(d) {
-        var w = Math.min(LEBAR, TINGGI * d.rasio), h = w / d.rasio;
-        var saring = d.siluet
-            ? ['brightness(0) ' + garis('putih'), 'brightness(0) invert(1) ' + garis('hitam')]   // satu warna: hitam penuh dan putih penuh
-            : ['grayscale(1) contrast(1.25)', 'grayscale(1) contrast(1.25) invert(1)'];
-        ikon.innerHTML = '<b>' + saring.map(function () { return '<u><img alt=""><img alt=""></u>'; }).join('') + '</b>';
-        koin = ikon.firstChild;
-        koin.style.width = w.toFixed(1) + 'px'; koin.style.height = h.toFixed(1) + 'px';
-        [].forEach.call(koin.querySelectorAll('img'), function (g, i) {
-            g.src = d.logo;
-            g.style.filter = i % 2 ? saring[i >> 1] : d.garis ? garis(d.garis) : '';
+    /* ---- logo dari admin ---- */
+    function alamat(u) { return /^https:\/\/res\.cloudinary\.com\/[\w\-.\/,%]+$/.test(u || '') ? u : ''; }
+    function penggambar() {   // hanya dimuat kalau ada logonya
+        return window.LogoCair ? Promise.resolve() : new Promise(function (ok, gagal) {
+            var s = D.createElement('script'); s.src = '/logo-cair.js?v=1'; s.onload = ok; s.onerror = gagal; D.head.appendChild(s);
         });
-        el.classList.add('logo'); svg = null;
+    }
+    function siapkan(u) {
+        if (u === terakhir) return;
+        terakhir = u;
+        if (!u) { ganti = function () { ikon.innerHTML = ''; ikon.appendChild(svg); el.classList.remove('logo'); cair = null; }; return; }
+        penggambar().then(function () {
+            return new Promise(function (ok, gagal) { var g = new Image(); g.crossOrigin = 'anonymous'; g.onload = function () { ok(g); }; g.onerror = gagal; g.src = u; });
+        }).then(function (g) {
+            if (terakhir !== u) return;
+            var k = D.createElement('canvas'), c = window.LogoCair.pasang(k, g);
+            ganti = function () { ikon.innerHTML = ''; ikon.appendChild(k); el.classList.add('logo'); cair = c; };
+        }).catch(function () { if (terakhir === u) terakhir = '?'; });   // gagal: tetap ikon yang sekarang
     }
     function tanya() {
         fetch('https://firestore.googleapis.com/v1/projects/fvcktherules-store/databases/(default)/documents/settings/tarikLogo?key=AIzaSyCVL_C4opQiKC6fNG_Rw4l-519rQZICH58')
             .then(function (r) { if (r.status === 404) return {}; if (!r.ok) throw 0; return r.json(); })
             .then(function (j) {
-                var f = j.fields || {}, n = f.rasio || {};
-                var d = rapikan({ logo: (f.logo || {}).stringValue, rasio: n.doubleValue || n.integerValue, siluet: (f.siluet || {}).booleanValue, garis: (f.garis || {}).stringValue });
-                try { localStorage.setItem('tarikLogo', JSON.stringify(d)); } catch (x) { }
-                siapkan(d);
+                var u = alamat(((j.fields || {}).logo || {}).stringValue);
+                try { u ? localStorage.setItem('tarikLogo', u) : localStorage.removeItem('tarikLogo'); } catch (x) { }
+                siapkan(u);
             }).catch(function () { });   // tidak terjawab: tetap pakai yang terakhir
     }
-    /* Selesai memuat: dari sudut sekarang, lanjut sampai sisi berikutnya menghadap depan sambil warnanya kembali. Kedua sisi berisi logo asli. */
-    function jadiLogo() {
-        if (!koin) return Promise.resolve();
-        var m = (getComputedStyle(koin).transform || '').match(/-?[\d.]+(e-?\d+)?(?=[,)])/g), sudut = 0, lama = 0;
-        if (m && m.length === 16) sudut = Math.atan2(-m[2], +m[0]) * 180 / Math.PI;
-        else if (m && m.length === 6 && +m[0] < 0) sudut = 180;
-        if (sudut < 0) sudut += 360;
-        if (m) {
-            var tuju = Math.ceil((sudut + 25) / 180) * 180;
-            lama = Math.round(240 + (tuju - sudut) * 1.5);
-            koin.style.animation = 'none';
-            koin.style.transform = 'rotateY(' + sudut.toFixed(1) + 'deg)';
-            koin.getBoundingClientRect();
-            koin.style.transition = 'transform ' + lama + 'ms cubic-bezier(.3,.6,.35,1)';
-            koin.style.transform = 'rotateY(' + tuju + 'deg)';
-        }
-        el.classList.remove('putar');
-        return new Promise(function (ok) { setTimeout(ok, lama + 260); });   // sebentar terlihat sebagai logo sebelum naik
-    }
-    try { siapkan(rapikan(JSON.parse(localStorage.getItem('tarikLogo')))); } catch (x) { siapkan(BAWAAN); }
-    setTimeout(tanya, 1500);
+    setTimeout(function () {
+        try { siapkan(alamat(localStorage.getItem('tarikLogo'))); } catch (x) { }
+        setTimeout(tanya, 900);
+    }, 600);
 
     /* sentuhan boleh menarik hanya kalau semua wadah di bawah jari sudah di posisi paling atas */
     function bolehTarik(target) {
@@ -124,11 +86,11 @@
         el.style.height = (page.atas + jarak) + 'px';
         ikon.style.transform = 'translateY(' + (page.mast + celah / 2).toFixed(1) + 'px) scale(' + (tahan ? 1 : .5 + .5 * maju).toFixed(3) + ')';
         ikon.style.opacity = celah < 8 ? 0 : Math.min(1, maju * 1.3);
-        if (!tahan && svg) svg.style.transform = 'rotate(' + Math.round(maju * 300) + 'deg)';
+        if (!tahan && !cair) svg.style.transform = 'rotate(' + Math.round(maju * 300) + 'deg)';
     }
 
     function mulai(p) {
-        if (siapPasang) { pasang(siapPasang); siapPasang = null; }
+        if (ganti) { ganti(); ganti = null; }
         var m = D.querySelector('.mast'), r = m && m.getBoundingClientRect(), g = m && getComputedStyle(m);
         var tampak = r && g.display !== 'none' && g.visibility !== 'hidden' && g.opacity !== '0' && r.bottom > 0;
         p.atas = p.el.getBoundingClientRect().top;
@@ -153,7 +115,7 @@
             p.el.style.transition = p.el.style.transform = '';
             el.classList.remove('ada', 'lepas', 'putar', 'gelap');
             el.style.height = ''; el.removeAttribute('aria-label');
-            if (koin) koin.style.animation = koin.style.transition = koin.style.transform = '';
+            if (cair) cair.diam();
             sibuk = false;
         }, 400);
     }
@@ -162,13 +124,17 @@
         sibuk = true;
         el.classList.add('lepas', 'putar');
         el.setAttribute('aria-label', 'Memuat ulang');
-        if (svg) svg.style.transform = '';
+        svg.style.transform = '';
+        if (cair && !TENANG) cair.mulai();
         tanya();
         p.el.style.transition = 'transform .3s cubic-bezier(.22,1,.36,1)';
         gambar(p, p.tahan, p.tahan, true);
         var kerja = window.segarkanToko ? window.segarkanToko(p.el.id) : (location.reload(), 'pindah');
-        Promise.all([Promise.resolve(kerja).catch(function () { }), new Promise(function (ok) { setTimeout(ok, MIN_PUTAR); })])
-            .then(function (h) { if (h[0] !== 'pindah') return jadiLogo().then(function () { balik(p); }); });   // 'pindah' = halaman sedang dimuat ulang penuh
+        Promise.all([Promise.resolve(kerja).catch(function () { }), new Promise(function (ok) { setTimeout(ok, cair && !TENANG ? 1450 : MIN_PUTAR); })])
+            .then(function (h) { if (h[0] === 'pindah') return;
+                if (!cair || TENANG) return balik(p);
+                return cair.selesai().then(function () { setTimeout(function () { balik(p); }, 260); });   // sebentar terlihat sebagai logo
+            });   // 'pindah' = halaman sedang dimuat ulang penuh
     }
 
     D.addEventListener('touchstart', function (e) {
