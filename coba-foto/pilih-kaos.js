@@ -47,10 +47,10 @@ export function cocokkan(daftar, warna) {
 const DASAR = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/image\/upload\/)(?=v\d+\/)/;
 const muat = a => new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = no; i.src = a; });
 const angka = v => Math.max(0, v).toFixed(4);
-export function alamatKaos({ url, kotak }, sisi) {   // potongan bajunya saja, di atas putih, persegi
+export function alamatKaos({ url, kotak }, sisi, pas = false) {   // potongan bajunya saja, di atas putih, persegi; pas: tanpa ruang kosong di atas dan bawahnya, untuk ditampilkan
     if (!kotak) return url.replace(DASAR, `$1c_pad,w_${sisi},h_${sisi},b_white,f_jpg,q_90/`);
     const p = .03, x = Math.max(0, kotak[0] - p * kotak[2]), y = Math.max(0, kotak[1] - p * kotak[3]), w = Math.min(1 - x, kotak[2] * (1 + 2 * p)), h = Math.min(1 - y, kotak[3] * (1 + 2 * p));
-    return url.replace(DASAR, `$1c_crop,g_north_west,x_${angka(x)},y_${angka(y)},w_${angka(w)},h_${angka(h)}/c_pad,w_${sisi},h_${sisi},b_white,f_jpg,q_90/`);
+    return url.replace(DASAR, `$1c_crop,g_north_west,x_${angka(x)},y_${angka(y)},w_${angka(w)},h_${angka(h)}/c_${pas ? 'limit' : 'pad'},w_${sisi},h_${sisi},b_white,f_jpg,q_90/`);
 }
 export const alamatDesain = u => DASAR.test(u || '') ? u.replace(DASAR, '$1c_limit,w_1000,h_1500,f_auto,q_90/') : '';
 const simpan = new Map();
