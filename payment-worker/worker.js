@@ -27,6 +27,7 @@ import { wfactory } from './wfactory.js';
 import { emailBayar, emailInvoice, emailKirim } from './email.js';
 import { lacakResi } from './resi.js';
 import { salinGloriam } from './salin.js';
+import { earlyDari } from './early.js';
 import { kirim, cariJnt, hitungTarif, hitungJatah, simpanHitungan } from './kirim.js';
 
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
@@ -183,21 +184,25 @@ async function hargaResmi(env) {
       if (!p.nama) return;
       const add = {};
       (Array.isArray(p.tambahan) ? p.tambahan : []).forEach(a => { if (a && a.nama) add[String(a.nama)] = Number(a.harga) || 0; });
-      out[p.nama] = { harga: Number(String(p.harga || '').replace(/\D/g, '')) || 0, add, dpAllowed: p.dpAllowed || 'yes', dpMode: p.dpMode || '', dpValue: Number(p.dpValue) || 0, aksesoris: col === 'aksesoris' };
+      out[p.nama] = { harga: Number(String(p.harga || '').replace(/\D/g, '')) || 0, add, dpAllowed: p.dpAllowed || 'yes', dpMode: p.dpMode || '', dpValue: Number(p.dpValue) || 0, aksesoris: col === 'aksesoris', early: earlyDari({ ...p, badge: 'pre', poClosed: false }), pernahEarly: !!p.early };
     });
   }
   return out;
 }
-async function validasiHarga(env, o) {
+// Harga early pre-order hanya untuk pesanan yang dibuat sebelum hitungan mundurnya habis (jam server, lebih 2 menit untuk jam HP dan jaringan).
+// Pembayarannya masih boleh dibuka sampai 3 jam sesudahnya, sama dengan umur halaman bayar.
+const earlyBerlaku = (e, dibuat, kini = Date.now()) => !!e && dibuat <= e.sampai + 2 * 60000 && kini <= e.sampai + 3 * 3600000;
+async function validasiHarga(env, o, dibuat) {
   const kat = await hargaResmi(env);
   const items = Array.isArray(o.produk) ? o.produk : [{ nama: o.produk, tambahan: o.tambahan }];
-  let minKaos = 0, jumlahKaos = 0, dpOk = true;
+  let minKaos = 0, jumlahKaos = 0, dpOk = true, pernahEarly = false;
   const dpItems = [];
   for (const it of items) {
     const p = kat[it.nama];
     if (!p) throw new HttpError(400, `Produk "${it.nama}" sudah tidak tersedia. Silakan pesan ulang.`);
     const awalKaos = minKaos;
-    minKaos += p.harga;
+    minKaos += earlyBerlaku(p.early, dibuat) ? p.early.harga : p.harga;
+    if (p.pernahEarly) pernahEarly = true;
     if (!p.aksesoris) jumlahKaos++;
     String(it.tambahan || '').split(',').map(s => s.trim()).filter(Boolean).forEach(n => { if (p.add[n] !== undefined) minKaos += p.add[n]; });
     if (p.dpAllowed === 'no') dpOk = false;
@@ -205,7 +210,7 @@ async function validasiHarga(env, o) {
   }
   const kaos = Number(o.hargaKaos), ongkir = Number(o.ongkir), total = Math.round(Number(o.totalAkhir));
   if (![kaos, ongkir, total].every(Number.isFinite) || ongkir < 0 || total <= 0) throw new HttpError(400, 'Data harga pesanan tidak valid.');
-  if (kaos < minKaos) throw new HttpError(400, 'Harga pesanan tidak sesuai dengan harga produk.');
+  if (kaos < minKaos) throw new HttpError(400, pernahEarly ? 'Masa early pre-order sudah selesai, jadi harganya berubah. Silakan pesan ulang.' : 'Harga pesanan tidak sesuai dengan harga produk.');
   const diskon = kaos + ongkir - total;
   let maxDiskon = 0;
   if (o.voucherKode) {
@@ -325,7 +330,7 @@ async function buatSnap(env, kode, tahap, pulang) {
   if (tahap === 'F') {
     if (o.status !== 'pending') throw new HttpError(409, 'Pesanan ini sudah dibayar atau sudah tidak aktif.');
     if (o.buktiURL) throw new HttpError(409, 'Pesanan ini memakai pembayaran manual (bukti transfer). Hubungi admin.');
-    const { total, dpOk, dpItems } = await validasiHarga(env, o);
+    const { total, dpOk, dpItems } = await validasiHarga(env, o, Date.parse(oDoc.createTime));
     mode = o.payMode === 'dp' ? 'dp' : 'lunas';
     if (mode === 'dp') {
       const min = hitungMinDPItems(dpItems, total, await ambilSetting(env));

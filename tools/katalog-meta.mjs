@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { barisProduk, keCSV } from './katalog-meta-inti.mjs';
+import { earlyDari, earlyJalan } from '../payment-worker/early.js';
 
 const PROJECT = 'fvcktherules-store';
 const API_KEY = 'AIzaSyCVL_C4opQiKC6fNG_Rw4l-519rQZICH58';   // kunci web publik (sama dengan firebase.js), bukan rahasia
@@ -46,6 +47,7 @@ async function main() {
   const idLama = new Set(lama.split('\n').map(b => b.split(',')[0]));
   const hasil = [], catatan = [];
   for (const p of semua) {
+    if (earlyJalan(earlyDari(p))) continue;   // early pre-order hanya di web, belum masuk katalog Instagram
     const { baris, masalah } = barisProduk(p, stok);
     const aktif = (p.badge === 'pre' || p.badge === 'ready') && !p.poClosed;
     if (masalah.length) { if (aktif) catatan.push(`${p.nama || p.id}: ${masalah.join(', ')}`); continue; }

@@ -51,7 +51,7 @@
             if (!a || lihat.has(nama)) return;
             lihat.add(nama);
             const p = potongBerlaku(nama), i = $('.card-media img', k);
-            ada.push({ nama, harga: $('.price', k).textContent.trim(), url: a.getAttribute('href'), klik: a.getAttribute('onclick') || '', foto: p ? berkas(utama(p)) : i?.getAttribute('src'), potong: !!p });
+            ada.push({ nama, harga: ($('.price [data-harga]', k) || $('.price', k)).textContent.trim(), url: a.getAttribute('href'), klik: a.getAttribute('onclick') || '', foto: p ? berkas(utama(p)) : i?.getAttribute('src'), potong: !!p });
         });
         // Banner pertama di admin menentukan produk pertama dan kalimatnya
         const b = $('#bannerTrack .banner-slide'), url = b && $('a', b)?.getAttribute('href');

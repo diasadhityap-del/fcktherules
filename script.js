@@ -3,6 +3,7 @@ import {
     auth, customerSignUp, customerSignIn, customerSignOut, customerSignInGoogle, onAuthStateChanged,
     getCustomerProfile, updateCustomerProfile, getCustomerOrders
 } from './firebase.js?v=20261231';
+import { earlyDari, earlyJalan } from './payment-worker/early.js?v=1';
 import * as FBX from './firebase.js?v=20261231';   // namespace: listenAksesoris dicek manual supaya firebase.js lama (cache) tidak mematikan seluruh situs
 
 let cartItems = [];
@@ -126,7 +127,12 @@ const warnaTersedia = (p, color) => !stokTracked(p) || STOK_SIZES.some(s => stok
 // Produk punya p.addons = [{nama, harga}]; pilihan pembeli disimpan sebagai daftar nama di cart.addons / item.addons
 const escA = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const addonsItem = (prod, names) => (names || []).map(n => (prod.addons || []).find(a => a.nama === n)).filter(Boolean);
-const hargaItem = (prod, names) => hargaAngka(prod.price) + addonsItem(prod, names).reduce((sum, a) => sum + a.harga, 0);
+const hargaItem = (prod, names) => (earlyJalan(prod.early) ? prod.early.harga : hargaAngka(prod.price)) + addonsItem(prod, names).reduce((sum, a) => sum + a.harga, 0);
+// Selama early pre-order: harga pre-order dicoret, lalu harga early. data-harga = yang dibayar (dibaca tema.js).
+const tulisHarga = (prod, names) => {
+    const harga = hargaItem(prod, names);
+    return earlyJalan(prod.early) ? `<s>${formatRupiah(harga - prod.early.harga + hargaAngka(prod.price))}</s> <b data-harga>${formatRupiah(harga)}</b>` : formatRupiah(harga);
+};
 const namaAddons = (prod, names) => addonsItem(prod, names).map(a => a.nama).join(', ');
 const labelAddons = (prod, names) => { const t = namaAddons(prod, names); return t ? ` + ${t}` : ''; };
 const produkHabis = p => p.badge === 'sold' || (stokTracked(p) && stokTotal(p) <= 0);
@@ -458,29 +464,13 @@ function validateCartForm() {
 
     if (keranjangAdaYangHabis()) return;
 
-    const itemsHTML = cartItems.map(item => `
-        <div class="sum-item">
-            <div>
-                <p class="n">${item.prod.name}</p>
-                <p class="v">${escA(varLabel(item.prod, item.color, item.size, item.addons))}</p>
-            </div>
-            <p class="pr">${formatRupiah(hargaItem(item.prod, item.addons))}</p>
-        </div>
-    `).join('');
-
-    const total = totalKeranjang();
-
-    const sumItems = document.getElementById('cartSumItems');
-    if (sumItems) sumItems.innerHTML = itemsHTML;
-
     const idAreaCart = document.getElementById('cartInAreaId');
     if (!idAreaCart || !idAreaCart.value || ongkirSaatIni === 0) return ongkirBelumSiap('cart');
 
     const sumOngkirCart = document.getElementById('cartSumOngkir');
     if (sumOngkirCart) sumOngkirCart.innerText = formatRupiah(ongkirSaatIni);
 
-    const sumTotal = document.getElementById('cartSumTotal');
-    if (sumTotal) sumTotal.innerText = formatRupiah(total + ongkirSaatIni - nilaiDiskon);
+    isiHargaRingkasan('cart');
 
     const sumCust = document.getElementById('cartSumCust');
     if (sumCust) sumCust.innerHTML = `<strong>${n}</strong><br>${p}<br>${a}`;
@@ -490,7 +480,7 @@ function validateCartForm() {
     showPage('cartSummary');
 }
 
-let currentCheckoutType = '';
+let currentCheckoutType = '', totalSetuju = 0;
 
 function confirmCheckout(type) {
     vibrate(30);
@@ -498,6 +488,7 @@ function confirmCheckout(type) {
     if (err) return triggerAlert(err);
 
     currentCheckoutType = type;
+    totalSetuju = totalBayar(type);
     const m = document.getElementById('confirmModal');
     if (m) m.style.display = 'flex';
 }
@@ -529,6 +520,13 @@ async function executeCheckout() {
     let kodeBaru = null;
     try {
         const { saveOrder, kurangiStok } = await import('./firebase.js?v=20261231');
+
+        // Total yang disimpan harus sama dengan yang tadi dilihat pembeli (masa early pre-order bisa habis tepat di sini)
+        detakEarly();
+        if (totalBayar(currentCheckoutType) !== totalSetuju) {
+            segarkanRingkasan(currentCheckoutType);
+            return triggerAlert('HARGA BARU SAJA BERUBAH. CEK TOTALNYA DULU, YA.');
+        }
 
         if (currentCheckoutType === 'single') {
             const n = document.getElementById('inName').value;
@@ -891,6 +889,7 @@ window.onload = async () => {
                 id: p.id,
                 name: p.nama,
                 price: p.harga,
+                early: earlyDari(p),
                 badge: p.badge?.toLowerCase() || '',
                 status: p.status || '',
                 colors: p.warna ? p.warna.split('/').map(c => c.trim()) : [],
@@ -914,6 +913,7 @@ window.onload = async () => {
                 acc: true,
                 name: p.nama,
                 price: p.harga,
+                early: earlyDari(p),
                 badge: p.badge?.toLowerCase() || '',
                 status: p.status || '',
                 colors: ['-'],
@@ -938,6 +938,7 @@ window.onload = async () => {
             cartItems.forEach(i => { const baru = products.find(x => x.id === i.prod.id); if (baru) i.prod = baru; });
             pulihkanKeranjang();
             renderAllSections();
+            detakEarly();
             segarkanLinkBanner();
             arahkan();
         };
@@ -1067,12 +1068,12 @@ function renderList(items, containerId, pesanKosong, [tujuan, tombol] = []) {
         container.innerHTML += `
             <div class="card ${isSold ? 'sold-out-display' : ''} ${p.acc ? 'card-acc' : ''}">
                 ${isSold ? '<div class="card-media">' : `<a class="card-media" ${link} tabindex="-1" aria-hidden="true">`}
-                    <div class="badge ${habisStok ? 'sold' : p.badge}">${habisStok ? 'SOLD OUT' : ((p.status || '').trim() || ({ pre: 'PRE ORDER', ready: 'READY', sold: 'SOLD OUT' }[p.badge] || ''))}</div>
+                    <div class="badge ${habisStok ? 'sold' : p.badge}">${habisStok ? 'SOLD OUT' : earlyJalan(p.early) ? 'EARLY PRE-ORDER' : ((p.status || '').trim() || ({ pre: 'PRE ORDER', ready: 'READY', sold: 'SOLD OUT' }[p.badge] || ''))}</div>
                     <img src="${gambar(p.thumbnail, 600)}" alt="${String(p.name).replace(/"/g, '&quot;')}" loading="lazy">
                 ${isSold ? '</div>' : '</a>'}
                 <div class="card-body">
                     <h3>${isSold ? p.name : `<a ${link}>${p.name}</a>`}</h3>
-                    <p class="price">${isSold ? 'OUT OF STOCK' : formatRupiah(p.price)}</p>
+                    <p class="price">${isSold ? 'OUT OF STOCK' : tulisHarga(p)}</p>
                     <button type="button" onclick="bukaProduk(event,'${p.id}')" ${isSold ? 'disabled' : ''}>
                         ${isSold ? 'SOLD' : 'SELECT'}
                     </button>
@@ -1351,11 +1352,11 @@ function tampilPilihan() {
 
 // Harga dan info beli di bawahnya. Hanya menulis hal yang memang ada datanya.
 function tampilHarga(p) {
-    const harga = hargaItem(p, cart.prod && cart.prod.id === p.id ? cart.addons : []);
     const elPrice = document.getElementById('detPrice');
-    if (elPrice) elPrice.innerText = formatRupiah(harga);
+    if (elPrice) elPrice.innerHTML = tulisHarga(p, cart.prod && cart.prod.id === p.id ? cart.addons : []);
     tampilPilihan();
     const habis = produkHabis(p);
+    tampilEarly(p, habis);
     const beli = document.getElementById('detBeli');
     if (beli) { beli.innerText = habis ? 'SUDAH HABIS' : 'BELI SEKARANG'; beli.disabled = habis; }
     const tas = document.getElementById('detTas');
@@ -1373,6 +1374,71 @@ function tampilHarga(p) {
         dp.hidden = !(min < total);
         dp.innerText = `Bisa DP mulai ${formatRupiah(min)}`;
     }).catch(e => console.warn('Info DP tidak dimuat:', e));
+}
+
+// ── EARLY PRE-ORDER (payment-worker/early.js) ──
+// Keterangan dan hitungan mundur di halaman produk.
+const waktuWIB = ms => new Date(ms).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).replace(' pukul', ',') + ' WIB';
+function tampilEarly(p, habis) {
+    const el = document.getElementById('detEarly');
+    if (!el) return;
+    el.hidden = habis || !earlyJalan(p.early);
+    if (el.hidden) return;
+    el.innerHTML = `
+        <p class="early-judul">Pre-order dibuka dalam</p>
+        <div class="early-hitung" role="timer">${['hari', 'jam', 'menit', 'detik'].map(s => `<span><b></b><small>${s}</small></span>`).join('')}</div>
+        <dl class="early-harga">
+            <div><dt>Early pre-order, sekarang</dt><dd>${formatRupiah(p.early.harga)}</dd></div>
+            <div><dt>Pre-order, mulai ${waktuWIB(p.early.sampai)}</dt><dd>${formatRupiah(p.price)}</dd></div>
+        </dl>
+        <p><b>Apa itu early pre-order?</b><br>Akses awal untuk pesan duluan, sebelum pre-order dibuka untuk umum.</p>
+        <p><b>Kenapa lebih murah?</b><br>Karena kamu pesan paling awal, jadi waktu menunggunya lebih lama.${p.early.catatan ? ' ' + escA(p.early.catatan) : ''}</p>`;
+    isiHitungan(p.early);
+}
+function isiHitungan(early) {
+    const d = Math.max(0, Math.ceil((early.sampai - Date.now()) / 1000));
+    const isi = [Math.floor(d / 86400), Math.floor(d / 3600) % 24, Math.floor(d / 60) % 60, d % 60];
+    document.querySelectorAll('#detEarly .early-hitung b').forEach((b, i) => { b.innerText = String(isi[i]).padStart(2, '0'); });
+}
+// Tiap detik, dan setiap data produk tiba. Begitu hitungan habis, harga di semua halaman kembali ke harga pre-order.
+let earlyTadi = [];
+function detakEarly() {
+    if (earlyJalan(cart.prod?.early) && document.getElementById('detail')?.classList.contains('active')) isiHitungan(cart.prod.early);
+    const kini = products.filter(p => earlyJalan(p.early)).map(p => p.id), berakhir = earlyTadi.filter(id => !kini.includes(id));
+    earlyTadi = kini;
+    if (!berakhir.length) return;
+    renderAllSections();
+    const hal = document.querySelector('.page.active')?.id, tipe = CART_PAGES.includes(hal) ? 'cart' : 'single';
+    const kena = tipe === 'cart' ? cartItems.some(i => berakhir.includes(i.prod.id)) : PRODUCT_PAGES.includes(hal) && berakhir.includes(cart.prod?.id);
+    if (!kena) return;
+    if (hal === 'detail') tampilHarga(cart.prod);
+    else if (hal === 'cartPage') renderCartPage();
+    else if (hal === 'form' || hal === 'cartForm') isiRingkas(tipe);
+    else segarkanRingkasan(tipe);
+    triggerAlert('EARLY PRE-ORDER SELESAI. HARGA SEKARANG HARGA PRE-ORDER.');
+}
+setInterval(detakEarly, 1000);
+// Harga di halaman ringkasan ditulis ulang: barang, diskon, total, dan minimal DP.
+function segarkanRingkasan(tipe) {
+    const m = document.getElementById('confirmModal');
+    if (m) m.style.display = 'none';
+    isiHargaRingkasan(tipe);
+    pasangVoucher(tipe);
+    renderPay(tipe);
+}
+function isiHargaRingkasan(tipe) {
+    const total = hitungTotalProduk(tipe), tulis = (id, isi) => { const el = document.getElementById(id); if (el) el.innerHTML = isi; };
+    if (tipe === 'single') tulis('sumPrice', formatRupiah(total));
+    else tulis('cartSumItems', cartItems.map(item => `
+        <div class="sum-item">
+            <div>
+                <p class="n">${item.prod.name}</p>
+                <p class="v">${escA(varLabel(item.prod, item.color, item.size, item.addons))}</p>
+            </div>
+            <p class="pr">${formatRupiah(hargaItem(item.prod, item.addons))}</p>
+        </div>
+    `).join(''));
+    tulis(tipe === 'single' ? 'sumTotal' : 'cartSumTotal', formatRupiah(total + ongkirSaatIni - nilaiDiskon));
 }
 // Pilihan yang masih kosong digulirkan ke layar.
 function pilihanBelumLengkap() {
@@ -1585,15 +1651,10 @@ function validateForm() {
     const idArea = document.getElementById('inAreaId');
     if (!idArea || !idArea.value || ongkirSaatIni === 0) return ongkirBelumSiap('single');
 
-    const hargaProduk = hitungTotalProduk('single');
-    const sumPr = document.getElementById('sumPrice');
-    if (sumPr) sumPr.innerText = formatRupiah(hargaProduk);
-
     const sumOng = document.getElementById('sumOngkir');
     if (sumOng) sumOng.innerText = formatRupiah(ongkirSaatIni);
 
-    const sumTot = document.getElementById('sumTotal');
-    if (sumTot) sumTot.innerText = formatRupiah(hargaProduk + ongkirSaatIni - nilaiDiskon);
+    isiHargaRingkasan('single');
 
     const sumC = document.getElementById('sumCust');
     if (sumC) sumC.innerHTML = `<strong>${n}</strong><br>${p}<br>${a}`;
