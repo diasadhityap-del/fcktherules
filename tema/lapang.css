@@ -79,3 +79,4 @@ html:has(#home.active) #barAtas { position:absolute; left:0; right:0; z-index:4;
     .products { grid-template-columns:repeat(4,minmax(0,1fr)); gap:40px 16px; }
     #homeJurnalBody { grid-template-columns:repeat(4,1fr); gap:16px; }
 }
+.early p { text-align:center; }

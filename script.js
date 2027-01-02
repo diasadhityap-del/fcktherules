@@ -1390,21 +1390,17 @@ function tampilEarly(p, habis) {
     if (!el) return;
     el.hidden = habis || !earlyJalan(p.early);
     if (el.hidden) return;
-    const e = p.early, murah = hargaAngka(p.price) - e.harga;
+    const e = p.early;
     el.innerHTML = `
-        <h3>Kamu datang lebih awal</h3>
-        <p>${e.privat ? 'Kaos ini belum tampil di toko dan belum diumumkan di mana pun. Kamu bisa melihatnya karena punya link ini.' : 'Kaos ini belum diumumkan di Instagram atau iklan.'} Kami buka dulu di sini untuk melihat seberapa banyak yang suka.</p>
-        <p>Harganya lebih murah ${formatRupiah(murah)}, karena pesan sekarang berarti menunggunya lebih lama.${e.catatan ? ' ' + escA(e.catatan) : ''}</p>
-        <div class="early-waktu">
-            <div class="early-hitung" role="timer" aria-label="Waktu menuju pre-order">${['hari', 'jam', 'menit', 'detik'].map(s => `<span><b></b><small>${s}</small></span>`).join('')}</div>
-            <p>Pre-order dibuka ${waktuWIB(e.sampai)}, harganya jadi ${formatRupiah(p.price)}.</p>
-        </div>`;
+        <div class="early-hitung" role="timer"><span>Menuju pre-order</span><b></b></div>
+        <p>${e.privat ? 'Kaos ini cuma terbuka lewat link yang kamu punya.' : 'Kamu lihat ini duluan, sebelum kami umumkan di Instagram.'} Harganya lebih murah karena nunggunya lebih lama.${e.catatan ? ' ' + escA(e.catatan) : ''}</p>`;
     isiHitungan(p.early);
 }
 function isiHitungan(early) {
     const d = Math.max(0, Math.ceil((early.sampai - Date.now()) / 1000));
-    const isi = [Math.floor(d / 86400), Math.floor(d / 3600) % 24, Math.floor(d / 60) % 60, d % 60];
-    document.querySelectorAll('#detEarly .early-hitung b').forEach((b, i) => { b.innerText = String(isi[i]).padStart(2, '0'); });
+    const jam = [Math.floor(d / 3600) % 24, Math.floor(d / 60) % 60, d % 60].map(n => String(n).padStart(2, '0')).join(':'), hari = Math.floor(d / 86400);
+    const b = document.querySelector('#detEarly .early-hitung b');
+    if (b) b.innerText = (hari ? hari + ' hari ' : '') + jam;
 }
 // Tiap detik, dan setiap data produk tiba. Begitu hitungan habis, harga di semua halaman kembali ke harga pre-order.
 let earlyTadi = [];
