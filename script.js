@@ -1402,8 +1402,8 @@ function tampilHarga(p) {
 const waktuWIB = ms => new Date(ms).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).replace(' pukul', ',') + ' WIB';
 const jelasEarly = p => [
     ['Apa itu early pre-order?', `Kesempatan memesan sebelum pre-order dibuka untuk umum. Rilis ini belum kami umumkan di Instagram maupun iklan${p.early.privat ? ', dan hanya terbuka lewat link ini' : ''}.`],
-    ['Kenapa dibuka lebih dulu?', 'Setiap rilis butuh orang pertama. Yang ini kami buka lebih awal, tanpa pengumuman, untuk yang mau ada di depan.'],
-    ['Apa tujuannya?', 'Melihat langsung sambutan untuk rilis ini. Pesanan early jadi pegangan kami menyiapkan pre-order dan pengumumannya.'],
+    ['Kenapa dibuka lebih dulu?', 'Rilis ini untuk yang mengikuti Gloriam dari dekat. Kamu melihat dan memilih lebih dulu, baru kemudian kami bawa ke publik.'],
+    ['Apa tujuannya?', 'Memberi kamu giliran pertama, sekaligus mendengar tanggapanmu soal desainnya sebelum rilis ini tampil ke semua orang.'],
     ['Kenapa harganya lebih murah?', `Kamu pesan paling awal dan menunggu lebih lama daripada pembeli pre-order. Karena itu harganya ${formatRupiah(hargaAngka(p.price) - p.early.harga)} lebih murah. Begitu pre-order dibuka, harganya jadi ${formatRupiah(hargaAngka(p.price))}.`]
 ];
 function tampilEarly(p, habis) {
