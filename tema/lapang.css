@@ -82,4 +82,3 @@ html:has(#home.active) #barAtas { position:absolute; left:0; right:0; z-index:4;
 
 .card-media .badge.hitung { display:flex; padding:3px 0; }
 .badge.hitung > * { line-height:20.8px; }
-.early p { text-align:center; }

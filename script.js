@@ -1400,27 +1400,21 @@ function tampilHarga(p) {
 // ── EARLY PRE-ORDER (payment-worker/early.js) ──
 // Keterangan dan hitungan mundur di halaman produk.
 const waktuWIB = ms => new Date(ms).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).replace(' pukul', ',') + ' WIB';
-const jelasEarly = p => [
-    ['Apa itu early pre-order?', `Kesempatan memesan sebelum pre-order dibuka untuk umum. Rilis ini belum kami umumkan di Instagram maupun iklan${p.early.privat ? ', dan hanya terbuka lewat link ini' : ''}.`],
-    ['Kenapa dibuka lebih dulu?', 'Rilis ini untuk yang mengikuti Gloriam dari dekat. Kamu melihat dan memilih lebih dulu, baru kemudian kami bawa ke publik.'],
-    ['Apa tujuannya?', 'Memberi kamu giliran pertama, sekaligus mendengar tanggapanmu soal desainnya sebelum rilis ini tampil ke semua orang.'],
-    ['Kenapa harganya lebih murah?', `Kamu pesan paling awal dan menunggu lebih lama daripada pembeli pre-order. Karena itu harganya ${formatRupiah(hargaAngka(p.price) - p.early.harga)} lebih murah. Begitu pre-order dibuka, harganya jadi ${formatRupiah(hargaAngka(p.price))}.`]
-];
 function tampilEarly(p, habis) {
     const el = document.getElementById('detEarly');
     if (!el) return;
     el.hidden = (habis && !earlyHabis(p)) || !earlyJalan(p.early);
     if (el.hidden) return;
     const e = p.early, sisa = sisaEarly(p);
-    // ditulis ulang setiap stok atau tambahan berubah: penjelasan yang sedang dibaca jangan tertutup. Awalnya hanya yang pertama terbuka.
-    const terbuka = el.dataset.pid === String(p.id) ? [...el.querySelectorAll('details')].map(d => d.open) : [true];
     el.innerHTML = `
         <dl><div><dt>Pre-order dibuka dalam</dt><dd role="timer" data-sampai="${e.sampai}">${sisaWaktu(e.sampai)}</dd></div>
         <div><dt>Harga pre-order</dt><dd>${hargaPreorder(p, cart.prod && cart.prod.id === p.id ? cart.addons : [])}</dd></div>${sisa === null ? '' : `
         <div><dt>Stok early</dt><dd>${sisa ? `Sisa ${sisa} pcs` : 'Habis'}</dd></div>`}</dl>
-        <p><b>For the ones who move first.</b> Kamu bisa pesan rilis ini sebelum yang lain.${e.catatan ? ' ' + escA(e.catatan) : ''}</p>
-        ${jelasEarly(p).map(([tanya, jawab], i) => `<details${terbuka[i] ? ' open' : ''}><summary>${tanya}</summary><p>${jawab}</p></details>`).join('')}`;
-    el.dataset.pid = p.id;
+        <p><b>Tentang early pre-order</b></p>
+        <p>Early pre-order khusus untuk tes pasar, sebelum rilis ini dibuka untuk umum. Kamu dapat giliran pertama, dan kritik atau saranmu soal desainnya masih bisa kami pakai untuk penyesuaian.</p>
+        <p>Harganya lebih murah karena waktu tunggunya lebih lama.</p>
+        <p>Kalau pre-order umum tidak jadi dibuka, uangmu akan kami refund.</p>${e.catatan ? `
+        <p>${escA(e.catatan)}</p>` : ''}`;
 }
 // Tiap detik, dan setiap data produk tiba. Begitu hitungan habis, harga di semua halaman kembali ke harga pre-order.
 let earlyTadi = [];
