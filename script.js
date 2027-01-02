@@ -1414,18 +1414,30 @@ function tampilEarly(p, habis) {
     if (!el) return;
     el.hidden = (habis && !earlyHabis(p)) || !earlyJalan(p.early);
     if (el.hidden) return;
-    const e = p.early, terbuka = el.dataset.pid === p.id && el.querySelector('details')?.open;
-    el.dataset.pid = p.id;
-    el.innerHTML = `
+    const e = p.early, terbuka = earlyBuka === p.id;
+    const isi = `
         <div class="hitung-kotak"><small>Pre-order dibuka dalam</small><div role="timer" data-kotak="${e.sampai}">${kotakWaktu(e.sampai)}</div></div>
         <dl><div><dt>Harga pre-order</dt><dd>${hargaPreorder(p, cart.prod && cart.prod.id === p.id ? cart.addons : [])}</dd></div></dl>
-        <details${terbuka ? ' open' : ''}><summary>Tentang early pre-order</summary>
+        <div class="early-tanya" role="button" tabindex="0" aria-expanded="${terbuka}" aria-controls="earlyIsi" onclick="bukaEarly(this)">Tentang early pre-order</div>
+        <div id="earlyIsi" class="early-isi"${terbuka ? '' : ' hidden'}>
         <p><b>Make a stand, sebelum yang lain.</b></p>
         <p>Early pre-order adalah tes pasar kami sebelum rilis ini dibuka untuk umum. Kalau kamu percaya dengan desainnya, di sini tempatmu berdiri lebih dulu.</p>
         <p>Suaramu ikut membentuk rilis ini. Kritik dan saranmu bisa kami pakai untuk menyesuaikan desainnya.</p>
         <p>Kamu menunggu lebih lama, jadi harganya lebih murah. Kalau pre-order umum tidak jadi dibuka, uangmu kami refund.</p>${e.catatan ? `
-        <p>${escA(e.catatan)}</p>` : ''}</details>`;
+        <p>${escA(e.catatan)}</p>` : ''}</div>`;
+    // Hanya ditulis ulang kalau isinya berubah, supaya ketukan yang sedang berjalan tidak kehilangan tombolnya
+    if (isi !== earlyIsiTadi) { earlyIsiTadi = isi; el.innerHTML = isi; }
 }
+// Penjelasan buka-tutup, dengan cara ketuk yang sama seperti pilihan warna dan ukuran
+let earlyBuka = '', earlyIsiTadi = '';
+function bukaEarly(tombol) {
+    const buka = tombol.getAttribute('aria-expanded') !== 'true';
+    earlyBuka = buka ? cart.prod?.id || '' : '';
+    tombol.setAttribute('aria-expanded', buka);
+    tombol.nextElementSibling.hidden = !buka;
+    earlyIsiTadi = '';
+}
+window.bukaEarly = bukaEarly;
 // Tiap detik, dan setiap data produk tiba. Begitu hitungan habis, harga di semua halaman kembali ke harga pre-order.
 let earlyTadi = [];
 const isiKotakWaktu = () => document.querySelectorAll('[data-kotak]').forEach(el => { const isi = kotakWaktu(+el.dataset.kotak); if (el.innerHTML !== isi) el.innerHTML = isi; });
@@ -1486,7 +1498,7 @@ function contohWarna(nama) {
     return `<i class="contoh-warna" style="background:${w[1] ? `linear-gradient(135deg,${w[0]} 50%,${w[1]} 50%)` : w[0]}"></i>`;
 }
 document.addEventListener('keydown', e => {   // pilihan berupa div: Enter dan spasi bekerja seperti tombol
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.option-box > [tabindex]')) { e.preventDefault(); e.target.click(); }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.option-box > [tabindex], .early-tanya')) { e.preventDefault(); e.target.click(); }
 });
 
 /* ---- Coba di badanmu (folder coba-foto) ----

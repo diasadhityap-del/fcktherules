@@ -1753,11 +1753,12 @@ body:has(.page.active > .back-btn) .toast.show { top:72px; }
 .early dl { margin:4px 0 0; }
 .early dl div { display:flex; justify-content:space-between; align-items:baseline; gap:14px; padding:11px 0; border-bottom:1px solid rgba(128,128,128,.35); font-size:14px; white-space:nowrap; }
 .early dd { margin:0; font-weight:700; font-variant-numeric:tabular-nums; }
-.early details { border-bottom:1px solid rgba(128,128,128,.35); }
-.early summary { display:block; position:relative; padding:11px 28px 11px 0; font-size:13px; cursor:pointer; list-style:none; }
-.early summary::-webkit-details-marker { display:none; }
-.early summary::after { content:'+'; position:absolute; right:0; top:50%; transform:translateY(-50%); font-size:20px; line-height:1; }
-.early details[open] summary::after { content:'\2212'; }
+.early-tanya { position:relative; padding:14px 28px 14px 0; border-bottom:1px solid rgba(128,128,128,.35); font-size:13px; cursor:pointer; touch-action:manipulation; user-select:none; -webkit-user-select:none; }
+.early-tanya[aria-expanded=true] { border-bottom-color:transparent; }
+.early-isi { border-bottom:1px solid rgba(128,128,128,.35); }
+.early-isi[hidden] { display:none; }
+.early-tanya::after { content:'+'; position:absolute; right:0; top:50%; transform:translateY(-50%); font-size:20px; line-height:1; }
+.early-tanya[aria-expanded=true]::after { content:'\2212'; }
 .early p { margin:0 0 10px; font-size:13px; line-height:1.55; }
 .card .badge.hitung { top:0; left:0; right:0; display:flex; justify-content:space-between; padding:7px 9px; border-radius:0; font-size:9.5px; letter-spacing:0; white-space:nowrap; }
 .badge.hitung b { margin-left:6px; font-weight:700; font-variant-numeric:tabular-nums; }
