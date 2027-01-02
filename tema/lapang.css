@@ -82,3 +82,12 @@ html:has(#home.active) #barAtas { position:absolute; left:0; right:0; z-index:4;
 
 .card-media .badge.hitung { display:flex; padding:3px 0; }
 .badge.hitung > * { line-height:20.8px; }
+
+/* Early pre-order di banner: nama raksasa naik supaya tidak tertimpa harga dan hitungan mundur */
+#home .banner-slider:has(.banner-early) .banner-slide img, #home .banner-early .banner-foto { height:100%; }
+#home .banner-slider .banner-slide.banner-early img { height:66%; }
+#home .banner-slide.banner-early::after { content:none; }
+@media (min-width:900px) { #home .banner-slider .banner-slide.banner-early img { height:100%; } }
+#home .banner-slider:has(.banner-early) > .merek { bottom:auto; top:15%; }
+#home .banner-early .banner-content { right:20px; }
+#home .banner-early .banner-content h3 { font-size:24px; }

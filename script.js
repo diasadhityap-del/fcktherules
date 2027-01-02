@@ -902,7 +902,8 @@ window.onload = async () => {
         });
 
         listenBanners((firestoreBanners) => {
-            renderBannerSlider(firestoreBanners);
+            bannerAdmin = firestoreBanners;
+            renderBannerSlider();
         });
 
         // Produk + aksesoris digabung ke satu daftar `products` (aksesoris = varian tunggal '-', tanpa warna/ukuran)
@@ -916,6 +917,7 @@ window.onload = async () => {
                 price: p.harga,
                 early: earlyDari(p),
                 kodeEarly: p.early?.kode || '',
+                bannerEarly: p.early?.banner || null,
                 badge: p.badge?.toLowerCase() || '',
                 status: p.status || '',
                 colors: p.warna ? p.warna.split('/').map(c => c.trim()) : [],
@@ -1076,6 +1078,7 @@ function renderAllSections() {
     renderList([...ready, ...pre], 'list-katalog', 'Belum ada produk yang bisa dipesan saat ini.', ['arsip', 'LIHAT ARSIP']);
     renderList(urutLayout(produkUmum().filter(p => p.badge === 'sold'), 'arsip'), 'list-arsip', 'Belum ada produk di arsip.', ['katalog', 'LIHAT KATALOG']);
     injectFooters();
+    if (bannerAdmin && earlyBanner() !== earlyTampil) renderBannerSlider();
 }
 
 function renderList(items, containerId, pesanKosong, [tujuan, tombol] = []) {
@@ -1425,9 +1428,10 @@ function tampilEarly(p, habis) {
 }
 // Tiap detik, dan setiap data produk tiba. Begitu hitungan habis, harga di semua halaman kembali ke harga pre-order.
 let earlyTadi = [];
+const isiKotakWaktu = () => document.querySelectorAll('[data-kotak]').forEach(el => { const isi = kotakWaktu(+el.dataset.kotak); if (el.innerHTML !== isi) el.innerHTML = isi; });
 function detakEarly() {
     document.querySelectorAll('[data-sampai]').forEach(el => { el.textContent = sisaWaktu(+el.dataset.sampai); });
-    document.querySelectorAll('[data-kotak]').forEach(el => { const isi = kotakWaktu(+el.dataset.kotak); if (el.innerHTML !== isi) el.innerHTML = isi; });
+    isiKotakWaktu();
     const kini = products.filter(p => earlyJalan(p.early)).map(p => p.id), berakhir = earlyTadi.filter(id => !kini.includes(id));
     earlyTadi = kini;
     if (!berakhir.length) return;
@@ -2268,8 +2272,27 @@ async function hitungOngkirBiteship(destId, isCart, token) {
 // ── BANNER LOGIC ──────────────────────────────────────────
 // Pilihan link di admin hanya Katalog / Pre Order. Kalau judul atau subjudul banner persis nama produk yang masih dijual,
 // tombolnya langsung membuka produk itu.
-let bannerAktif = [];
+let bannerAktif = [], bannerAdmin = null;   // bannerAdmin = isi tab Banner di admin, null selama belum tiba
+// Early pre-order yang pilihan "Tampilkan di banner"-nya menyala: tampil paling depan, hilang sendiri saat waktunya habis.
+const KET_EARLY = 'Pesan sebelum rilis umum. Kamu menunggu lebih lama, jadi harganya lebih murah.';
+const produkDiBanner = () => produkUmum().filter(p => p.bannerEarly?.tampil && earlyJalan(p.early)).sort((a, b) => a.early.sampai - b.early.sampai);
+const slideEarly = (p, i) => `
+        <div class="banner-slide banner-early">
+            <div class="banner-foto"><img src="${escA(gambar(p.bannerEarly.gambar || p.thumbnail, 1200))}" alt=""></div>
+            <div class="banner-content">
+                <small>Early pre-order</small>
+                <h3>${escA(p.name)}</h3>
+                <div class="banner-harga">${hargaKartu(p)}</div>
+                <p>${escA(p.bannerEarly.teks || KET_EARLY)}</p>
+                <div class="hitung-kotak"><small>Pre-order dibuka dalam</small><div role="timer" data-kotak="${p.early.sampai}"></div></div>
+                <a href="/${slugProduk(p)}" data-banner="${i}" onclick="return bukaBanner(event,${i})">LIHAT PRODUK</a>
+            </div>
+        </div>
+    `;
+const earlyBanner = () => produkDiBanner().map(slideEarly).join('');
+let earlyTampil = '';
 function produkBanner(b) {
+    if (b.early) return products.find(x => x.id === b.early);
     const nama = [b.link, b.subtitle, b.title].map(t => slugify(String(t || '').trim()));
     return produkUmum().find(x => nama.includes(slugify(x.name)) && !produkHabis(x));
 }
@@ -2292,20 +2315,23 @@ window.bukaBanner = (e, i) => {
     if (p) goDetail(p.id); else showPage(b.link);
     return false;
 };
-function renderBannerSlider(banners) {
+function renderBannerSlider() {
     const track = document.getElementById('bannerTrack');
     const dots = document.getElementById('bannerDots');
     const sliderContainer = document.querySelector('.banner-slider');
     if (!track || !dots || !sliderContainer) return;
 
+    const banners = [...produkDiBanner().map(p => ({ early: p.id })), ...bannerAdmin];
+    earlyTampil = earlyBanner();
     if (banners.length === 0) {
+        track.innerHTML = dots.innerHTML = '';
         sliderContainer.style.display = 'none';
         return;
     }
     sliderContainer.style.display = 'block';
 
     bannerAktif = banners;
-    track.innerHTML = banners.map((b, i) => `
+    track.innerHTML = earlyTampil + banners.map((b, i) => b.early ? '' : `
         <div class="banner-slide">
             <div class="banner-foto"><img src="${gambar(b.image, 1200)}" alt=""></div>
             <div class="banner-content">
@@ -2315,9 +2341,11 @@ function renderBannerSlider(banners) {
             </div>
         </div>
     `).join('');
+    isiKotakWaktu();
 
+    const ke = Math.min(Math.round(track.scrollLeft / track.clientWidth) || 0, banners.length - 1);
     dots.innerHTML = banners.map((b, i) => `
-        <span class="dot ${i === 0 ? 'active' : ''}" onclick="goToSlide(${i})"></span>
+        <span class="dot ${i === ke ? 'active' : ''}" onclick="goToSlide(${i})"></span>
     `).join('');
 }
 

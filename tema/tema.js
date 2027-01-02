@@ -68,7 +68,7 @@
         if (T === 'lapang') return lapang();
         const d = daftar();
         if (!d.length) return;
-        const satu = $$('#bannerTrack .banner-slide').length < 2;   // satu banner sudah diwakili pembuka ini
+        const satu = $$('#bannerTrack .banner-slide').length < 2 && !$('#bannerTrack .banner-early');   // satu banner sudah diwakili pembuka ini, kecuali early pre-order yang punya hitungan mundur
         bungkus.hidden = satu;
         const s = JSON.stringify(d);
         if (s === sidik) return;
