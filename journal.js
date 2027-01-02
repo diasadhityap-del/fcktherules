@@ -63,7 +63,11 @@ async function loadArticles() {
         const snap = await getDocs(query(collection(db, 'articles'), where('status', '==', 'published'), orderBy('publishedAt', 'desc'), limit(60)));
         articles = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
         articlesState = 'ok';
-    } catch (e) { console.warn('Journal: berita gagal dimuat', e); articlesState = 'error'; articlesErr = e; }
+    } catch (e) {
+        console.warn('Journal: berita gagal dimuat', e);
+        if (articles.length) throw e;   // muat ulang yang gagal: berita yang sudah tampil dibiarkan
+        articlesState = 'error'; articlesErr = e;
+    }
     renderBerita(); renderHome();
 }
 
@@ -160,7 +164,15 @@ async function loadDiscussion() {
         if (my !== discToken) return;   // ada pemuatan yang lebih baru
         posts.clear(); items.forEach((p) => posts.set(p.id, p));
         list.innerHTML = items.map(postHTML).join('');
-    } catch (e) { console.warn('Journal: diskusi gagal dimuat', e); list.innerHTML = errBox(e); }
+    } catch (e) { console.warn('Journal: diskusi gagal dimuat', e); if (posts.size) throw e; list.innerHTML = errBox(e); }
+}
+
+/* Dipanggil tarikan muat ulang (window.segarkanToko di script.js) */
+async function muatUlang(id) {
+    if (id === 'berita') return loadArticles();
+    if (id === 'home') return void await Promise.all([loadArticles(), loadLatestPost()]);
+    // balasan yang sedang ditulis jangan hilang
+    if (id === 'diskusi' && ![...document.querySelectorAll('#diskusiList textarea')].some((t) => t.value.trim())) return loadDiscussion();
 }
 
 const reactBtns = (p) => TYPES.map(([t, e]) =>
@@ -285,6 +297,7 @@ function pageShown(id) {
 export function initJournal() {
     bindChips(); bindDiscussion();
     window.journalPageShown = pageShown;
+    window.journalMuatUlang = muatUlang;
     pageShown(document.querySelector('.page.active')?.id);   // /diskusi bisa sudah terbuka sebelum modul ini siap
 
     // akun toko: menentukan siapa yang login di web utama
@@ -296,7 +309,7 @@ export function initJournal() {
     journalAuth.onAuthStateChanged(async (u) => {
         ju = u; isAdmin = false;
         if (u) { try { isAdmin = (await getDoc(doc(db, 'admins', u.uid))).exists(); } catch { /* bukan admin */ } }
-        if (discLoaded) loadDiscussion();   // muat ulang supaya reaksi "milikku" akurat
+        if (discLoaded) loadDiscussion().catch(() => {});   // muat ulang supaya reaksi "milikku" akurat
     });
 
     loadArticles(); loadLatestPost();

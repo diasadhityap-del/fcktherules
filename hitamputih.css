@@ -143,3 +143,6 @@ button:active, .btn:active { box-shadow:none; transform:none; }
 .modal-card button:not(.modal-x, [role=tab]), .drawer-head button, .pay-loader-box button { box-shadow:none; border-radius:var(--r); }
 .card:hover { transform:none; box-shadow:none; border-color:var(--ink); }
 input:focus, textarea:focus, select:focus { box-shadow:none; }
+
+/* tag "AI summary" dan "Pinned": --lav di tema ini hitam, jadi tulisannya dibuat putih */
+.tag.ai { background:var(--ink); color:#fff; border-color:var(--ink); }

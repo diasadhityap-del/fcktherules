@@ -876,7 +876,7 @@ window.onload = async () => {
         initProvinsiDropdown();
 
         // Berita & diskusi Journal (gagal pun tidak boleh mengganggu toko)
-        import('./journal.js?v=4').then(m => m.initJournal()).catch(err => console.warn('Journal tidak dimuat:', err));
+        import('./journal.js?v=5').then(m => m.initJournal()).catch(err => console.warn('Journal tidak dimuat:', err));
 
         listenBannerText((data) => {
             const barAtas = document.getElementById('barAtas');
@@ -1630,6 +1630,51 @@ function selOpt(type, val, el) {
     document.getElementById(type === 'size' ? 'sizeArea' : 'colorArea')?.classList.remove('kurang');
     tampilPilihan();
 }
+
+/* ===== TARIK UNTUK MEMUAT ULANG (gesturnya di tarik.js) =====
+   Produk, stok, banner, dan galeri sudah langsung dari server; di sini sambungannya disegarkan supaya data yang tertinggal
+   langsung masuk, lalu berita/diskusi/pesanan di halaman itu dimuat lagi. Kalau tema atau versi web berganti, halaman dimuat penuh.
+   Hasil 'pindah' = halaman sedang dimuat ulang penuh. */
+async function versiWebBerganti() {
+    const html = await (await fetch(location.pathname, { cache: 'no-cache' })).text();
+    const dimuat = [...document.querySelectorAll('script[src],link[rel=stylesheet]')].map(e => new URL(e.src || e.href, location.href)).filter(u => u.origin === location.origin);
+    const tema = (html.match(/, V = '(\w+)'/) || [])[1];   // berkas di /tema/ memakai satu versi bersama
+    return dimuat.some(u => {
+        if (u.pathname.startsWith('/tema/')) return !!tema && tema !== u.searchParams.get('v');
+        const baru = html.match(new RegExp('"' + u.pathname.replace(/[.]/g, '\\.') + '\\?v=([\\w.-]+)"'));
+        return baru && baru[1] !== u.searchParams.get('v');
+    });
+}
+async function temaBerganti(fs) {
+    const snap = await fs.getDocFromServer(fs.doc(FBX.db, 'settings', 'tema'));   // sekaligus memastikan server benar-benar menjawab
+    let contoh = null;
+    try { contoh = sessionStorage.getItem('temaContoh'); } catch (e) { }
+    if (contoh) return false;
+    const aktif = snap.exists() && snap.data().aktif, tema = ['default', 'ceria', 'warna', 'angin', 'lapang'].includes(aktif) ? aktif : 'default';
+    if (tema === document.documentElement.dataset.tema) return false;
+    try { localStorage.setItem('tema', tema); return localStorage.getItem('tema') === tema; } catch (e) { return false; }
+}
+window.segarkanToko = async (id) => {
+    const kerja = async () => {
+        if (navigator.onLine === false) throw new Error('offline');
+        if (!products.length) return true;   // produk belum pernah berhasil dimuat
+        const fs = await import('https://www.gstatic.com/firebasejs/12.13.0/firebase-firestore.js');
+        try { await fs.disableNetwork(FBX.db); } finally { await fs.enableNetwork(FBX.db); }
+        const [tema, versi] = await Promise.all([temaBerganti(fs), versiWebBerganti().catch(() => false)]);
+        if (tema || versi) return true;
+        loadPaySettings().catch(() => { });
+        if (window.journalMuatUlang) await window.journalMuatUlang(id);
+        if (id === 'pantau' && document.getElementById('pantauInput').value.trim() && document.getElementById('pantauResult').innerHTML.trim()) await cekPantau();
+        return false;
+    };
+    try {
+        const penuh = await Promise.race([kerja(), new Promise((_, gagal) => setTimeout(() => gagal(new Error('terlalu lama')), 9000))]);
+        if (penuh) { location.reload(); return 'pindah'; }
+    } catch (e) {
+        console.warn('Muat ulang gagal:', e);
+        triggerAlert('Belum bisa memuat ulang. Cek koneksi internetmu.');
+    }
+};
 
 function triggerAlert(msg) {
     vibrate([50, 50, 50]);
