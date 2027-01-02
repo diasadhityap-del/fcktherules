@@ -133,10 +133,16 @@ const warnaTersedia = (p, color) => !stokTracked(p) || STOK_SIZES.some(s => stok
 const escA = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const addonsItem = (prod, names) => (names || []).map(n => (prod.addons || []).find(a => a.nama === n)).filter(Boolean);
 const hargaItem = (prod, names) => (earlyJalan(prod.early) ? prod.early.harga : hargaAngka(prod.price)) + addonsItem(prod, names).reduce((sum, a) => sum + a.harga, 0);
-// Selama early pre-order: harga pre-order dicoret, lalu harga early. data-harga = yang dibayar (dibaca tema.js).
-const tulisHarga = (prod, names) => {
-    const harga = hargaItem(prod, names);
-    return earlyJalan(prod.early) ? `<s>${formatRupiah(harga - prod.early.harga + hargaAngka(prod.price))}</s> <b data-harga>${formatRupiah(harga)}</b>` : formatRupiah(harga);
+// Selama early pre-order: harga pre-order dicoret, di samping harga early. data-harga = yang dibayar (dibaca tema.js).
+const hargaPreorder = (prod, names) => formatRupiah(hargaItem(prod, names) - prod.early.harga + hargaAngka(prod.price));
+const tulisHarga = (prod, names) => earlyJalan(prod.early)
+    ? `<s>${hargaPreorder(prod, names)}</s> <b data-harga>${formatRupiah(hargaItem(prod, names))}</b>` : formatRupiah(hargaItem(prod, names));
+// Di kartu produk: cukup lihat beranda sudah tahu harga early, harga pre-order, dan sisa waktunya
+const hargaKartu = p => earlyJalan(p.early)
+    ? `<b data-harga>${formatRupiah(hargaItem(p))}</b> <small>Pre-order <s>${hargaPreorder(p)}</s></small>` : tulisHarga(p);
+const sisaWaktu = sampai => {
+    const d = Math.max(0, Math.ceil((sampai - Date.now()) / 1000)), hari = Math.floor(d / 86400);
+    return (hari ? hari + ' hari ' : '') + [Math.floor(d / 3600) % 24, Math.floor(d / 60) % 60, d % 60].map(n => String(n).padStart(2, '0')).join(':');
 };
 const namaAddons = (prod, names) => addonsItem(prod, names).map(a => a.nama).join(', ');
 const labelAddons = (prod, names) => { const t = namaAddons(prod, names); return t ? ` + ${t}` : ''; };
@@ -1069,17 +1075,18 @@ function renderList(items, containerId, pesanKosong, [tujuan, tombol] = []) {
     }
     items.forEach(p => {
         const isSold = produkHabis(p);
-        const habisStok = isSold && p.badge !== 'sold';
+        const habisStok = isSold && p.badge !== 'sold', early = !isSold && earlyJalan(p.early);
         const link = `href="/${slugProduk(p)}" onclick="return bukaProduk(event,'${p.id}')"`;
         container.innerHTML += `
             <div class="card ${isSold ? 'sold-out-display' : ''} ${p.acc ? 'card-acc' : ''}">
                 ${isSold ? '<div class="card-media">' : `<a class="card-media" ${link} tabindex="-1" aria-hidden="true">`}
-                    <div class="badge ${habisStok ? 'sold' : p.badge}">${habisStok ? 'SOLD OUT' : earlyJalan(p.early) ? 'EARLY PRE-ORDER' : ((p.status || '').trim() || ({ pre: 'PRE ORDER', ready: 'READY', sold: 'SOLD OUT' }[p.badge] || ''))}</div>
+                    ${early ? `<div class="badge pre hitung"><span>Pre-order</span><b data-sampai="${p.early.sampai}">${sisaWaktu(p.early.sampai)}</b></div>`
+                        : `<div class="badge ${habisStok ? 'sold' : p.badge}">${habisStok ? 'SOLD OUT' : ((p.status || '').trim() || ({ pre: 'PRE ORDER', ready: 'READY', sold: 'SOLD OUT' }[p.badge] || ''))}</div>`}
                     <img src="${gambar(p.thumbnail, 600)}" alt="${String(p.name).replace(/"/g, '&quot;')}" loading="lazy">
                 ${isSold ? '</div>' : '</a>'}
                 <div class="card-body">
-                    <h3>${isSold ? p.name : `<a ${link}>${p.name}</a>`}</h3>
-                    <p class="price">${isSold ? 'OUT OF STOCK' : tulisHarga(p)}</p>
+                    ${early ? '<div class="nama-early">' : ''}<h3>${isSold ? p.name : `<a ${link}>${p.name}</a>`}</h3>${early ? '<span class="tanda-early">Early<br>PO</span></div>' : ''}
+                    <p class="price">${isSold ? 'OUT OF STOCK' : hargaKartu(p)}</p>
                     <button type="button" onclick="bukaProduk(event,'${p.id}')" ${isSold ? 'disabled' : ''}>
                         ${isSold ? 'SOLD' : 'SELECT'}
                     </button>
@@ -1392,20 +1399,14 @@ function tampilEarly(p, habis) {
     if (el.hidden) return;
     const e = p.early;
     el.innerHTML = `
-        <div class="early-hitung" role="timer"><span>Menuju pre-order</span><b></b></div>
-        <p>${e.privat ? 'Kaos ini cuma terbuka lewat link yang kamu punya.' : 'Kamu lihat ini duluan, sebelum kami umumkan di Instagram.'} Harganya lebih murah karena nunggunya lebih lama.${e.catatan ? ' ' + escA(e.catatan) : ''}</p>`;
-    isiHitungan(p.early);
-}
-function isiHitungan(early) {
-    const d = Math.max(0, Math.ceil((early.sampai - Date.now()) / 1000));
-    const jam = [Math.floor(d / 3600) % 24, Math.floor(d / 60) % 60, d % 60].map(n => String(n).padStart(2, '0')).join(':'), hari = Math.floor(d / 86400);
-    const b = document.querySelector('#detEarly .early-hitung b');
-    if (b) b.innerText = (hari ? hari + ' hari ' : '') + jam;
+        <dl><div><dt>Pre-order dibuka dalam</dt><dd role="timer" data-sampai="${e.sampai}">${sisaWaktu(e.sampai)}</dd></div>
+        <div><dt>Harga pre-order</dt><dd>${hargaPreorder(p, cart.prod && cart.prod.id === p.id ? cart.addons : [])}</dd></div></dl>
+        <p><b>For the ones who move first.</b> ${e.privat ? 'Belum diumumkan. Hanya terbuka lewat link ini.' : 'Dibuka sebelum diumumkan.'} Harga early untuk yang pesan lebih dulu dan siap menunggu lebih lama.${e.catatan ? ' ' + escA(e.catatan) : ''}</p>`;
 }
 // Tiap detik, dan setiap data produk tiba. Begitu hitungan habis, harga di semua halaman kembali ke harga pre-order.
 let earlyTadi = [];
 function detakEarly() {
-    if (earlyJalan(cart.prod?.early) && document.getElementById('detail')?.classList.contains('active')) isiHitungan(cart.prod.early);
+    document.querySelectorAll('[data-sampai]').forEach(el => { el.textContent = sisaWaktu(+el.dataset.sampai); });
     const kini = products.filter(p => earlyJalan(p.early)).map(p => p.id), berakhir = earlyTadi.filter(id => !kini.includes(id));
     earlyTadi = kini;
     if (!berakhir.length) return;

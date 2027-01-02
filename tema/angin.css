@@ -93,3 +93,4 @@ html:has(#home.active .pentas) #barAtas { position:absolute; left:0; right:0; z-
     #homeJurnalBody > *, #homeJurnalBody > :nth-child(even) { grid-template-columns:190px minmax(0,1fr); text-align:left; }
     #homeJurnalBody > :nth-child(even) .row-thumb { order:-1; }
 }
+#list-home .card .badge.hitung { right:auto; border-radius:0 0 12px 0; font-size:12px; }
