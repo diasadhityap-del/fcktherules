@@ -1,11 +1,12 @@
 /* Tarik ke bawah untuk memuat ulang (HP), sama di semua tema. Warnanya mengikuti variabel tema.
    Yang dimuat ulang diatur window.segarkanToko(idHalaman) di script.js. Di halaman isian pesanan fitur ini mati
    supaya data yang sedang diketik tidak hilang.
+   Halamannya tidak ikut turun (tidak ada ruang kosong): ikonnya keluar dari balik header dan melayang di atas isi halaman.
    Ikon bawaan: tombol refresh hitam di latar putih. Kalau admin mengunggah logo (Lain-lain > Animasi Logo), logonya mencair jadi
    tombol itu saat memuat, lalu jadi logo lagi. Data: Firestore settings/tarikLogo { logo }; penggambarnya logo-cair.js. */
 (function () {
     'use strict';
-    var D = document, MATI = ['form', 'summary', 'cartForm', 'cartSummary'], CELAH = 76, MIN_PUTAR = 750;
+    var D = document, MATI = ['form', 'summary', 'cartForm', 'cartSummary'], TAHAN = 88, MIN_PUTAR = 750;
     if (!('ontouchstart' in window) && !navigator.maxTouchPoints) return;
 
     var TENANG = !!(window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches);
@@ -13,13 +14,12 @@
     var gaya = D.createElement('style');
     gaya.textContent =
         'html,body,.page{overscroll-behavior-y:none}' +
-        '#tarik{position:fixed;top:0;left:0;right:0;height:0;z-index:5;pointer-events:none;visibility:hidden;overflow:hidden}' +
+        '#tarik{position:fixed;top:0;left:0;right:0;height:0;z-index:4000;pointer-events:none;visibility:hidden}' +
         '#tarik.ada{visibility:visible}' +
-        '#tarik.gelap{background:var(--ink,#171717)}' +
         '#tarik i{position:absolute;left:50%;top:0;width:39px;height:39px;margin:-19.5px 0 0 -19.5px;border-radius:50%;background:#fff;color:#111;box-shadow:0 1px 5px rgba(0,0,0,.2);will-change:transform}' +
         '#tarik svg,#tarik canvas{width:100%;height:100%;display:block}' +
-        '#tarik.logo i{width:150px;height:64px;margin:-32px 0 0 -75px;border-radius:0;background:none;box-shadow:none}' +
-        '#tarik.lepas,#tarik.lepas i{transition:height .38s cubic-bezier(.22,1,.36,1),transform .38s cubic-bezier(.22,1,.36,1),opacity .25s}' +
+        '#tarik.berlogo i{width:150px;height:64px;margin:-32px 0 0 -75px;border-radius:0;background:none;box-shadow:none}' +
+        '#tarik.lepas i{transition:transform .38s cubic-bezier(.22,1,.36,1),opacity .25s}' +
         '#tarik.putar svg{animation:tarik-putar .82s linear infinite}' +
         '@keyframes tarik-putar{to{transform:rotate(360deg)}}' +
         '@keyframes tarik-kedip{50%{opacity:.35}}' +
@@ -35,7 +35,7 @@
     var t = null, sibuk = false;   // t = tarikan yang sedang berjalan
     var cair = null, ganti = null, terakhir = '';   // cair = logo yang terpasang, ganti = pemasang yang menunggu tarikan berikutnya
 
-    /* ---- logo dari admin ---- */
+    /* ---- logo dari admin ---- (kelasnya berlogo, bukan logo: style.css menyembunyikan .logo i di HP) */
     function alamat(u) { return /^https:\/\/res\.cloudinary\.com\/[\w\-.\/,%]+$/.test(u || '') ? u : ''; }
     function penggambar() {   // hanya dimuat kalau ada logonya
         return window.LogoCair ? Promise.resolve() : new Promise(function (ok, gagal) {
@@ -45,13 +45,13 @@
     function siapkan(u) {
         if (u === terakhir) return;
         terakhir = u;
-        if (!u) { ganti = function () { ikon.innerHTML = ''; ikon.appendChild(svg); el.classList.remove('logo'); cair = null; }; return; }
+        if (!u) { ganti = function () { ikon.innerHTML = ''; ikon.appendChild(svg); el.classList.remove('berlogo'); cair = null; }; return; }
         penggambar().then(function () {
             return new Promise(function (ok, gagal) { var g = new Image(); g.crossOrigin = 'anonymous'; g.onload = function () { ok(g); }; g.onerror = gagal; g.src = u; });
         }).then(function (g) {
             if (terakhir !== u) return;
             var k = D.createElement('canvas'), c = window.LogoCair.pasang(k, g);
-            ganti = function () { ikon.innerHTML = ''; ikon.appendChild(k); el.classList.add('logo'); cair = c; };
+            ganti = function () { ikon.innerHTML = ''; ikon.appendChild(k); el.classList.add('berlogo'); cair = c; };
         }).catch(function () { if (terakhir === u) terakhir = '?'; });   // gagal: tetap ikon yang sekarang
     }
     function tanya() {
@@ -80,12 +80,11 @@
         return page;
     }
 
-    function gambar(page, jarak, batas, tahan) {
-        var celah = Math.max(0, page.atas + jarak - page.mast), maju = Math.min(1, jarak / batas);
-        page.el.style.transform = jarak ? 'translateY(' + jarak.toFixed(1) + 'px)' : 'translateY(0)';
-        el.style.height = (page.atas + jarak) + 'px';
-        ikon.style.transform = 'translateY(' + (page.mast + celah / 2).toFixed(1) + 'px) scale(' + (tahan ? 1 : .5 + .5 * maju).toFixed(3) + ')';
-        ikon.style.opacity = celah < 8 ? 0 : Math.min(1, maju * 1.3);
+    /* jarak 0 = di balik header, TAHAN = posisi berputar, 44px di bawah header */
+    function gambar(p, jarak, tahan) {
+        var maju = Math.min(1, jarak / TAHAN);
+        ikon.style.transform = 'translateY(' + (p.mast - 24 + 68 * jarak / TAHAN).toFixed(1) + 'px) scale(' + (tahan ? 1 : .5 + .5 * maju).toFixed(3) + ')';
+        ikon.style.opacity = Math.min(1, maju * 1.6).toFixed(2);
         if (!tahan && !cair) svg.style.transform = 'rotate(' + Math.round(maju * 300) + 'deg)';
     }
 
@@ -93,28 +92,18 @@
         if (ganti) { ganti(); ganti = null; }
         var m = D.querySelector('.mast'), r = m && m.getBoundingClientRect(), g = m && getComputedStyle(m);
         var tampak = r && g.display !== 'none' && g.visibility !== 'hidden' && g.opacity !== '0' && r.bottom > 0;
-        p.atas = p.el.getBoundingClientRect().top;
-        p.mast = Math.max(p.atas, tampak ? r.bottom : 0);
-        /* header tembus pandang bertulisan putih (beranda tema Warna dan Lapang): celahnya gelap supaya header tetap terbaca */
-        var gelap = !!tampak && /^(transparent|rgba\(.*, ?0\))$/.test(g.backgroundColor) && parseInt(g.color.replace(/^\D+/, ''), 10) > 150;
-        el.classList.toggle('gelap', gelap);
-        p.tahan = (p.mast - p.atas > 40 ? 60 : CELAH) + p.mast - p.atas;   // jarak halaman saat ikon berputar
-        p.batas = p.tahan * .8;   // sejauh ini dilepas = memuat ulang (jari turun sekitar 115 sampai 160px)
+        p.mast = Math.max(p.el.getBoundingClientRect().top, tampak ? r.bottom : 0);
         el.classList.remove('lepas', 'putar');
         el.classList.add('ada');
-        p.el.style.transition = 'none';
     }
 
     function balik(p) {
         el.classList.add('lepas');
-        p.el.style.transition = 'transform .38s cubic-bezier(.22,1,.36,1)';
-        gambar(p, 0, p.tahan, true);
-        ikon.style.opacity = 0;
+        gambar(p, 0);
         sibuk = true;
         setTimeout(function () {
-            p.el.style.transition = p.el.style.transform = '';
-            el.classList.remove('ada', 'lepas', 'putar', 'gelap');
-            el.style.height = ''; el.removeAttribute('aria-label');
+            el.classList.remove('ada', 'lepas', 'putar');
+            el.removeAttribute('aria-label');
             if (cair) cair.diam();
             sibuk = false;
         }, 400);
@@ -127,8 +116,7 @@
         svg.style.transform = '';
         if (cair && !TENANG) cair.mulai();
         tanya();
-        p.el.style.transition = 'transform .3s cubic-bezier(.22,1,.36,1)';
-        gambar(p, p.tahan, p.tahan, true);
+        gambar(p, TAHAN, true);
         var kerja = window.segarkanToko ? window.segarkanToko(p.el.id) : (location.reload(), 'pindah');
         Promise.all([Promise.resolve(kerja).catch(function () { }), new Promise(function (ok) { setTimeout(ok, cair && !TENANG ? 1450 : MIN_PUTAR); })])
             .then(function (h) { if (h[0] === 'pindah') return;
@@ -156,10 +144,10 @@
         }
         if (!t.el.classList.contains('active')) { var p = t; t = null; balik(p); return; }
         e.preventDefault();
-        var maks = t.tahan * 1.7;
+        var maks = TAHAN * 1.7;
         t.jarak = maks * (1 - Math.exp(-Math.max(0, dy) * .9 / maks));   // makin jauh makin berat
-        gambar(t, t.jarak, t.batas);
-        var siap = t.jarak >= t.batas;
+        gambar(t, t.jarak);
+        var siap = t.jarak >= TAHAN * .8;   // sejauh ini dilepas = memuat ulang
         if (siap && !t.siap && navigator.vibrate) try { navigator.vibrate(12); } catch (x) { }
         t.siap = siap;
     }, { passive: false });
