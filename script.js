@@ -148,6 +148,12 @@ const sisaWaktu = sampai => {
     const d = Math.max(0, Math.ceil((sampai - Date.now()) / 1000)), hari = Math.floor(d / 86400);
     return (hari ? hari + ' hari ' : '') + [Math.floor(d / 3600) % 24, Math.floor(d / 60) % 60, d % 60].map(n => String(n).padStart(2, '0')).join(':');
 };
+// Tiga kotak: hari, jam, menit. Di hari terakhir jadi jam, menit, detik.
+const kotakWaktu = sampai => {
+    const d = Math.max(0, Math.ceil((sampai - Date.now()) / 1000)), hari = Math.floor(d / 86400), jam = Math.floor(d / 3600) % 24, menit = Math.floor(d / 60) % 60;
+    return (hari ? [[hari, 'hari'], [jam, 'jam'], [menit, 'menit']] : [[jam, 'jam'], [menit, 'menit'], [d % 60, 'detik']])
+        .map(([n, satuan]) => `<span><b>${String(n).padStart(2, '0')}</b> ${satuan}</span>`).join(' ');
+};
 const namaAddons = (prod, names) => addonsItem(prod, names).map(a => a.nama).join(', ');
 const labelAddons = (prod, names) => { const t = namaAddons(prod, names); return t ? ` + ${t}` : ''; };
 const produkHabis = p => p.badge === 'sold' || (stokTracked(p) && stokTotal(p) <= 0) || earlyHabis(p);
@@ -1408,8 +1414,8 @@ function tampilEarly(p, habis) {
     const e = p.early, terbuka = el.dataset.pid === p.id && el.querySelector('details')?.open;
     el.dataset.pid = p.id;
     el.innerHTML = `
-        <dl><div><dt>Pre-order dibuka dalam</dt><dd role="timer" data-sampai="${e.sampai}">${sisaWaktu(e.sampai)}</dd></div>
-        <div><dt>Harga pre-order</dt><dd>${hargaPreorder(p, cart.prod && cart.prod.id === p.id ? cart.addons : [])}</dd></div></dl>
+        <div class="hitung-kotak"><small>Pre-order dibuka dalam</small><div role="timer" data-kotak="${e.sampai}">${kotakWaktu(e.sampai)}</div></div>
+        <dl><div><dt>Harga pre-order</dt><dd>${hargaPreorder(p, cart.prod && cart.prod.id === p.id ? cart.addons : [])}</dd></div></dl>
         <details${terbuka ? ' open' : ''}><summary>Tentang early pre-order</summary>
         <p><b>Make a stand, sebelum yang lain.</b></p>
         <p>Early pre-order adalah tes pasar kami sebelum rilis ini dibuka untuk umum. Kalau kamu percaya dengan desainnya, di sini tempatmu berdiri lebih dulu.</p>
@@ -1421,6 +1427,7 @@ function tampilEarly(p, habis) {
 let earlyTadi = [];
 function detakEarly() {
     document.querySelectorAll('[data-sampai]').forEach(el => { el.textContent = sisaWaktu(+el.dataset.sampai); });
+    document.querySelectorAll('[data-kotak]').forEach(el => { const isi = kotakWaktu(+el.dataset.kotak); if (el.innerHTML !== isi) el.innerHTML = isi; });
     const kini = products.filter(p => earlyJalan(p.early)).map(p => p.id), berakhir = earlyTadi.filter(id => !kini.includes(id));
     earlyTadi = kini;
     if (!berakhir.length) return;
