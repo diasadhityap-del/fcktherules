@@ -1405,16 +1405,17 @@ function tampilEarly(p, habis) {
     if (!el) return;
     el.hidden = (habis && !earlyHabis(p)) || !earlyJalan(p.early);
     if (el.hidden) return;
-    const e = p.early, sisa = sisaEarly(p);
+    const e = p.early, terbuka = el.dataset.pid === p.id && el.querySelector('details')?.open;
+    el.dataset.pid = p.id;
     el.innerHTML = `
         <dl><div><dt>Pre-order dibuka dalam</dt><dd role="timer" data-sampai="${e.sampai}">${sisaWaktu(e.sampai)}</dd></div>
-        <div><dt>Harga pre-order</dt><dd>${hargaPreorder(p, cart.prod && cart.prod.id === p.id ? cart.addons : [])}</dd></div>${sisa === null ? '' : `
-        <div><dt>Stok early</dt><dd>${sisa ? `Sisa ${sisa} pcs` : 'Habis'}</dd></div>`}</dl>
-        <p><b>Tentang early pre-order</b></p>
-        <p>Early pre-order khusus untuk tes pasar, sebelum rilis ini dibuka untuk umum. Kamu dapat giliran pertama, dan kritik atau saranmu soal desainnya masih bisa kami pakai untuk penyesuaian.</p>
-        <p>Harganya lebih murah karena waktu tunggunya lebih lama.</p>
-        <p>Kalau pre-order umum tidak jadi dibuka, uangmu akan kami refund.</p>${e.catatan ? `
-        <p>${escA(e.catatan)}</p>` : ''}`;
+        <div><dt>Harga pre-order</dt><dd>${hargaPreorder(p, cart.prod && cart.prod.id === p.id ? cart.addons : [])}</dd></div></dl>
+        <details${terbuka ? ' open' : ''}><summary>Tentang early pre-order</summary>
+        <p><b>Make a stand, sebelum yang lain.</b></p>
+        <p>Early pre-order adalah tes pasar kami sebelum rilis ini dibuka untuk umum. Kalau kamu percaya dengan desainnya, di sini tempatmu berdiri lebih dulu.</p>
+        <p>Suaramu ikut membentuk rilis ini. Kritik dan saranmu bisa kami pakai untuk menyesuaikan desainnya.</p>
+        <p>Kamu menunggu lebih lama, jadi harganya lebih murah. Kalau pre-order umum tidak jadi dibuka, uangmu kami refund.</p>${e.catatan ? `
+        <p>${escA(e.catatan)}</p>` : ''}</details>`;
 }
 // Tiap detik, dan setiap data produk tiba. Begitu hitungan habis, harga di semua halaman kembali ke harga pre-order.
 let earlyTadi = [];
@@ -1427,7 +1428,7 @@ function detakEarly() {
     const hal = document.querySelector('.page.active')?.id, tipe = CART_PAGES.includes(hal) ? 'cart' : 'single';
     const kena = tipe === 'cart' ? cartItems.some(i => berakhir.includes(i.prod.id)) : PRODUCT_PAGES.includes(hal) && berakhir.includes(cart.prod?.id);
     if (!kena) return;
-    if (hal === 'detail') tampilHarga(cart.prod);
+    if (hal === 'detail') renderVarianOptions(cart.prod);
     else if (hal === 'cartPage') renderCartPage();
     else if (hal === 'form' || hal === 'cartForm') isiRingkas(tipe);
     else segarkanRingkasan(tipe);
@@ -1580,6 +1581,8 @@ window.toggleAddon = toggleAddon;
 function updateStokInfo(p, warnaAktif) {
     const el = document.getElementById('stokInfo');
     if (!el) return;
+    const early = sisaEarly(p);
+    if (early !== null) { el.className = 'stok-info tipis'; el.innerText = early ? `Sisa ${early} pcs` : 'Early habis'; return; }
     if (!stokTracked(p)) { el.innerHTML = ''; return; }
     const sz = (cart.prod && cart.prod.id === p.id) ? cart.size : '';
     const q = (warnaAktif && sz) ? stokQty(p, warnaAktif, sz) : stokTotal(p, warnaAktif || '');
