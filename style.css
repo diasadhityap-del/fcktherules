@@ -1768,29 +1768,37 @@ body:has(.page.active > .back-btn) .toast.show { top:72px; }
 .card .price .sisa-early { color:#c4302b; font-weight:700; opacity:1; }
 @media (min-width:700px) { .card .badge.hitung { padding:9px 12px; font-size:11.5px; } }
 
-/* Early pre-order di banner beranda */
-/* HP: gambar di atas, memudar ke bidang gelap tempat harga dan hitungan mundur */
-.banner-slider:has(.banner-early) .banner-slide img { height:490px; }
-.banner-slider .banner-early .banner-foto { position:relative; height:490px; background:#111; }
-.banner-slider .banner-slide.banner-early img { height:62%; object-position:50% 40%; }
-.banner-early .banner-foto::after { content:''; position:absolute; inset:0; background:linear-gradient(rgba(17,17,17,0) 18%,rgba(17,17,17,.12) 27%,rgba(17,17,17,.5) 40%,rgba(17,17,17,.84) 52%,#111 62%); }
-.banner-early .banner-content { right:18px; }
-.banner-early .banner-content > small { display:inline-block; margin-bottom:8px; padding:4px 7px; border:1px solid currentColor; border-radius:3px; font-size:10px; font-weight:700; line-height:1.15; letter-spacing:.06em; text-transform:uppercase; }
-.banner-early h3 { max-width:560px; }
-.banner-harga { display:flex; flex-wrap:wrap; align-items:baseline; gap:1px 10px; margin:0 0 7px; font-size:21px; line-height:1.25; }
+/* Early pre-order di banner beranda: setinggi banner lain, tulisan di kiri, hitungan mundur di kanan */
+.banner-slider .banner-early .banner-foto { position:relative; background:#111; }
+.banner-early .banner-foto::after { content:''; position:absolute; inset:0; background:linear-gradient(90deg,rgba(17,17,17,.88),rgba(17,17,17,.24)); }
+.banner-early .banner-content { left:18px; right:18px; bottom:14px; }
+.banner-early .banner-content > *:not(.hitung-kotak) { margin-right:146px; }
+.banner-early .banner-content > small { display:inline-block; margin-bottom:6px; padding:3px 6px; border:1px solid currentColor; border-radius:3px; font-size:9px; font-weight:700; line-height:1.15; letter-spacing:.06em; text-transform:uppercase; }
+.banner-early .banner-content h3 { margin-bottom:2px; font-size:18px; line-height:1.1; }
+.banner-harga { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 8px; margin:0 0 4px; font-size:18px; line-height:1.25; }
 .banner-harga b { font-weight:700; }
-.banner-harga small { font-size:13px; opacity:.9; white-space:nowrap; }
+.banner-harga small { font-size:11.5px; opacity:.92; white-space:nowrap; }
 .banner-harga .sisa-early { color:#ff8a80; font-weight:700; opacity:1; }
-.banner-early .banner-content p { max-width:420px; margin-bottom:12px; font-size:13px; line-height:1.45; opacity:.92; }
-.banner-early .hitung-kotak { max-width:330px; margin-bottom:14px; padding:10px; border-color:rgba(255,255,255,.35); background:rgba(17,17,17,.38); }
-.banner-early .hitung-kotak small { margin-bottom:6px; }
-.banner-early .hitung-kotak span { padding:7px 4px 6px; background:rgba(255,255,255,.16); }
-.banner-early .hitung-kotak b { margin-bottom:1px; font-size:20px; }
+.banner-early .banner-content p { display:-webkit-box; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:3; margin-bottom:9px; font-size:11.5px; line-height:1.35; opacity:.92; }
+.banner-early .hitung-kotak { position:absolute; right:0; bottom:22px; width:137px; padding:7px; border-color:rgba(255,255,255,.35); background:rgba(17,17,17,.62); }
+.banner-early .hitung-kotak small { margin-bottom:5px; font-size:10.5px; white-space:nowrap; }
+.banner-early .hitung-kotak > div { gap:4px; }
+.banner-early .hitung-kotak span { padding:5px 2px 4px; background:rgba(255,255,255,.18); font-size:10px; }
+.banner-early .hitung-kotak b { margin-bottom:0; font-size:16px; }
 .banner-early .banner-content a { display:inline-block; }
 @media (min-width:900px) {
-    .banner-slider:has(.banner-early) .banner-slide img, .banner-slider .banner-early .banner-foto { height:440px; }
-    .banner-slider .banner-slide.banner-early img { height:100%; }
-    .banner-early .banner-foto::after { background:linear-gradient(rgba(17,17,17,0) 15%,rgba(17,17,17,.14) 35%,rgba(17,17,17,.5) 62%,rgba(17,17,17,.8)); }
-    .banner-early .banner-content > *:not(.hitung-kotak) { margin-right:360px; }
-    .banner-early .hitung-kotak { position:absolute; right:12px; bottom:26px; width:330px; margin:0; }
+    .banner-early .banner-content { left:26px; right:26px; bottom:26px; }
+    .banner-early .banner-content > *:not(.hitung-kotak) { max-width:420px; margin-right:330px; }
+    .banner-early .banner-content > small { margin-bottom:8px; padding:4px 7px; font-size:10px; }
+    .banner-early .banner-content h3 { margin-bottom:6px; font-size:28px; }
+    .banner-harga { gap:0 10px; margin-bottom:7px; font-size:21px; }
+    .banner-harga small { font-size:13px; }
+    .banner-early .banner-content p { margin-bottom:13px; font-size:13px; line-height:1.45; }
+    .banner-early .hitung-kotak { bottom:20px; width:300px; padding:10px; }
+    .banner-early .hitung-kotak small { margin-bottom:6px; font-size:12px; }
+    .banner-early .hitung-kotak > div { gap:8px; }
+    .banner-early .hitung-kotak span { padding:7px 4px 6px; font-size:11.5px; }
+    .banner-early .hitung-kotak b { margin-bottom:1px; font-size:20px; }
 }
+.banner-early .banner-content a { padding:8px 16px; font-size:12px; }
+@media (min-width:900px) { .banner-early .banner-content a { padding:10px 22px; font-size:13px; } }
