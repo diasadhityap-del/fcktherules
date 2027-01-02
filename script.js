@@ -1104,8 +1104,8 @@ function renderList(items, containerId, pesanKosong, [tujuan, tombol] = []) {
                 <div class="card-body">
                     ${early ? '<div class="nama-early">' : ''}<h3>${isSold ? p.name : `<a ${link}>${p.name}</a>`}</h3>${early ? '<span class="tanda-early">Early<br>PO</span></div>' : ''}
                     <p class="price">${isSold && !early ? 'OUT OF STOCK' : hargaKartu(p)}</p>
-                    <button type="button" onclick="bukaProduk(event,'${p.id}')" ${isSold ? 'disabled' : ''}>
-                        ${isSold ? 'SOLD' : 'SELECT'}
+                    <button type="button" ${early ? 'class="tombol-early" ' : ''}onclick="bukaProduk(event,'${p.id}')" ${isSold ? 'disabled' : ''}>
+                        ${isSold ? 'SOLD' : early ? 'EARLY PRE-ORDER' : 'SELECT'}
                     </button>
                 </div>
             </div>`;

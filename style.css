@@ -1780,6 +1780,7 @@ body:has(.page.active > .back-btn) .toast.show { top:72px; }
 .banner-harga small { font-size:8px; opacity:.92; white-space:nowrap; }
 .banner-harga .sisa-early { color:#ff8a80; font-weight:700; opacity:1; }
 .banner-early .banner-content p { display:-webkit-box; overflow:hidden; -webkit-box-orient:vertical; -webkit-line-clamp:3; flex:none; max-width:192px; margin-bottom:9px; font-size:8px; font-weight:400; letter-spacing:0; line-height:1.4; opacity:.92; }
+.card button.tombol-early { padding-inline:4px; white-space:nowrap; }
 @media (max-width:899px) { .banner-early .banner-content > p:not(.hitung-kotak) { margin-right:140px; } }
 .banner-early .hitung-kotak { position:absolute; right:0; bottom:22px; width:137px; padding:7px; border-color:rgba(255,255,255,.35); background:rgba(17,17,17,.62); }
 .banner-early .hitung-kotak small { margin-bottom:5px; font-size:10.5px; white-space:nowrap; }
