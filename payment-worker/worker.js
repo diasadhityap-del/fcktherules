@@ -27,7 +27,7 @@ import { wfactory } from './wfactory.js';
 import { emailBayar, emailInvoice, emailKirim } from './email.js';
 import { lacakResi } from './resi.js';
 import { salinGloriam } from './salin.js';
-import { earlyDari } from './early.js';
+import { earlyDari, idStokEarly } from './early.js';
 import { kirim, cariJnt, hitungTarif, hitungJatah, simpanHitungan } from './kirim.js';
 
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
@@ -192,16 +192,27 @@ async function hargaResmi(env) {
 // Harga early pre-order hanya untuk pesanan yang dibuat sebelum hitungan mundurnya habis (jam server, lebih 2 menit untuk jam HP dan jaringan).
 // Pembayarannya masih boleh dibuka sampai 3 jam sesudahnya, sama dengan umur halaman bayar.
 const earlyBerlaku = (e, dibuat, kini = Date.now()) => !!e && dibuat <= e.sampai + 2 * 60000 && kini <= e.sampai + 3 * 3600000;
+// Stok early: pesanan harus sudah memotongnya (stokItems) sebanyak isinya. Pesanan yang dibuat sebelum angkanya diisi atau diubah admin tidak kena.
+async function stokEarlyTerpotong(env, o, e, n, dibuat) {
+  const id = idStokEarly(e), s = id && await getDocRaw(env, `stok/${id}`);
+  if (!s || dibuat <= Date.parse(s.data.updatedAt)) return true;
+  return (Array.isArray(o.stokItems) ? o.stokItems : []).some(i => i && i.id === id && Number(i.n) >= n);
+}
 async function validasiHarga(env, o, dibuat) {
   const kat = await hargaResmi(env);
   const items = Array.isArray(o.produk) ? o.produk : [{ nama: o.produk, tambahan: o.tambahan }];
+  const dapatEarly = {};
+  for (const nama of new Set(items.map(i => i.nama))) {
+    const e = kat[nama] && kat[nama].early;
+    dapatEarly[nama] = earlyBerlaku(e, dibuat) && await stokEarlyTerpotong(env, o, e, items.filter(i => i.nama === nama).length, dibuat);
+  }
   let minKaos = 0, jumlahKaos = 0, dpOk = true, pernahEarly = false;
   const dpItems = [];
   for (const it of items) {
     const p = kat[it.nama];
     if (!p) throw new HttpError(400, `Produk "${it.nama}" sudah tidak tersedia. Silakan pesan ulang.`);
     const awalKaos = minKaos;
-    minKaos += earlyBerlaku(p.early, dibuat) ? p.early.harga : p.harga;
+    minKaos += dapatEarly[it.nama] ? p.early.harga : p.harga;
     if (p.pernahEarly) pernahEarly = true;
     if (!p.aksesoris) jumlahKaos++;
     String(it.tambahan || '').split(',').map(s => s.trim()).filter(Boolean).forEach(n => { if (p.add[n] !== undefined) minKaos += p.add[n]; });
@@ -210,7 +221,7 @@ async function validasiHarga(env, o, dibuat) {
   }
   const kaos = Number(o.hargaKaos), ongkir = Number(o.ongkir), total = Math.round(Number(o.totalAkhir));
   if (![kaos, ongkir, total].every(Number.isFinite) || ongkir < 0 || total <= 0) throw new HttpError(400, 'Data harga pesanan tidak valid.');
-  if (kaos < minKaos) throw new HttpError(400, pernahEarly ? 'Masa early pre-order sudah selesai, jadi harganya berubah. Silakan pesan ulang.' : 'Harga pesanan tidak sesuai dengan harga produk.');
+  if (kaos < minKaos) throw new HttpError(400, pernahEarly ? 'Masa early pre-order sudah selesai atau stoknya habis. Silakan pesan ulang.' : 'Harga pesanan tidak sesuai dengan harga produk.');
   const diskon = kaos + ongkir - total;
   let maxDiskon = 0;
   if (o.voucherKode) {
@@ -480,11 +491,11 @@ function pendingKedaluwarsa(env, o, now) {
   return s && s.orderId ? Date.parse(s.expireAt) + JEDA_MS < now : dibuat + TANPA_SNAP_MS < now;
 }
 
-// stokItems ditulis browser pembeli: hanya dipercaya kalau jumlahnya tidak melebihi isi pesanan
+// stokItems ditulis browser pembeli: hanya dipercaya kalau jumlahnya tidak melebihi isi pesanan (stok early dihitung terpisah dari stok varian)
 function stokItemsWajar(o) {
-  const items = o.stokItems, pcs = Array.isArray(o.produk) ? o.produk.length : 1;
+  const items = o.stokItems, pcs = Array.isArray(o.produk) ? o.produk.length : 1, early = i => i.id.startsWith('early__'), jumlah = a => a.reduce((t, i) => t + i.n, 0);
   return items.every(i => i && typeof i.id === 'string' && /^[^/]+$/.test(i.id) && Number.isInteger(i.n) && i.n > 0)
-    && new Set(items.map(i => i.id)).size === items.length && items.reduce((a, i) => a + i.n, 0) <= pcs;
+    && new Set(items.map(i => i.id)).size === items.length && jumlah(items.filter(early)) <= pcs && jumlah(items.filter(i => !early(i))) <= pcs;
 }
 
 async function tolakKedaluwarsa(env, id, now) {

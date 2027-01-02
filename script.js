@@ -3,7 +3,7 @@ import {
     auth, customerSignUp, customerSignIn, customerSignOut, customerSignInGoogle, onAuthStateChanged,
     getCustomerProfile, updateCustomerProfile, getCustomerOrders
 } from './firebase.js?v=20261231';
-import { earlyDari, earlyJalan, earlyPrivat } from './payment-worker/early.js?v=2';
+import { earlyDari, earlyJalan, earlyPrivat, pidStokEarly, idStokEarly } from './payment-worker/early.js?v=3';
 import * as FBX from './firebase.js?v=20261231';   // namespace: listenAksesoris dicek manual supaya firebase.js lama (cache) tidak mematikan seluruh situs
 
 let cartItems = [];
@@ -128,6 +128,9 @@ function sizeTersedia(p, color, size) {
     return color ? stokQty(p, color, size) > 0 : p.colors.some(c => stokQty(p, c, size) > 0);
 }
 const warnaTersedia = (p, color) => !stokTracked(p) || STOK_SIZES.some(s => stokQty(p, color, s) > 0);
+// Stok khusus early pre-order: satu angka untuk semua warna dan ukuran. null = tidak dibatasi atau early tidak berjalan.
+const sisaEarly = p => earlyJalan(p.early) && stokMap[idStokEarly(p.early)] !== undefined ? Math.max(0, stokMap[idStokEarly(p.early)]) : null;
+const earlyHabis = p => sisaEarly(p) === 0;
 // ── TAMBAHAN OPSIONAL (mis. lengan panjang, bundling syal) ──
 // Produk punya p.addons = [{nama, harga}]; pilihan pembeli disimpan sebagai daftar nama di cart.addons / item.addons
 const escA = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -139,14 +142,15 @@ const tulisHarga = (prod, names) => earlyJalan(prod.early)
     ? `<s>${hargaPreorder(prod, names)}</s> <b data-harga>${formatRupiah(hargaItem(prod, names))}</b>` : formatRupiah(hargaItem(prod, names));
 // Di kartu produk: cukup lihat beranda sudah tahu harga early, harga pre-order, dan sisa waktunya
 const hargaKartu = p => earlyJalan(p.early)
-    ? `<b data-harga>${formatRupiah(hargaItem(p))}</b> <small>Pre-order <s>${hargaPreorder(p)}</s></small>` : tulisHarga(p);
+    ? (earlyHabis(p) ? `Early habis <small>Pre-order ${hargaPreorder(p)}</small>`
+        : `<b data-harga>${formatRupiah(hargaItem(p))}</b> <small>Pre-order <s>${hargaPreorder(p)}</s></small>${sisaEarly(p) === null ? '' : ` <small class="sisa-early">Sisa ${sisaEarly(p)} pcs</small>`}`) : tulisHarga(p);
 const sisaWaktu = sampai => {
     const d = Math.max(0, Math.ceil((sampai - Date.now()) / 1000)), hari = Math.floor(d / 86400);
     return (hari ? hari + ' hari ' : '') + [Math.floor(d / 3600) % 24, Math.floor(d / 60) % 60, d % 60].map(n => String(n).padStart(2, '0')).join(':');
 };
 const namaAddons = (prod, names) => addonsItem(prod, names).map(a => a.nama).join(', ');
 const labelAddons = (prod, names) => { const t = namaAddons(prod, names); return t ? ` + ${t}` : ''; };
-const produkHabis = p => p.badge === 'sold' || (stokTracked(p) && stokTotal(p) <= 0);
+const produkHabis = p => p.badge === 'sold' || (stokTracked(p) && stokTotal(p) <= 0) || earlyHabis(p);
 // Aksesoris: tanpa warna & ukuran -> varian tunggal '-' (sama dengan stokIdAks di firebase.js)
 const varLabel = (prod, color, size, names) => prod.acc ? 'Aksesoris' : `${color} | ${size}${labelAddons(prod, names)}`;
 const awalCart = p => ({ prod: p, size: p.acc ? '-' : '', color: p.acc ? '-' : (p.colors.length === 1 ? p.colors[0] : ''), addons: [] });
@@ -333,6 +337,9 @@ function addToCart() {
         if (q <= 0) return triggerAlert("STOK VARIAN INI HABIS!");
         if (stokDiKeranjang(cart.prod, cart.color, cart.size) + 1 > q) return triggerAlert(`STOK TINGGAL ${q}, SUDAH DI KERANJANG!`);
     }
+
+    const sisa = sisaEarly(cart.prod);
+    if (sisa !== null && cartItems.filter(i => i.prod.id === cart.prod.id).length + 1 > sisa) return triggerAlert(`STOK EARLY TINGGAL ${sisa}, SUDAH DI KERANJANG!`);
 
     addToCartLock = true;
     setTimeout(() => { addToCartLock = false; }, 800);
@@ -666,15 +673,16 @@ async function executeCheckout() {
 
 // Potong stok varian (atomik) SEBELUM order disimpan, supaya tidak oversell. false = stok tidak cukup (order dibatalkan).
 async function potongStokCheckout(items, orderData, kurangiStok) {
-    const dilacak = items.filter(i => stokTracked(i.prod));
+    const dilacak = [...items.filter(i => stokTracked(i.prod)).map(i => ({ pid: i.prod.id, warna: i.color, size: i.size })),
+        ...items.filter(i => sisaEarly(i.prod) !== null).map(i => ({ pid: pidStokEarly(i.prod.early), warna: '-', size: '-' }))];
     if (!dilacak.length) return true;
     try {
-        orderData.stokItems = await kurangiStok(dilacak.map(i => ({ pid: i.prod.id, warna: i.color, size: i.size })));
+        orderData.stokItems = await kurangiStok(dilacak);
         return true;
     } catch (e) {
         if (e && e.code === 'STOK_HABIS') {
-            const h = e.habis[0];
-            triggerAlert(h.sisa > 0 ? `STOK ${h.warna} ${h.size} TINGGAL ${h.sisa}!` : `${h.warna} ${h.size} BARUSAN HABIS!`);
+            const h = e.habis[0], varian = h.warna === '-' ? '' : ` ${h.warna} ${h.size}`;   // '-' = aksesoris atau stok early
+            triggerAlert(h.sisa > 0 ? `STOK${varian} TINGGAL ${h.sisa}!` : `STOK${varian} BARUSAN HABIS!`);
             return false;
         }
         throw e;
@@ -1075,7 +1083,7 @@ function renderList(items, containerId, pesanKosong, [tujuan, tombol] = []) {
     }
     items.forEach(p => {
         const isSold = produkHabis(p);
-        const habisStok = isSold && p.badge !== 'sold', early = !isSold && earlyJalan(p.early);
+        const habisStok = isSold && p.badge !== 'sold', early = earlyJalan(p.early) && (!isSold || earlyHabis(p));
         const link = `href="/${slugProduk(p)}" onclick="return bukaProduk(event,'${p.id}')"`;
         container.innerHTML += `
             <div class="card ${isSold ? 'sold-out-display' : ''} ${p.acc ? 'card-acc' : ''}">
@@ -1086,7 +1094,7 @@ function renderList(items, containerId, pesanKosong, [tujuan, tombol] = []) {
                 ${isSold ? '</div>' : '</a>'}
                 <div class="card-body">
                     ${early ? '<div class="nama-early">' : ''}<h3>${isSold ? p.name : `<a ${link}>${p.name}</a>`}</h3>${early ? '<span class="tanda-early">Early<br>PO</span></div>' : ''}
-                    <p class="price">${isSold ? 'OUT OF STOCK' : hargaKartu(p)}</p>
+                    <p class="price">${isSold && !early ? 'OUT OF STOCK' : hargaKartu(p)}</p>
                     <button type="button" onclick="bukaProduk(event,'${p.id}')" ${isSold ? 'disabled' : ''}>
                         ${isSold ? 'SOLD' : 'SELECT'}
                     </button>
@@ -1371,7 +1379,7 @@ function tampilHarga(p) {
     const habis = produkHabis(p);
     tampilEarly(p, habis);
     const beli = document.getElementById('detBeli');
-    if (beli) { beli.innerText = habis ? 'SUDAH HABIS' : 'BELI SEKARANG'; beli.disabled = habis; }
+    if (beli) { beli.innerText = habis ? (earlyHabis(p) ? 'EARLY HABIS' : 'SUDAH HABIS') : 'BELI SEKARANG'; beli.disabled = habis; }
     const tas = document.getElementById('detTas');
     if (tas) tas.disabled = habis;
 
@@ -1392,16 +1400,27 @@ function tampilHarga(p) {
 // ── EARLY PRE-ORDER (payment-worker/early.js) ──
 // Keterangan dan hitungan mundur di halaman produk.
 const waktuWIB = ms => new Date(ms).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }).replace(' pukul', ',') + ' WIB';
+const jelasEarly = p => [
+    ['Apa itu early pre-order?', `Kesempatan memesan sebelum pre-order dibuka untuk umum. Rilis ini belum kami umumkan di Instagram maupun iklan${p.early.privat ? ', dan hanya terbuka lewat link ini' : ''}.`],
+    ['Kenapa dibuka lebih dulu?', 'Setiap rilis butuh orang pertama. Yang ini kami buka lebih awal, tanpa pengumuman, untuk yang mau ada di depan.'],
+    ['Apa tujuannya?', 'Melihat langsung sambutan untuk rilis ini. Pesanan early jadi pegangan kami menyiapkan pre-order dan pengumumannya.'],
+    ['Kenapa harganya lebih murah?', `Kamu pesan paling awal dan menunggu lebih lama daripada pembeli pre-order. Karena itu harganya ${formatRupiah(hargaAngka(p.price) - p.early.harga)} lebih murah. Begitu pre-order dibuka, harganya jadi ${formatRupiah(hargaAngka(p.price))}.`]
+];
 function tampilEarly(p, habis) {
     const el = document.getElementById('detEarly');
     if (!el) return;
-    el.hidden = habis || !earlyJalan(p.early);
+    el.hidden = (habis && !earlyHabis(p)) || !earlyJalan(p.early);
     if (el.hidden) return;
-    const e = p.early;
+    const e = p.early, sisa = sisaEarly(p);
+    // ditulis ulang setiap stok atau tambahan berubah: penjelasan yang sedang dibaca jangan tertutup. Awalnya hanya yang pertama terbuka.
+    const terbuka = el.dataset.pid === String(p.id) ? [...el.querySelectorAll('details')].map(d => d.open) : [true];
     el.innerHTML = `
         <dl><div><dt>Pre-order dibuka dalam</dt><dd role="timer" data-sampai="${e.sampai}">${sisaWaktu(e.sampai)}</dd></div>
-        <div><dt>Harga pre-order</dt><dd>${hargaPreorder(p, cart.prod && cart.prod.id === p.id ? cart.addons : [])}</dd></div></dl>
-        <p><b>For the ones who move first.</b> ${e.privat ? 'Belum diumumkan. Hanya terbuka lewat link ini.' : 'Dibuka sebelum diumumkan.'} Harga early untuk yang pesan lebih dulu dan siap menunggu lebih lama.${e.catatan ? ' ' + escA(e.catatan) : ''}</p>`;
+        <div><dt>Harga pre-order</dt><dd>${hargaPreorder(p, cart.prod && cart.prod.id === p.id ? cart.addons : [])}</dd></div>${sisa === null ? '' : `
+        <div><dt>Stok early</dt><dd>${sisa ? `Sisa ${sisa} pcs` : 'Habis'}</dd></div>`}</dl>
+        <p><b>For the ones who move first.</b> Kamu bisa pesan rilis ini sebelum yang lain.${e.catatan ? ' ' + escA(e.catatan) : ''}</p>
+        ${jelasEarly(p).map(([tanya, jawab], i) => `<details${terbuka[i] ? ' open' : ''}><summary>${tanya}</summary><p>${jawab}</p></details>`).join('')}`;
+    el.dataset.pid = p.id;
 }
 // Tiap detik, dan setiap data produk tiba. Begitu hitungan habis, harga di semua halaman kembali ke harga pre-order.
 let earlyTadi = [];

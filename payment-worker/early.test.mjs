@@ -76,6 +76,14 @@ test('early dimatikan atau tidak sah: harga early ditolak', async () => {
   produk(JAM, {}, { aktif: false }); assert.equal((await bayar(170000)).status, 400);
   produk(JAM, {}, { harga: 210000 }); assert.equal((await bayar(200000)).status, 200);
 });
+test('stok early: pesanan harus sudah memotong stoknya sebanyak isinya, tanpa angka stok tidak dibatasi', async () => {
+  const kode = 'abcd2345efgh', id = `early__${kode}__-__-`, dua = [{ nama: 'KAOS EARLY' }, { nama: 'KAOS EARLY' }], potong = n => ({ stokItems: [{ id, n }] });
+  produk(JAM, {}, { kode }); assert.equal((await bayar(170000)).status, 200);
+  taruh('stok/' + id, { pid: 'early__' + kode, qty: 3, updatedAt: iso(-JAM) });
+  assert.equal((await bayar(170000, potong(1))).status, 200); assert.equal((await bayar(340000, { isi: dua, ...potong(2) })).status, 200);
+  for (const r of [await bayar(170000), await bayar(340000, { isi: dua, ...potong(1) }), await bayar(170000, { stokItems: [{ id: 'lain', n: 1 }] })]) { assert.equal(r.status, 400); assert.match(JSON.stringify(r), /stoknya habis/); }
+  taruh('stok/' + id, { pid: 'early__' + kode, qty: 3, updatedAt: iso(MENIT) }); assert.equal((await bayar(170000)).status, 200);   // angkanya baru diisi sesudah pesanan dibuat
+});
 test('DP minimal dan voucher dihitung dari harga early', async () => {
   produk(JAM);
   assert.equal((await bayar(170000, { payMode: 'dp', payAmount: 85000 }, 'F')).status, 200);

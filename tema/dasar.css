@@ -1022,10 +1022,19 @@ html, body, .page { scrollbar-width:none; }
 .early dl div { display:flex; justify-content:space-between; align-items:baseline; gap:14px; padding:11px 0; border-bottom:1px solid rgba(128,128,128,.35); font-size:14px; white-space:nowrap; }
 .early dd { margin:0; font-weight:700; font-variant-numeric:tabular-nums; }
 .early p { margin:12px 0 0; font-size:13px; line-height:1.55; }
+.early > p { margin-bottom:12px; }
+.early details { border-top:1px solid rgba(128,128,128,.35); text-align:left; }
+.early details:last-child { border-bottom:1px solid rgba(128,128,128,.35); }
+.early summary { display:block; position:relative; padding:12px 28px 12px 0; font-size:14px; font-weight:600; cursor:pointer; list-style:none; }
+.early summary::-webkit-details-marker { display:none; }
+.early summary::after { content:'+'; position:absolute; right:0; top:50%; transform:translateY(-50%); font-size:18px; font-weight:400; line-height:1; }
+.early details[open] summary::after { content:'\2212'; }
+.early details p { margin:0; padding:0 24px 14px 0; text-align:left; }
 .card .badge.hitung { top:0; left:0; right:0; display:flex; justify-content:space-between; padding:7px 9px; border-radius:0; font-size:9.5px; letter-spacing:0; white-space:nowrap; }
 .badge.hitung b { margin-left:6px; font-weight:700; font-variant-numeric:tabular-nums; }
 .nama-early { display:flex; flex-wrap:wrap; align-items:flex-start; gap:4px 8px; }
 .nama-early h3 { flex:1 1 0; min-width:min-content; }
 .tanda-early { flex:none; padding:3px 5px; border:1px solid currentColor; border-radius:3px; font-size:9px; font-weight:700; line-height:1.15; letter-spacing:.04em; text-align:center; text-transform:uppercase; }
 .card .price small { display:block; margin-top:3px; font-size:11.5px; font-weight:500; letter-spacing:0; opacity:.75; white-space:nowrap; }
+.card .price .sisa-early { font-weight:700; opacity:1; }
 @media (min-width:700px) { .card .badge.hitung { padding:9px 12px; font-size:11.5px; } }
