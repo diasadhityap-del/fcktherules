@@ -2,9 +2,9 @@
    Fotonya hanya ada di memori HP selama dialog ini terbuka dan dikirim sekali untuk diproses; tidak ada yang disimpan.
    Yang diambil dari AI hanya kaosnya (gabung.js), lalu sablonnya diganti sablon asli (sablon.js). Foto kaos per warna dicari sendiri (pilih-kaos.js). */
 import { UKURAN } from './gabung.js?v=9';
-import { kaosProduk, alamatKaos, alamatDesain, rgbWarna } from './pilih-kaos.js?v=10';
+import { kaosProduk, alamatKaos, alamatDesain, rgbWarna } from './pilih-kaos.js?v=11';
 
-const css = new Promise(ok => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('coba-foto.css?v=10', import.meta.url).href; l.onload = l.onerror = ok; document.head.append(l); });
+const css = new Promise(ok => { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('coba-foto.css?v=11', import.meta.url).href; l.onload = l.onerror = ok; document.head.append(l); });
 const $ = s => dlg.querySelector(s), sentuh = matchMedia('(pointer:coarse)').matches;
 let dlg = null, opsi = null, foto = null, batal = null, nomor = 0, hasil = new Map(), alamat = [], tampil = null;
 const RASIO = 3 / 4, SISI = 1200, MAKS = 10;   // MAKS: gambar per HP per hari, supaya jatah gratisnya terbagi
@@ -77,7 +77,7 @@ function layar(keadaan, judul, isi) {
 const warnaAktif = s => (s.warna.find(x => x.aktif) || s.warna[0] || {}).nama || '';
 function kaosAktif(s) { const w = warnaAktif(s), k = peta[w]; if (k) return k; const lain = Object.values(peta).find(Boolean); return { ...(lain || { url: s.fotoProduk[0] || s.foto }), warna: w }; }
 function gambarPilihan() {
-    const s = opsi.keadaan(), kaos = kaosAktif(s); $('.cf-awal img').src = kaos.kotak ? alamatKaos(kaos, 600) : s.foto;
+    const s = opsi.keadaan(), kaos = kaosAktif(s); $('.cf-awal img').src = kaos.kotak ? alamatKaos(kaos, 1000, true) : s.foto;
     for (const [jenis, daftar] of [['warna', s.warna], ['ukuran', s.ukuran]]) {
         const k = $(`[data-${jenis}]`); k.textContent = ''; k.hidden = !daftar.length;
         for (const x of daftar) {
