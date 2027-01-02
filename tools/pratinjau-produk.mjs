@@ -6,7 +6,7 @@
    Dijalankan otomatis oleh .github/workflows/pratinjau-produk.yml. */
 import fs from 'node:fs';
 import path from 'node:path';
-import { hargaSekarang } from '../payment-worker/early.js';
+import { hargaSekarang, earlyDari, earlyPrivat } from '../payment-worker/early.js';
 
 const PROJECT = 'fvcktherules-store';
 const API_KEY = 'AIzaSyCVL_C4opQiKC6fNG_Rw4l-519rQZICH58';   // kunci web publik (sama dengan firebase.js), bukan rahasia
@@ -109,6 +109,7 @@ async function main() {
   const templat = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   const fixture = process.env.PRATINJAU_FIXTURE;
   const semua = (fixture ? JSON.parse(fs.readFileSync(fixture, 'utf8')) : [...await baca('produk'), ...await baca('aksesoris')])
+    .filter(p => !earlyPrivat(earlyDari(p)))   // early pre-order privat: tanpa halaman dan tidak masuk sitemap
     .map(p => ({ ...p, harga: hargaSekarang(p) }));   // harga early pre-order selama masih berjalan
   const lama = fs.existsSync(MANIFEST) ? JSON.parse(fs.readFileSync(MANIFEST, 'utf8')) : [];
   const dibuat = [], dilewati = [];

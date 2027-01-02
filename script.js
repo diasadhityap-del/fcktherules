@@ -3,7 +3,7 @@ import {
     auth, customerSignUp, customerSignIn, customerSignOut, customerSignInGoogle, onAuthStateChanged,
     getCustomerProfile, updateCustomerProfile, getCustomerOrders
 } from './firebase.js?v=20261231';
-import { earlyDari, earlyJalan } from './payment-worker/early.js?v=1';
+import { earlyDari, earlyJalan, earlyPrivat } from './payment-worker/early.js?v=2';
 import * as FBX from './firebase.js?v=20261231';   // namespace: listenAksesoris dicek manual supaya firebase.js lama (cache) tidak mematikan seluruh situs
 
 let cartItems = [];
@@ -100,6 +100,11 @@ const gambar = (url, lebar) => String(url || '').replace(/^(https:\/\/res\.cloud
 
 let galleryImages = [];
 let products = [];
+// Yang boleh tampil di daftar mana pun. Early pre-order privat hanya dibuka lewat link-nya: /early-{kode}
+const produkUmum = () => products.filter(p => !earlyPrivat(p.early));
+const slugProduk = p => earlyPrivat(p.early) ? 'early-' + p.early.kode : slugify(p.name);
+// Link privat tetap membuka produknya sesudah pre-order dibuka. Sebelum itu, alamat bernama produk tidak membukanya.
+const cariSlug = slug => products.find(p => slugProduk(p) === slug) || products.find(p => p.kodeEarly && 'early-' + p.kodeEarly === slug);
 let cart = { prod: null, size: '', color: '' };
 let lastPage = 'home';
 let routed = false;
@@ -794,7 +799,7 @@ function handleInitialRoute(dataLengkap) {
 
     if (orderMatch) {
         const productSlug = orderMatch[1];
-        const found = products.find(p => slugify(p.name) === productSlug);
+        const found = cariSlug(productSlug);
 
         if (found) {
             routed = true;
@@ -890,6 +895,7 @@ window.onload = async () => {
                 name: p.nama,
                 price: p.harga,
                 early: earlyDari(p),
+                kodeEarly: p.early?.kode || '',
                 badge: p.badge?.toLowerCase() || '',
                 status: p.status || '',
                 colors: p.warna ? p.warna.split('/').map(c => c.trim()) : [],
@@ -989,8 +995,8 @@ window.onload = async () => {
         let page = e.state?.page || 'home';
         // Halaman produk hanya satu wadah: kalau riwayat menunjuk produk lain dari yang terakhir dibuka, isinya digambar ulang
         const slug = PRODUCT_PAGES.includes(page) && e.state?.product;
-        const pLama = slug && !(cart.prod && slugify(cart.prod.name) === slug) && products.find(x => slugify(x.name) === slug);
-        if (pLama) {
+        const pLama = slug && cariSlug(slug);
+        if (pLama && pLama.id !== cart.prod?.id) {
             cart = awalCart(pLama);
             renderDetailContent(pLama, cart.color);
             if (page !== 'detail') { page = 'detail'; history.replaceState({ page, product: slug }, '', `/${slug}`); }   // pilihan ukurannya sudah tidak ada
@@ -1036,19 +1042,19 @@ function urutLayout(items, key) {
     const ids = Array.isArray(tataLetak[key]) ? tataLetak[key] : [];
     if (!ids.length) {
         if (key === 'home') return items;
-        const beranda = urutLayout(products.filter(p => p.showcase === 'yes'), 'home');
+        const beranda = urutLayout(produkUmum().filter(p => p.showcase === 'yes'), 'home');
         return [...beranda.filter(p => items.includes(p)), ...items.filter(p => !beranda.includes(p))];
     }
     const pos = new Map(ids.map((id, i) => [id, i]));
     return [...items.filter(p => !pos.has(p.id)), ...items.filter(p => pos.has(p.id)).sort((a, b) => pos.get(a.id) - pos.get(b.id))];
 }
 function renderAllSections() {
-    renderList(urutLayout(products.filter(p => p.showcase === 'yes'), 'home'), 'list-home');
-    const pre = urutLayout(products.filter(p => p.badge === 'pre'), 'preorder');
-    const ready = urutLayout(products.filter(p => p.badge === 'ready'), 'katalog');
+    renderList(urutLayout(produkUmum().filter(p => p.showcase === 'yes'), 'home'), 'list-home');
+    const pre = urutLayout(produkUmum().filter(p => p.badge === 'pre'), 'preorder');
+    const ready = urutLayout(produkUmum().filter(p => p.badge === 'ready'), 'katalog');
     renderList(pre, 'list-preorder', 'Belum ada pre order yang dibuka.', ['katalog', 'LIHAT KATALOG']);
     renderList([...ready, ...pre], 'list-katalog', 'Belum ada produk yang bisa dipesan saat ini.', ['arsip', 'LIHAT ARSIP']);
-    renderList(urutLayout(products.filter(p => p.badge === 'sold'), 'arsip'), 'list-arsip', 'Belum ada produk di arsip.', ['katalog', 'LIHAT KATALOG']);
+    renderList(urutLayout(produkUmum().filter(p => p.badge === 'sold'), 'arsip'), 'list-arsip', 'Belum ada produk di arsip.', ['katalog', 'LIHAT KATALOG']);
     injectFooters();
 }
 
@@ -1064,7 +1070,7 @@ function renderList(items, containerId, pesanKosong, [tujuan, tombol] = []) {
     items.forEach(p => {
         const isSold = produkHabis(p);
         const habisStok = isSold && p.badge !== 'sold';
-        const link = `href="/${slugify(p.name)}" onclick="return bukaProduk(event,'${p.id}')"`;
+        const link = `href="/${slugProduk(p)}" onclick="return bukaProduk(event,'${p.id}')"`;
         container.innerHTML += `
             <div class="card ${isSold ? 'sold-out-display' : ''} ${p.acc ? 'card-acc' : ''}">
                 ${isSold ? '<div class="card-media">' : `<a class="card-media" ${link} tabindex="-1" aria-hidden="true">`}
@@ -1232,7 +1238,7 @@ function showPage(id) {
     }
 
     if (PRODUCT_PAGES.includes(id) && cart.prod) {
-        const productSlug = slugify(cart.prod.name);
+        const productSlug = slugProduk(cart.prod);
         let url = `/${productSlug}`;
         if (id === 'form') url = `/${productSlug}/form`;
         if (id === 'summary') url = `/${productSlug}/summary`;
@@ -1384,15 +1390,15 @@ function tampilEarly(p, habis) {
     if (!el) return;
     el.hidden = habis || !earlyJalan(p.early);
     if (el.hidden) return;
+    const e = p.early, murah = hargaAngka(p.price) - e.harga;
     el.innerHTML = `
-        <p class="early-judul">Pre-order dibuka dalam</p>
-        <div class="early-hitung" role="timer">${['hari', 'jam', 'menit', 'detik'].map(s => `<span><b></b><small>${s}</small></span>`).join('')}</div>
-        <dl class="early-harga">
-            <div><dt>Early pre-order, sekarang</dt><dd>${formatRupiah(p.early.harga)}</dd></div>
-            <div><dt>Pre-order, mulai ${waktuWIB(p.early.sampai)}</dt><dd>${formatRupiah(p.price)}</dd></div>
-        </dl>
-        <p><b>Apa itu early pre-order?</b><br>Akses awal untuk pesan duluan, sebelum pre-order dibuka untuk umum.</p>
-        <p><b>Kenapa lebih murah?</b><br>Karena kamu pesan paling awal, jadi waktu menunggunya lebih lama.${p.early.catatan ? ' ' + escA(p.early.catatan) : ''}</p>`;
+        <h3>Kamu datang lebih awal</h3>
+        <p>${e.privat ? 'Kaos ini belum tampil di toko dan belum diumumkan di mana pun. Kamu bisa melihatnya karena punya link ini.' : 'Kaos ini belum diumumkan di Instagram atau iklan.'} Kami buka dulu di sini untuk melihat seberapa banyak yang suka.</p>
+        <p>Harganya lebih murah ${formatRupiah(murah)}, karena pesan sekarang berarti menunggunya lebih lama.${e.catatan ? ' ' + escA(e.catatan) : ''}</p>
+        <div class="early-waktu">
+            <div class="early-hitung" role="timer" aria-label="Waktu menuju pre-order">${['hari', 'jam', 'menit', 'detik'].map(s => `<span><b></b><small>${s}</small></span>`).join('')}</div>
+            <p>Pre-order dibuka ${waktuWIB(e.sampai)}, harganya jadi ${formatRupiah(p.price)}.</p>
+        </div>`;
     isiHitungan(p.early);
 }
 function isiHitungan(early) {
@@ -2245,7 +2251,7 @@ async function hitungOngkirBiteship(destId, isCart, token) {
 let bannerAktif = [];
 function produkBanner(b) {
     const nama = [b.link, b.subtitle, b.title].map(t => slugify(String(t || '').trim()));
-    return products.find(x => nama.includes(slugify(x.name)) && !produkHabis(x));
+    return produkUmum().find(x => nama.includes(slugify(x.name)) && !produkHabis(x));
 }
 function alamatBanner(b) {
     const p = produkBanner(b);
@@ -3391,7 +3397,7 @@ function alamatPindahan(bayar) {
         if (cartItems.length) isi.k = cartItems.map(i => ({ id: i.id, pid: i.prod.id, acc: !!i.prod.acc, color: i.color, size: i.size, addons: i.addons || [] }));
         if (aktif === 'cartPage') path = CART_SLUGS.cartPage;
         if (aktif === 'detail' && cart.prod) {
-            path = '/' + slugify(cart.prod.name);
+            path = '/' + slugProduk(cart.prod);
             if (cart.color && cart.size) isi.s = { pid: cart.prod.id, color: cart.color, size: cart.size, addons: cart.addons || [] };
         }
     }

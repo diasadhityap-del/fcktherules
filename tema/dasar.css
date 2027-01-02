@@ -1016,16 +1016,14 @@ html, body, .page { scrollbar-width:none; }
 
 /* Early pre-order: harga coret, hitungan mundur, dan keterangannya */
 .price s, .det-price s { font-weight:400; opacity:.55; margin-right:4px; }
-.early { margin:18px 0 0; padding:18px; border:1px solid currentColor; border-radius:14px; font-size:14px; line-height:1.55; text-align:left; }
+.early { margin:20px 0 0; padding:18px; background:rgba(128,128,128,.1); border-radius:14px; font-size:14px; line-height:1.55; text-align:left; }
 .early[hidden] { display:none; }
-.early p { margin:12px 0 0; }
-.early .early-judul { margin:0; font-weight:700; }
-.early-hitung { display:flex; gap:8px; margin:10px 0 0; }
-.early-hitung span { flex:1; text-align:center; }
-.early-hitung b { display:block; font-size:26px; line-height:1.2; font-variant-numeric:tabular-nums; }
+.early h3 { margin:0; font-size:17px; line-height:1.3; font-weight:700; text-transform:none; letter-spacing:0; }
+.early p { margin:8px 0 0; }
+.early-waktu { margin:16px 0 0; padding:16px 0 0; border-top:1px solid rgba(128,128,128,.35); }
+.early-hitung { display:flex; }
+.early-hitung span { flex:1; }
+.early-hitung span + span { padding-left:12px; border-left:1px solid rgba(128,128,128,.35); }
+.early-hitung b { display:block; font-size:24px; line-height:1.15; font-weight:700; font-variant-numeric:tabular-nums; }
 .early-hitung small { font-size:12px; }
-.early-harga { margin:14px 0 0; }
-.early-harga div { display:flex; justify-content:space-between; gap:14px; padding:9px 0; border-top:1px solid rgba(128,128,128,.35); }
-.early-harga div:last-child { border-bottom:1px solid rgba(128,128,128,.35); }
-.early-harga dd { margin:0; font-weight:700; white-space:nowrap; }
-.early-harga div:last-child dd { font-weight:400; }
+.early-waktu p { margin:12px 0 0; }
